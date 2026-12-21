@@ -1,4 +1,4 @@
-import { runInDurableObject } from 'cloudflare:test';
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
 import {
   esquemaMensajeServidor,
@@ -10,8 +10,9 @@ import {
   type MensajeCliente,
   type MensajeServidor,
   type OperacionDiplomatica,
+  type VistaPartida,
 } from '@fronteras/shared';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 
 const ORIGEN = 'https://fronteras.test';
 
@@ -113,6 +114,22 @@ export class Cliente {
     return idAccion;
   }
 
+  /** Todos los mensajes de un tipo que han llegado, leídos o no. */
+  recibidos<T extends MensajeServidor['t']>(t: T): Extract<MensajeServidor, { t: T }>[] {
+    return this.textos
+      .map((texto) => esquemaMensajeServidor.parse(JSON.parse(texto)))
+      .filter((m): m is Extract<MensajeServidor, { t: T }> => m.t === t);
+  }
+
+  /** Espera la vista que responde a una orden. Falla en cuanto llega un rechazo. */
+  async confirmar(idAccion: string): Promise<VistaPartida> {
+    for (;;) {
+      const mensaje = await this.siguiente();
+      if (mensaje.t === 'error') throw new Error(`Orden rechazada: ${mensaje.codigo}`);
+      if (mensaje.t === 'vista' && mensaje.idAccion === idAccion) return mensaje.vista;
+    }
+  }
+
   negociar(operacion: OperacionDiplomatica, idAccion = nuevoId()): string {
     this.enviar({ t: 'diplomacia', idAccion, operacion });
     return idAccion;
@@ -135,12 +152,39 @@ export async function partidaEmpezada(personas: number) {
 
 export const objeto = (codigo: string) => env.PARTIDAS.getByName(codigo);
 
-export function estadoGuardado(codigo: string): Promise<EstadoPartida> {
+export function partidaGuardada(codigo: string) {
   return runInDurableObject(objeto(codigo), (_, { storage }) => {
-    const { estado } = storage.sql.exec<{ estado: string }>('SELECT estado FROM sala').one();
-    return JSON.parse(estado) as EstadoPartida;
+    const { version, fin_turno_ms, estado } = storage.sql
+      .exec<{ version: number; fin_turno_ms: number | null; estado: string }>(
+        'SELECT version, fin_turno_ms, estado FROM sala',
+      )
+      .one();
+    return { version, finTurnoMs: fin_turno_ms, estado: JSON.parse(estado) as EstadoPartida };
   });
 }
 
+export const estadoGuardado = async (codigo: string) => (await partidaGuardada(codigo)).estado;
+
 export const reclutar = (tropas = 1): Accion => ({ tipo: 'reclutar', territorio: 'no-a', tropas });
 export const terminar: Accion = { tipo: 'terminarTurno' };
+
+export const alarmaDe = (codigo: string) =>
+  runInDurableObject(objeto(codigo), (_, { storage }) => storage.getAlarm());
+
+/** Con el reloj simulado: lo pone a la hora de la alarma, la ejecuta y devuelve esa hora. */
+export async function avanzarHastaAlarma(codigo: string): Promise<number> {
+  const hora = await alarmaDe(codigo);
+  if (hora === null) throw new Error('No hay ninguna alarma programada.');
+  vi.setSystemTime(Math.max(hora, Date.now()));
+  await runDurableObjectAlarm(objeto(codigo));
+  return hora;
+}
+
+/** Una persona, que es `j1` y empieza, y los bots que se pidan. */
+export async function partidaConBots(bots: number) {
+  const codigo = await crearSala();
+  const ana = await Cliente.unir(codigo, 'Ana');
+  for (let i = 0; i < bots; i++) ana.enviar({ t: 'anadirBot' });
+  ana.enviar({ t: 'empezar' });
+  return { codigo, ana, vista: await ana.recibir('vista') };
+}

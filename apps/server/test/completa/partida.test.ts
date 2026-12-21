@@ -1,0 +1,80 @@
+import { runDurableObjectAlarm } from 'cloudflare:test';
+import { motor } from '@fronteras/engine';
+import { BALANCE } from '@fronteras/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  avanzarHastaAlarma,
+  Cliente,
+  crearSala,
+  estadoGuardado,
+  objeto,
+  partidaGuardada,
+} from '../ayudas';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** Dos órdenes por segundo: más deprisa de lo que juega nadie y dentro del límite de mensajes. */
+const RITMO_MS = 500;
+
+/**
+ * Juega por la persona con el criterio del bot, pactos incluidos. En los turnos ajenos el tiempo
+ * avanza de alarma en alarma.
+ */
+async function jugarHastaElFinal(codigo: string, ana: Cliente) {
+  let turnosPropios = 0;
+  await ana.recibir('vista');
+  for (;;) {
+    // Un bot puede haber negociado después de la última vista leída: se parte de lo guardado.
+    const { version, finTurnoMs, estado } = await partidaGuardada(codigo);
+    const vista = motor.vistaPara(estado, ana.jugadorId);
+    if (vista.fase === 'terminada') return { vista, turnosPropios };
+    if (vista.turno.jugadorId !== ana.jugadorId) {
+      expect(await avanzarHastaAlarma(codigo)).toBeLessThanOrEqual(finTurnoMs!);
+      continue;
+    }
+    vi.setSystemTime(Date.now() + RITMO_MS);
+    const operacion = motor.elegirDiplomaciaBot(vista);
+    if (operacion) {
+      await ana.confirmar(ana.negociar(operacion));
+      continue;
+    }
+    const accion = motor.elegirAccionBot(vista);
+    if (accion.tipo === 'terminarTurno') turnosPropios++;
+    await ana.confirmar(ana.actuar(accion, version));
+  }
+}
+
+describe('partida entera con las reglas reales', () => {
+  it.each([
+    { bots: 3, jugadores: 4 },
+    { bots: 1, jugadores: 2 },
+  ])('una persona y $bots bots llegan al final', async ({ bots, jugadores }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const registro = vi.spyOn(console, 'error');
+    const codigo = await crearSala();
+    const ana = await Cliente.unir(codigo, 'Ana');
+    for (let i = 0; i < bots; i++) ana.enviar({ t: 'anadirBot' });
+    ana.enviar({ t: 'empezar' });
+
+    const { vista, turnosPropios } = await jugarHastaElFinal(codigo, ana);
+    await ana.hastaAhora();
+    expect(ana.recibidos('vista').at(-1)!.vista).toEqual(vista);
+    expect(vista.jugadores).toHaveLength(jugadores);
+    expect(vista.resultado).not.toBeNull();
+    expect(vista.ronda).toBeLessThanOrEqual(BALANCE.partida.rondas);
+    expect(turnosPropios).toBeGreaterThan(0);
+    // Ningún bot ha intentado nada que no pudiera hacer.
+    expect(registro).not.toHaveBeenCalled();
+
+    const { semilla } = await estadoGuardado(codigo);
+    const recibido = ana.textos.join('\n');
+    expect(recibido).not.toContain('semilla');
+    expect(recibido).not.toMatch(new RegExp(`\\b${semilla}\\b`));
+
+    await runDurableObjectAlarm(objeto(codigo));
+    expect(await ana.hastaAhora()).toEqual([]);
+  });
+});

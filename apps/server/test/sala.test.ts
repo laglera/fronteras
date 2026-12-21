@@ -181,7 +181,7 @@ describe('empezar', () => {
     expect(vista.jugadores.map((j) => j.apodo)).toEqual(['Ana', 'Cloe']);
   });
 
-  it('añade bots hasta llenar la sala, aunque aún no se pueda empezar con ellos', async () => {
+  it('añade bots hasta llenar la sala', async () => {
     const codigo = await crearSala();
     const ana = await Cliente.unir(codigo, 'Ana');
     for (let i = 0; i < 4; i++) ana.enviar({ t: 'anadirBot' });
@@ -190,7 +190,29 @@ describe('empezar', () => {
     expect(new Set(participantes.map((p) => p.apodo)).size).toBe(4);
     for (const { apodo } of participantes) expect(apodo.length).toBeLessThanOrEqual(LIMITES.apodoMax);
     expect((await ana.recibir('error')).codigo).toBe('salaLlena');
-    ana.enviar({ t: 'empezar' });
-    expect((await ana.recibir('error')).mensaje).toContain('bots');
+  });
+
+  it('con 3 participantes se completa con un bot; con 2 o 4 no se añade ninguno', async () => {
+    for (const [personas, bots, total] of [
+      [3, 0, 4],
+      [2, 1, 4],
+      [1, 2, 4],
+      [1, 1, 2],
+      [2, 0, 2],
+      [1, 3, 4],
+    ] as const) {
+      const codigo = await crearSala();
+      const ana = await Cliente.unir(codigo, 'Ana');
+      for (let i = 1; i < personas; i++) await Cliente.unir(codigo, `Persona ${i}`);
+      for (let i = 0; i < bots; i++) ana.enviar({ t: 'anadirBot' });
+      ana.enviar({ t: 'empezar' });
+      const sala = await ana.recibir('sala', (s) => s.fase === 'enCurso');
+      expect(sala.participantes).toHaveLength(total);
+      expect(sala.participantes.filter((p) => p.esBot)).toHaveLength(total - personas);
+      const { vista } = await ana.recibir('vista');
+      expect(vista.jugadores.map(({ id, apodo, esBot }) => ({ id, apodo, esBot }))).toEqual(
+        sala.participantes.map(({ id, apodo, esBot }) => ({ id, apodo, esBot })),
+      );
+    }
   });
 });

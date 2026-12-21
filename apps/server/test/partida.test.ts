@@ -317,8 +317,9 @@ describe('diplomacia y privacidad', () => {
     ]);
     blas.enviar({ t: 'mensajeRapido', tipo: 'cuidado' });
     expect((await blas.recibir('error')).codigo).toBe('mensajeInvalido');
-    blas.enviar({ t: 'mensajeRapido', tipo: 'gracias', destino: 'j4' });
-    expect((await blas.recibir('error')).codigo).toBe('jugadorDesconocido');
+    const { clientes: dos } = await partidaEmpezada(2);
+    dos[0]!.enviar({ t: 'mensajeRapido', tipo: 'gracias', destino: 'j3' });
+    expect((await dos[0]!.recibir('error')).codigo).toBe('jugadorDesconocido');
   });
 
   it('nadie recibe la semilla, tokens ajenos ni propuestas ajenas', async () => {

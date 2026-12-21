@@ -12,6 +12,7 @@ import {
 /*
  * Motor con las reglas justas para probar el servidor: se recluta sin límites, los turnos rotan,
  * los pactos no tienen condiciones y cualquier ataque gana la partida. `mover` falla a propósito.
+ * Los bots solo terminan su turno.
  */
 
 export const DETALLE_INTERNO = 'detalle interno del motor';
@@ -183,6 +184,7 @@ export const motorFalso: Motor = {
   comprobarDiplomacia: sinUsar,
   vistaPreviaCombate: sinUsar,
   opcionesTerritorio: sinUsar,
-  elegirAccionBot: sinUsar,
-  elegirDiplomaciaBot: sinUsar,
+  // Cada prueba los cambia si necesita otra cosa.
+  elegirAccionBot: () => ({ tipo: 'terminarTurno' }),
+  elegirDiplomaciaBot: () => null,
 };

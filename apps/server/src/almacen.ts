@@ -10,6 +10,8 @@ export interface Sala {
   fase: FaseSala;
   version: number;
   finTurnoMs: number | null;
+  /** Cuándo hace el bot su siguiente acción. null si no es el turno de un bot. */
+  pasoBotMs: number | null;
   estado: EstadoPartida | null;
 }
 
@@ -44,6 +46,7 @@ export class Almacen {
           fase TEXT NOT NULL,
           version INTEGER NOT NULL,
           fin_turno_ms INTEGER,
+          paso_bot_ms INTEGER,
           estado TEXT
         );
         CREATE TABLE jugadores (
@@ -86,8 +89,9 @@ export class Almacen {
         fase: string;
         version: number;
         fin_turno_ms: number | null;
+        paso_bot_ms: number | null;
         estado: string | null;
-      }>('SELECT codigo, tipo, fase, version, fin_turno_ms, estado FROM sala')
+      }>('SELECT codigo, tipo, fase, version, fin_turno_ms, paso_bot_ms, estado FROM sala')
       .one();
     return {
       codigo: fila.codigo,
@@ -95,21 +99,32 @@ export class Almacen {
       fase: fila.fase as FaseSala,
       version: fila.version,
       finTurnoMs: fila.fin_turno_ms,
+      pasoBotMs: fila.paso_bot_ms,
       estado: fila.estado === null ? null : (JSON.parse(fila.estado) as EstadoPartida),
     };
   }
 
+  /** Próxima hora a la que hay algo que hacer, o null si no queda nada pendiente. */
+  proximaHora(): number | null {
+    const fila = this.storage.sql
+      .exec<Record<string, number | null>>('SELECT fin_turno_ms, paso_bot_ms FROM sala')
+      .one();
+    const horas = Object.values(fila).filter((h) => h !== null);
+    return horas.length > 0 ? Math.min(...horas) : null;
+  }
+
   /** Guarda la partida y, en la misma transacción, la acción que ha causado el cambio. */
   guardarPartida(
-    partida: Pick<Sala, 'fase' | 'version' | 'finTurnoMs'> & { estado: EstadoPartida },
+    partida: Pick<Sala, 'fase' | 'version' | 'finTurnoMs' | 'pasoBotMs'> & { estado: EstadoPartida },
     accion?: { jugadorId: JugadorId; idAccion: string },
   ): void {
     this.storage.transactionSync(() => {
       this.storage.sql.exec(
-        'UPDATE sala SET fase = ?, version = ?, fin_turno_ms = ?, estado = ?',
+        'UPDATE sala SET fase = ?, version = ?, fin_turno_ms = ?, paso_bot_ms = ?, estado = ?',
         partida.fase,
         partida.version,
         partida.finTurnoMs,
+        partida.pasoBotMs,
         JSON.stringify(partida.estado),
       );
       if (accion) {

@@ -1,10 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   BALANCE,
+  esquemaAccion,
   esquemaIdAccion,
   esquemaMensajeCliente,
   LATIDO,
   LIMITES,
+  plazasNecesarias,
+  type Accion,
   type EstadoPartida,
   type Evento,
   type Exito,
@@ -12,6 +15,7 @@ import {
   type MensajeCliente,
   type MensajeServidor,
   type Motor,
+  type OperacionDiplomatica,
   type ResultadoMotor,
 } from '@fronteras/shared';
 import { Almacen, type JugadorSala, type Sala, type TipoSala } from './almacen';
@@ -33,6 +37,7 @@ interface Conexion {
 }
 
 type MensajeDe<T extends MensajeCliente['t']> = Extract<MensajeCliente, { t: T }>;
+type JugadorNuevo = Omit<JugadorSala, 'desconectadoMs'>;
 type SalaEmpezada = Sala & { estado: EstadoPartida };
 
 const IDS: readonly JugadorId[] = ['j1', 'j2', 'j3', 'j4'];
@@ -43,6 +48,12 @@ const APODOS_BOT = ['Bot Ámbar', 'Bot Cobalto', 'Bot Jade', 'Bot Carmín'];
  * si hace falta: porque otra persona lo necesita o porque la partida empieza.
  */
 export const RESERVA_SITIO_MS = 30_000;
+
+/**
+ * Operaciones diplomáticas seguidas que pueden encadenar los bots. No se alcanza jugando: evita
+ * que dos bots se queden negociando entre ellos sin fin.
+ */
+export const TOPE_DIPLOMACIA_BOTS = 20;
 
 /** A partir de este múltiplo del límite de mensajes, la conexión se cierra. */
 const FACTOR_CIERRE = 2;
@@ -58,6 +69,8 @@ const codificador = new TextEncoder();
 export abstract class PartidaBase extends DurableObject<Env> {
   protected abstract readonly motor: Motor;
   private readonly almacen: Almacen;
+  /** Hora de la alarma, para no reescribirla sin cambios. undefined si no se sabe. */
+  private alarmaMs: number | null | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -219,14 +232,9 @@ export abstract class PartidaBase extends DurableObject<Env> {
       if (!ausente) throw new Rechazo('salaLlena', 'La sala está llena.', true);
       this.almacen.quitarJugador(ausente.id);
     }
-    const jugador = { id: this.idLibre(), apodo, esBot: false, token: nuevoToken() };
+    const jugador = { id: idLibre(this.almacen.jugadores()), apodo, esBot: false, token: nuevoToken() };
     this.almacen.anadirJugador(jugador);
     return { ...jugador, desconectadoMs: null };
-  }
-
-  private idLibre(): JugadorId {
-    const ocupados = new Set(this.almacen.jugadores().map((j) => j.id));
-    return IDS.find((id) => !ocupados.has(id))!;
   }
 
   /** Personas que llevan fuera más tiempo del que se guarda su sitio; primero, la que más. */
@@ -271,8 +279,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     if (jugadores.length >= BALANCE.partida.maxJugadores) {
       throw new Rechazo('salaLlena', 'La sala está llena.');
     }
-    const apodo = APODOS_BOT.find((a) => !jugadores.some((j) => j.apodo === a))!;
-    this.almacen.anadirJugador({ id: this.idLibre(), apodo, esBot: true, token: null });
+    this.almacen.anadirJugador(nuevoBot(jugadores));
     this.difundirSala();
   }
 
@@ -283,16 +290,22 @@ export abstract class PartidaBase extends DurableObject<Env> {
     if (jugadores.length < BALANCE.partida.minJugadores) {
       throw new Rechazo('faltanJugadores', 'Hacen falta al menos 2 jugadores.');
     }
-    // Se quitará cuando `cambiarPartida` programe los turnos de los bots.
-    if (jugadores.some((j) => j.esBot)) {
-      throw new Rechazo('faltanJugadores', 'Todavía no se puede empezar una partida con bots.');
-    }
+    for (const id of fuera) this.almacen.quitarJugador(id);
+    this.comenzar(sala, jugadores);
+  }
 
+  /** Completa los puestos que falten con bots y deja empezado el primer turno. */
+  private comenzar(sala: Sala, reunidos: readonly JugadorSala[]): void {
+    const jugadores: JugadorNuevo[] = [...reunidos];
+    while (jugadores.length < plazasNecesarias(reunidos.length)) {
+      const bot = nuevoBot(jugadores);
+      this.almacen.anadirJugador(bot);
+      jugadores.push(bot);
+    }
     const resultado = this.motor.crearPartida({
       semilla: nuevaSemilla(),
       participantes: jugadores.map(({ id, apodo, esBot }) => ({ id, apodo, esBot })),
     });
-    for (const id of fuera) this.almacen.quitarJugador(id);
     this.cambiarPartida(sala, resultado, { subeVersion: true });
   }
 
@@ -328,13 +341,11 @@ export abstract class PartidaBase extends DurableObject<Env> {
       return this.enviarVista(ws, sala, jugadorId, idAccion);
     }
     const resultado = exito(this.motor.aplicarDiplomacia(sala.estado, jugadorId, operacion));
-    // Proponer y rechazar no cambian nada para quien está jugando su turno.
-    const privada =
-      operacion.tipo === 'proponer' || (operacion.tipo === 'responder' && !operacion.aceptar);
     this.cambiarPartida(sala, resultado, {
-      subeVersion: !privada,
+      subeVersion: !esPrivada(operacion),
       autor: { jugadorId, idAccion },
     });
+    if (operacion.tipo === 'proponer') this.negociarBots(operacion.para);
   }
 
   private mensajeRapido(
@@ -354,7 +365,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     }
   }
 
-  // ---------- Partida y temporizador ----------
+  // ---------- Partida ----------
 
   /** Único camino por el que cambia una partida: primero se guarda y después se envía. */
   private cambiarPartida(
@@ -364,6 +375,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
   ): void {
     const mismoTurno = sala.estado?.turno.numero === estado.turno.numero;
     const terminada = estado.fase === 'terminada';
+    const ahora = Date.now();
     const nueva: SalaEmpezada = {
       ...sala,
       fase: estado.fase,
@@ -372,11 +384,18 @@ export abstract class PartidaBase extends DurableObject<Env> {
         ? null
         : mismoTurno
           ? sala.finTurnoMs
-          : Date.now() + BALANCE.turno.duracionMs,
+          : ahora + BALANCE.turno.duracionMs,
+      pasoBotMs: terminada
+        ? null
+        : mismoTurno
+          ? sala.pasoBotMs
+          : this.juegaBot(estado.turno.jugadorId)
+            ? ahora + LIMITES.pausaBotMs
+            : null,
       estado,
     };
     this.almacen.guardarPartida(nueva, cambio.autor);
-    if (nueva.finTurnoMs !== sala.finTurnoMs) this.programarAlarma(nueva.finTurnoMs);
+    this.programarAlarma();
 
     if (nueva.fase !== sala.fase) this.difundirSala();
     for (const { ws, jugadorId } of this.unidos()) {
@@ -389,33 +408,111 @@ export abstract class PartidaBase extends DurableObject<Env> {
       }
       this.enviarVista(ws, nueva, jugadorId, esAutor ? cambio.autor?.idAccion : undefined);
     }
+    if (!mismoTurno && !terminada) this.negociarBots(estado.turno.jugadorId);
   }
 
-  /** Va en el mismo guardado que la partida porque no hay ninguna espera entre los dos. */
-  private programarAlarma(cuando: number | null): void {
+  // ---------- Bots ----------
+
+  private juegaBot(id: JugadorId): boolean {
+    return this.almacen.jugadores().some((j) => j.id === id && j.esBot);
+  }
+
+  /**
+   * Hace la siguiente acción del bot que tiene el turno, si ya es su hora. Cada acción aplaza la
+   * hora de la siguiente, así que repetir la alarma no la duplica.
+   */
+  private pasoBot(sala: Sala): boolean {
+    if (!sala.estado || sala.pasoBotMs === null || Date.now() < sala.pasoBotMs) return false;
+    const { jugadorId } = sala.estado.turno;
+    const resultado =
+      this.accionBot(sala.estado, jugadorId) ?? this.terminarTurno(sala.estado, jugadorId);
+    this.cambiarPartida({ ...sala, pasoBotMs: Date.now() + LIMITES.pausaBotMs }, resultado, {
+      subeVersion: true,
+    });
+    return true;
+  }
+
+  /** null si el bot falla: un error suyo le cuesta el turno, pero no para la partida. */
+  private accionBot(estado: EstadoPartida, jugadorId: JugadorId): Exito | null {
+    try {
+      const accion: Accion = esquemaAccion.parse(
+        this.motor.elegirAccionBot(this.motor.vistaPara(estado, jugadorId)),
+      );
+      return exito(this.motor.aplicarAccion(estado, jugadorId, accion));
+    } catch (error) {
+      registrarError('acción de un bot', error);
+      return null;
+    }
+  }
+
+  /**
+   * Deja que un bot proponga o responda. Si propone algo a otro bot, a continuación se pregunta
+   * también a ese.
+   */
+  private negociarBots(primero: JugadorId): void {
+    const pendientes = [primero];
+    try {
+      for (let i = 0; i < TOPE_DIPLOMACIA_BOTS; i++) {
+        const id = pendientes[0];
+        if (!id) return;
+        const sala = empezada(this.almacen.sala()!);
+        const operacion = this.juegaBot(id)
+          ? this.motor.elegirDiplomaciaBot(this.motor.vistaPara(sala.estado, id))
+          : null;
+        if (!operacion) {
+          pendientes.shift();
+          continue;
+        }
+        const resultado = exito(this.motor.aplicarDiplomacia(sala.estado, id, operacion));
+        this.cambiarPartida(sala, resultado, { subeVersion: !esPrivada(operacion) });
+        if (operacion.tipo === 'proponer' && !pendientes.includes(operacion.para)) {
+          pendientes.push(operacion.para);
+        }
+      }
+    } catch (error) {
+      registrarError('diplomacia de un bot', error);
+    }
+  }
+
+  // ---------- Temporizador ----------
+
+  /**
+   * Solo hay una alarma por partida: se pone a la primera hora pendiente de las guardadas. Va en
+   * el mismo guardado que la partida porque no hay ninguna espera entre los dos.
+   */
+  private programarAlarma(): void {
+    const cuando = this.almacen.proximaHora();
+    if (cuando === this.alarmaMs) return;
+    this.alarmaMs = cuando;
     this.ctx.waitUntil(
       cuando === null ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(cuando),
     );
   }
 
   /**
-   * La hora guardada decide, no la alarma: si se ejecuta dos veces, la segunda encuentra un turno
-   * nuevo sin agotar y solo vuelve a programarse.
+   * Las horas guardadas deciden, no la alarma: si se ejecuta dos veces, la segunda no encuentra
+   * nada pendiente y solo vuelve a programarse.
    */
   override alarm(): void {
     const sala = this.almacen.sala();
-    if (!sala || sala.finTurnoMs === null) return;
-    if (!this.vencerTurno(sala)) this.programarAlarma(sala.finTurnoMs);
+    this.alarmaMs = undefined;
+    if (!sala) return;
+    if (!this.vencerTurno(sala)) this.pasoBot(sala);
+    this.programarAlarma();
   }
 
   /** Termina el turno en curso si se ha agotado su tiempo. */
   private vencerTurno(sala: Sala): boolean {
     if (!sala.estado || sala.finTurnoMs === null || Date.now() < sala.finTurnoMs) return false;
-    const { jugadorId } = sala.estado.turno;
-    const resultado = this.motor.aplicarAccion(sala.estado, jugadorId, { tipo: 'terminarTurno' });
-    if (!resultado.ok) throw new Error(`No se puede terminar el turno: ${resultado.error.codigo}`);
+    const resultado = this.terminarTurno(sala.estado, sala.estado.turno.jugadorId);
     this.cambiarPartida(sala, resultado, { subeVersion: true });
     return true;
+  }
+
+  private terminarTurno(estado: EstadoPartida, jugadorId: JugadorId): Exito {
+    const resultado = this.motor.aplicarAccion(estado, jugadorId, { tipo: 'terminarTurno' });
+    if (!resultado.ok) throw new Error(`No se puede terminar el turno: ${resultado.error.codigo}`);
+    return resultado;
   }
 
   // ---------- Envíos ----------
@@ -485,6 +582,20 @@ function leerJson(texto: string | ArrayBuffer): unknown {
     // Se responde igual que a los mensajes binarios.
   }
   throw new Rechazo('mensajeInvalido', 'Mensaje no válido.');
+}
+
+function idLibre(ocupados: readonly JugadorNuevo[]): JugadorId {
+  return IDS.find((id) => !ocupados.some((j) => j.id === id))!;
+}
+
+function nuevoBot(sentados: readonly JugadorNuevo[]): JugadorNuevo {
+  const apodo = APODOS_BOT.find((a) => !sentados.some((j) => j.apodo === a))!;
+  return { id: idLibre(sentados), apodo, esBot: true, token: null };
+}
+
+/** Proponer y rechazar no cambian nada para quien está jugando su turno. */
+function esPrivada(operacion: OperacionDiplomatica): boolean {
+  return operacion.tipo === 'proponer' || (operacion.tipo === 'responder' && !operacion.aceptar);
 }
 
 function empezada(sala: Sala): SalaEmpezada {
