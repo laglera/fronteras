@@ -57,74 +57,65 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
 
   return (
     <Lamina>
-      <h1 className="sr-only">{NOMBRE_JUEGO}</h1>
-      <p className="mb-6 text-xl leading-snug">
-        Ganar la batalla no basta: necesitas tropas para controlar a la población. De 2 a 4
-        jugadores, sin registro.
+      <h1 className="-ml-1 text-[92px] leading-none font-bold tracking-[-0.045em] max-[1100px]:text-[76px] estrecha:text-[64px]">
+        {NOMBRE_JUEGO}
+      </h1>
+      <p className="mt-4 text-[22px] leading-7 text-niebla ancha:mb-8 estrecha:text-xl">
+        Cada luz es una ciudad que gobernar. Ganar la batalla solo es la mitad.
       </p>
-      <CampoApodo
-        valor={apodo}
-        error={errorApodo}
-        alCambiar={(v) => {
-          setApodo(v);
-          setErrorApodo(null);
-        }}
-      />
 
-      <button
-        type="button"
-        className="boton boton-principal mt-5 w-full text-lg"
-        disabled={creando}
-        onClick={crear}
-      >
-        {creando ? 'Creando la partida…' : 'Crear partida privada'}
-      </button>
-      {errorCrear && (
-        <p role="alert" className="mt-1 font-bold text-magenta-2">
-          {errorCrear}
-        </p>
-      )}
-
-      <form onSubmit={unirse} noValidate className="mt-6 border-t border-linea pt-5">
-        <label htmlFor="codigo" className="font-bold">
-          Entrar con un código
-        </label>
-        <div className="mt-1 flex gap-2">
-          <input
-            id="codigo"
-            value={codigo}
-            onChange={(e) => {
-              setCodigo(e.target.value.toUpperCase());
-              setErrorCodigo(null);
-            }}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            aria-invalid={errorCodigo !== null}
-            aria-describedby={errorCodigo ? 'error-codigo' : undefined}
-            className="campo min-w-0 flex-1 font-bold tracking-[0.15em]"
-          />
-          <button className="boton shrink-0">Entrar</button>
+      <div className="mt-6 grid gap-4.5 ancha:mt-auto">
+        <CampoApodo
+          valor={apodo}
+          error={errorApodo}
+          alCambiar={(v) => {
+            setApodo(v);
+            setErrorApodo(null);
+          }}
+        />
+        <div>
+          <button
+            type="button"
+            className="boton boton-brasa h-14.5 w-full text-xl"
+            disabled={creando}
+            onClick={crear}
+          >
+            {creando ? 'Creando la partida…' : 'Jugar con amigos'}
+          </button>
+          {errorCrear && (
+            <p role="alert" className="mt-1.5 font-bold text-ocaso">
+              {errorCrear}
+            </p>
+          )}
         </div>
-        {errorCodigo && (
-          <p id="error-codigo" role="alert" className="mt-1 text-base font-bold text-magenta-2">
-            {errorCodigo}
-          </p>
-        )}
-      </form>
-
-      <div className="mt-6 border-t border-linea pt-5">
-        <button
-          type="button"
-          className="boton w-full"
-          disabled
-          aria-describedby="aleatoria-pronto"
-        >
-          Partida aleatoria
-        </button>
-        <p id="aleatoria-pronto" className="mt-1 text-base text-tinta-2">
-          Disponible pronto
-        </p>
+        <form onSubmit={unirse} noValidate>
+          <label htmlFor="codigo" className="block text-[17px]">
+            Tengo un código
+          </label>
+          <div className="mt-1.5 flex gap-2.5">
+            <input
+              id="codigo"
+              value={codigo}
+              onChange={(e) => {
+                setCodigo(e.target.value.toUpperCase());
+                setErrorCodigo(null);
+              }}
+              placeholder="MAPA42"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              aria-invalid={errorCodigo !== null}
+              aria-describedby={errorCodigo ? 'error-codigo' : undefined}
+              className="campo min-w-0 flex-1"
+            />
+            <button className="boton boton-acero h-13 shrink-0 text-lg">Entrar</button>
+          </div>
+          {errorCodigo && (
+            <p id="error-codigo" role="alert" className="mt-1.5 font-bold text-ocaso">
+              {errorCodigo}
+            </p>
+          )}
+        </form>
       </div>
     </Lamina>
   );

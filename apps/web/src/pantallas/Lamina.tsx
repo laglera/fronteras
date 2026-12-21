@@ -1,69 +1,20 @@
-import { MAPA, NOMBRE_JUEGO, TERRITORIO_IDS, type Cuadrante } from '@fronteras/shared';
 import type { ReactNode } from 'react';
-import { Agua } from '../mapa/Mapa';
-import { GEOMETRIA_AMPLIA as g } from '../mapa/geometria';
-import { colorDe } from '../jugadores';
+import { Noche } from '../mapa/Noche';
 
-const TINTE: Record<Cuadrante, number> = { no: 0, ne: 1, so: 2, se: 3 };
-
-/** El mapa como lámina, con el nombre del juego rotulado sobre las cuatro regiones. */
-function MapaRotulado() {
-  const cuadrante = (id: (typeof TERRITORIO_IDS)[number]) => MAPA[id].cuadrante;
-  const y = g.alto / 2;
+/** Composición de las pantallas fuera del tablero: panel a la izquierda y mundo a la derecha. */
+export function Lamina({ children, mapa }: { children: ReactNode; mapa?: ReactNode }) {
   return (
-    <svg
-      viewBox={`0 0 ${g.ancho} ${g.alto}`}
-      preserveAspectRatio="xMidYMid meet"
-      className="mapa absolute inset-0 h-full!"
-      aria-hidden="true"
-    >
-      <Agua g={g} />
-      {TERRITORIO_IDS.map((id) => (
-        <path
-          key={id}
-          d={g.contornos[id]}
-          fill={colorDe(TINTE[cuadrante(id)])}
-          fillOpacity="0.42"
-        />
-      ))}
-      {g.lados.map(({ camino, territorios: [a, b] }) => {
-        const frontera = b !== null && cuadrante(a) !== cuadrante(b);
-        return (
-          <path
-            key={camino}
-            d={camino}
-            fill="none"
-            stroke="var(--color-tinta)"
-            strokeWidth={b === null ? 1.8 : frontera ? 3 : 1}
-            strokeDasharray={b === null ? undefined : frontera ? '11 4 2.500 4' : '1.500 4'}
-          />
-        );
-      })}
-      <path id="linea-rotulo" d={`M110 ${y + 82}Q${g.ancho / 2} ${y - 60} ${g.ancho - 110} ${y + 82}`} fill="none" />
-      <text
-        fontSize="104"
-        fontWeight="900"
-        className="rotulo"
-        style={{ strokeWidth: 9, textAnchor: 'start' }}
-      >
-        <textPath href="#linea-rotulo" textLength={g.ancho - 210} lengthAdjust="spacing">
-          {NOMBRE_JUEGO}
-        </textPath>
-      </text>
-    </svg>
-  );
-}
-
-/** Composición de las pantallas previas a la partida: lámina y cartela. */
-export function Lamina({ children }: { children: ReactNode }) {
-  return (
-    <main className="grid min-h-dvh bg-agua lg:grid-cols-[minmax(0,1fr)_30rem]">
-      <div className="relative min-h-60 lg:min-h-0">
-        <MapaRotulado />
+    <main className="grid min-h-dvh grid-rows-[auto_1fr] bg-noche ancha:grid-cols-[500px_minmax(0,1fr)] ancha:grid-rows-none max-[1100px]:ancha:grid-cols-[420px_minmax(0,1fr)]">
+      <div className="relative h-44 overflow-hidden ancha:order-last ancha:sticky ancha:top-0 ancha:h-dvh">
+        {mapa ?? <Noche />}
       </div>
-      <div className="border-t-2 border-tinta bg-papel px-4 py-6 sm:px-8 lg:border-t-0 lg:border-l-2 lg:py-12">
-        <div className="mx-auto max-w-md">{children}</div>
+      <div className="flex flex-col px-5 pt-6 pb-8 ancha:px-12 ancha:pt-13 ancha:pb-16">
+        {children}
       </div>
     </main>
   );
+}
+
+export function Titulo({ children }: { children: ReactNode }) {
+  return <h1 className="text-[40px] leading-[1.05] font-bold tracking-[-0.02em]">{children}</h1>;
 }

@@ -4,7 +4,7 @@ import { ClienteWebSocket } from '../red/cliente';
 import type { EstadoCliente } from '../red/tipos';
 import { navegar } from '../ruta';
 import { CampoApodo, validarApodo } from './Apodo';
-import { Lamina } from './Lamina';
+import { Lamina, Titulo } from './Lamina';
 import { Mesa } from './Mesa';
 
 interface Props {
@@ -27,11 +27,11 @@ function PedirApodo({ codigo, alEntrar }: { codigo: string; alEntrar: (a: string
   const [error, setError] = useState<string | null>(null);
   return (
     <Lamina>
-      <h1 className="text-3xl leading-tight font-black">
-        Entrar en la partida <span className="tracking-[0.08em]">{codigo}</span>
-      </h1>
+      <Titulo>
+        Entrar en la partida {codigo}
+      </Titulo>
       <form
-        className="mt-5 grid gap-4"
+        className="mt-8 grid gap-4.5"
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
@@ -49,8 +49,8 @@ function PedirApodo({ codigo, alEntrar }: { codigo: string; alEntrar: (a: string
             setError(null);
           }}
         />
-        <button className="boton boton-principal">Entrar</button>
-        <button type="button" className="boton" onClick={() => navegar('/')}>
+        <button className="boton boton-brasa h-14.5 text-xl">Entrar</button>
+        <button type="button" className="boton boton-acero h-13 text-lg" onClick={() => navegar('/')}>
           Volver al inicio
         </button>
       </form>
@@ -70,19 +70,19 @@ function Conectada(p: { codigo: string; apodo: string; alPedirApodo: () => void 
     const otroIntento = rechazo?.codigo === 'tokenInvalido' || rechazo?.codigo === 'mensajeInvalido';
     return (
       <Lamina>
-        <h1 className="text-3xl leading-tight font-black">
-          No puedes entrar en <span className="tracking-[0.08em]">{codigo}</span>
-        </h1>
-        <p role="alert" className="mt-3 text-lg">
+        <Titulo>
+          No puedes entrar en {codigo}
+        </Titulo>
+        <p role="alert" className="mt-4 text-xl text-niebla">
           {rechazo?.mensaje}
         </p>
-        <div className="mt-6 grid gap-2">
-          <button type="button" className="boton boton-principal" onClick={() => navegar('/')}>
+        <div className="mt-8 grid gap-4">
+          <button type="button" className="boton boton-brasa h-14.5 text-lg" onClick={() => navegar('/')}>
             Volver al inicio
           </button>
           <button
             type="button"
-            className="boton"
+            className="boton boton-acero h-13 text-lg"
             onClick={() =>
               otroIntento
                 ? p.alPedirApodo()

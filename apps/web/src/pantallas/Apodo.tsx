@@ -1,12 +1,12 @@
 import { esquemaApodo, LIMITES } from '@fronteras/shared';
 
-export const AYUDA_APODO = `Entre ${LIMITES.apodoMin} y ${LIMITES.apodoMax} caracteres.`;
+const AYUDA = `Entre ${LIMITES.apodoMin} y ${LIMITES.apodoMax} letras`;
 
 export function validarApodo(texto: string): { apodo: string } | { error: string } {
   const apodo = esquemaApodo.safeParse(texto);
   return apodo.success
     ? { apodo: apodo.data }
-    : { error: `Escribe un apodo válido. ${AYUDA_APODO}` };
+    : { error: `Escribe tu apodo: entre ${LIMITES.apodoMin} y ${LIMITES.apodoMax} letras.` };
 }
 
 interface Props {
@@ -18,7 +18,7 @@ interface Props {
 export function CampoApodo({ valor, error, alCambiar }: Props) {
   return (
     <div>
-      <label htmlFor="apodo" className="font-bold">
+      <label htmlFor="apodo" className="block text-[17px]">
         Tu apodo
       </label>
       <input
@@ -26,17 +26,17 @@ export function CampoApodo({ valor, error, alCambiar }: Props) {
         value={valor}
         onChange={(e) => alCambiar(e.target.value)}
         maxLength={LIMITES.apodoMax}
+        placeholder={AYUDA}
         autoComplete="nickname"
         aria-invalid={error !== null}
-        aria-describedby="ayuda-apodo"
-        className="campo mt-1"
+        aria-describedby={error ? 'error-apodo' : undefined}
+        className="campo mt-1.5"
       />
-      <p
-        id="ayuda-apodo"
-        className={`mt-1 text-base ${error ? 'font-bold text-magenta-2' : 'text-tinta-2'}`}
-      >
-        {error ?? AYUDA_APODO}
-      </p>
+      {error && (
+        <p id="error-apodo" role="alert" className="mt-1.5 font-bold text-ocaso">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

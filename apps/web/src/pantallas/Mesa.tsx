@@ -3,7 +3,7 @@ import { Aviso, SinConexion } from '../partida/Avisos';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { navegar } from '../ruta';
 import { Final } from './Final';
-import { Lamina } from './Lamina';
+import { Lamina, Titulo } from './Lamina';
 import { Partida } from './Partida';
 import { Sala } from './Sala';
 
@@ -30,8 +30,8 @@ export function Mesa({ cliente, alRechazar }: Props) {
         <Sala cliente={cliente} estado={estado} sala={sala} />
       ) : (
         <Lamina>
-          <h1 className="text-2xl font-black">Entrando en la partida…</h1>
-          <button type="button" className="boton mt-6" onClick={() => navegar('/')}>
+          <Titulo>Entrando en la partida…</Titulo>
+          <button type="button" className="boton boton-acero mt-8 h-13 text-lg" onClick={() => navegar('/')}>
             Volver al inicio
           </button>
         </Lamina>

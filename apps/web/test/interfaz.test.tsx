@@ -171,10 +171,10 @@ describe('de la portada a la sala', () => {
     const usuario = userEvent.setup();
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ codigo: CODIGO }))));
     render(<App />);
-    const crear = screen.getByRole('button', { name: 'Crear partida privada' });
+    const crear = screen.getByRole('button', { name: 'Jugar con amigos' });
     await usuario.click(crear);
     expect(fetch).not.toHaveBeenCalled();
-    expect(screen.getByText(/Escribe un apodo válido/)).toBeTruthy();
+    expect(screen.getByText(/Escribe tu apodo/)).toBeTruthy();
 
     await usuario.type(screen.getByLabelText('Tu apodo'), 'Ana');
     await usuario.dblClick(crear);
