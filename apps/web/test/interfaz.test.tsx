@@ -51,10 +51,10 @@ describe('mapa', () => {
 
   it('se recorre con las flechas y se elige con Intro', async () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
-    act(() => territorio('Valdoro').focus());
+    act(() => territorio('Canadá Oeste').focus());
     await usuario.keyboard('{ArrowRight}{ArrowDown}{Enter}');
-    expect(document.activeElement).toBe(territorio('Peñarrasa'));
-    expect(screen.getByRole('heading', { name: 'Peñarrasa' })).toBeTruthy();
+    expect(document.activeElement).toBe(territorio('EE. UU. Este'));
+    expect(screen.getByRole('heading', { name: 'EE. UU. Este' })).toBeTruthy();
   });
 });
 
@@ -79,16 +79,16 @@ describe('partida', () => {
 
   it('explica la victoria sin ocupación y ataca eligiendo en el mapa', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.sinOcupacion);
-    await usuario.click(territorio('Peñarrasa'));
+    await usuario.click(territorio('EE. UU. Este'));
     await usuario.click(screen.getByRole('button', { name: /^Atacar/ }));
-    await usuario.click(territorio('Las Cruces'));
+    await usuario.click(territorio('Europa Occidental'));
 
     const previa = screen.getByRole('region', { name: 'Vista previa del combate' });
     expect(within(previa).getByText('Puedes ganar')).toBeTruthy();
     expect(within(previa).getByText('No puedes ocupar')).toBeTruthy();
     expect(previa.textContent).toMatch(/hacen falta 4 para controlar a su población/);
 
-    await usuario.click(screen.getByRole('button', { name: 'Atacar Las Cruces con 7 tropas' }));
+    await usuario.click(screen.getByRole('button', { name: 'Atacar Europa Occidental con 7 tropas' }));
     expect(acciones).toHaveBeenCalledWith({
       tipo: 'atacar',
       origen: 'no-e',
