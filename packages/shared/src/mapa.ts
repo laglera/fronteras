@@ -138,5 +138,20 @@ export const CUADRANTES_POR_JUGADORES = {
   4: ['no', 'ne', 'so', 'se'],
 } as const satisfies Record<2 | 3 | 4, readonly Cuadrante[]>;
 
+/**
+ * Con 3 jugadores, el cuadrante que sobra queda cerrado: nadie puede entrar en él. Si no, quien lo
+ * tuviera al lado ganaría casi siempre. Con 2 jugadores, los cuadrantes vacíos sí se juegan.
+ */
+const CUADRANTE_CERRADO_CON_TRES: Cuadrante = 'se';
+
+/** `numJugadores` es el de la partida, contando a los eliminados. */
+export function estaEnJuego(numJugadores: number, id: TerritorioId): boolean {
+  return numJugadores !== 3 || MAPA[id].cuadrante !== CUADRANTE_CERRADO_CON_TRES;
+}
+
+export function vecinosEnJuego(numJugadores: number, id: TerritorioId): readonly TerritorioId[] {
+  return VECINOS[id].filter((vecino) => estaEnJuego(numJugadores, vecino));
+}
+
 export const POSICION_CAPITAL: Posicion = 'a';
 export const POSICIONES_INICIALES: readonly Posicion[] = ['a', 'b', 'd', 'e'];

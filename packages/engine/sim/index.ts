@@ -6,6 +6,7 @@ import {
   esquemaAccion,
   esquemaEstado,
   esquemaVista,
+  estaEnJuego,
   type EstadoPartida,
   type JugadorId,
   type ParticipanteInicial,
@@ -30,6 +31,10 @@ function comprobarEstado(estado: EstadoPartida): void {
     comprobar(
       t.poblacion >= 1 && t.poblacion <= MAPA[id].poblacionMaxima,
       `${id}: población ${t.poblacion}`,
+    );
+    comprobar(
+      t.dueno === null || estaEnJuego(estado.jugadores.length, id),
+      `${id}: está fuera de juego y tiene dueño`,
     );
     comprobar(t.lealtad <= BALANCE.lealtad.maxima, `${id}: lealtad ${t.lealtad}`);
     comprobar(

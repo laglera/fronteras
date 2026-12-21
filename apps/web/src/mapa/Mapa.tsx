@@ -2,6 +2,7 @@ import {
   BALANCE,
   MAPA,
   TERRITORIO_IDS,
+  estaEnJuego,
   type Terreno,
   type TerritorioId,
   type TerritorioVista,
@@ -122,6 +123,8 @@ export function Mapa({
   };
 
   const dueno = (id: TerritorioId | null) => (id ? vista.territorios[id].dueno : null);
+  const enJuego = (id: TerritorioId) => estaEnJuego(vista.jugadores.length, id);
+  const cerrados = TERRITORIO_IDS.filter((id) => !enJuego(id));
   const grosorBanda = estrecha ? 9 : 17;
 
   return (
@@ -190,7 +193,7 @@ export function Mapa({
       <g fill="none" stroke="var(--color-tinta)" strokeLinejoin="round" aria-hidden="true">
         {g.lados.map(({ camino, territorios: [a, b] }) => {
           const costa = b === null;
-          const frontera = !costa && dueno(a) !== dueno(b);
+          const frontera = !costa && (dueno(a) !== dueno(b) || enJuego(a) !== enJuego(b));
           return (
             <path
               key={camino}
@@ -205,6 +208,7 @@ export function Mapa({
 
       <g fill="none" strokeLinecap="round" aria-hidden="true">
         {g.caminos.map(({ entre: [a, b], camino }) => {
+          if (!enJuego(a) || !enJuego(b)) return null;
           const otro = a === seleccion ? b : b === seleccion ? a : null;
           const activo = otro !== null && destinos.has(otro);
           const elegido = activo && otro === destino;
@@ -226,7 +230,8 @@ export function Mapa({
         })}
       </g>
 
-      {TERRITORIO_IDS.map((id) => (
+      {cerrados.length > 0 && <FueraDeJuego g={g} ids={cerrados} estrecha={estrecha} />}
+      {TERRITORIO_IDS.filter(enJuego).map((id) => (
         <Territorio
           key={id}
           id={id}
@@ -254,6 +259,22 @@ export function Mapa({
       ))}
       <Marco g={g} grosor={estrecha ? 5 : 10} />
     </svg>
+  );
+}
+
+/** Territorios que no se usan en esta partida: apagados, sin datos y sin poder elegirlos. */
+function FueraDeJuego(p: { g: Geometria; ids: readonly TerritorioId[]; estrecha: boolean }) {
+  const { g, ids, estrecha } = p;
+  const media = (eje: 0 | 1) => ids.reduce((suma, id) => suma + g.centros[id][eje], 0) / ids.length;
+  return (
+    <g>
+      {ids.map((id) => (
+        <path key={id} d={g.contornos[id]} fill="var(--color-linea)" fillOpacity="0.85" />
+      ))}
+      <text x={media(0)} y={media(1)} fontSize={estrecha ? 15 : 28} className="rotulo">
+        Fuera de juego
+      </text>
+    </g>
   );
 }
 
