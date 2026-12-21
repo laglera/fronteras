@@ -1,6 +1,16 @@
+import { CONEXIONES, sonVecinos, type Accion } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
-import { con, conJugador, hacer, idDe, nueva, reparto } from './ayudas';
+import {
+  con,
+  conJugador,
+  hacer,
+  idDe,
+  nueva,
+  reflejar,
+  reflejarEstado,
+  reparto,
+} from './ayudas';
 
 const decidir = (estado: ReturnType<typeof nueva>) =>
   motor.elegirAccionBot(motor.vistaPara(estado, estado.turno.jugadorId));
@@ -23,6 +33,45 @@ describe('bot', () => {
   it('decide siempre lo mismo ante la misma vista', () => {
     const vista = motor.vistaPara(nueva(4), nueva(4).turno.jugadorId);
     expect(motor.elegirAccionBot(vista)).toEqual(motor.elegirAccionBot(structuredClone(vista)));
+  });
+
+  it('juega igual desde cualquier cuadrante', () => {
+    const reflejarAccion = (accion: Accion, reflejo: number): Accion => {
+      switch (accion.tipo) {
+        case 'mover':
+        case 'atacar':
+          return {
+            ...accion,
+            origen: reflejar(accion.origen, reflejo),
+            destino: reflejar(accion.destino, reflejo),
+          };
+        case 'reclutar':
+        case 'fortificar':
+          return { ...accion, territorio: reflejar(accion.territorio, reflejo) };
+        case 'terminarTurno':
+          return accion;
+      }
+    };
+    for (const reflejo of [1, 2, 3]) {
+      // La prueba solo tiene sentido porque el mapa es simétrico.
+      for (const [a, b] of CONEXIONES) {
+        expect(sonVecinos(reflejar(a, reflejo), reflejar(b, reflejo))).toBe(true);
+      }
+      for (const cuantos of [2, 4]) {
+        let estado = nueva(cuantos, 11);
+        while (estado.fase === 'enCurso') {
+          const accion = decidir(estado);
+          // Quien ha perdido la capital en este turno no tiene un sitio de referencia.
+          const { capital } = estado.jugadores.find((j) => j.id === estado.turno.jugadorId)!;
+          if (capital) {
+            expect(decidir(reflejarEstado(estado, reflejo))).toEqual(
+              reflejarAccion(accion, reflejo),
+            );
+          }
+          estado = hacer(estado, accion).estado;
+        }
+      }
+    }
   });
 
   const sinOro = () =>

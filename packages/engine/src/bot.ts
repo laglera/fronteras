@@ -1,14 +1,17 @@
 import {
+  CUADRANTES,
   MAPA,
+  TERRITORIO_IDS,
   VECINOS,
   type Accion,
+  type Cuadrante,
   type Territorio,
   type TerritorioId,
   type VistaPartida,
 } from '@fronteras/shared';
 import { siguienteAzar } from './azar';
 import { condicionesCombate, probabilidadOcupacion, tropasParaOcupacionSegura } from './combate';
-import { guarnicion, territoriosDe, tropasDisponibles } from './tablero';
+import { guarnicion, tropasDisponibles } from './tablero';
 import { opcionesTerritorio, validarAccion } from './validacion';
 
 /** Probabilidad mínima de ocupar para que el bot ataque. */
@@ -36,6 +39,32 @@ export function elegirAccionBot(vista: VistaPartida): Accion {
     : { tipo: 'terminarTurno' };
 }
 
+/** Cuadrante de su capital o, si la acaba de perder, el del primer territorio que le quede. */
+function cuadranteBase(vista: VistaPartida): Cuadrante {
+  const capital = vista.jugadores.find((j) => j.id === vista.yo)?.capital;
+  const referencia = capital ?? TERRITORIO_IDS.find((t) => vista.territorios[t].dueno === vista.yo);
+  return referencia ? MAPA[referencia].cuadrante : CUADRANTES[0];
+}
+
+/**
+ * Nombre de un territorio según el bot, que se imagina siempre jugando desde el primer cuadrante.
+ * El mapa es igual visto desde cualquiera de los cuatro, y con estos nombres el bot también: si
+ * usara los reales en los desempates, jugaría mejor desde unos sitios que desde otros.
+ */
+function desdeMiSitio(vista: VistaPartida, id: TerritorioId): TerritorioId {
+  const { cuadrante, posicion } = MAPA[id];
+  // En el índice de un cuadrante, un bit dice si es del este y el otro si es del sur.
+  const reflejado = CUADRANTES.indexOf(cuadrante) ^ CUADRANTES.indexOf(cuadranteBase(vista));
+  return `${CUADRANTES[reflejado] as Cuadrante}-${posicion}`;
+}
+
+/** Los territorios del bot, en el mismo orden relativo juegue desde donde juegue. */
+function misTerritorios(vista: VistaPartida): Territorio[] {
+  return TERRITORIO_IDS.map((id) => vista.territorios[desdeMiSitio(vista, id)]).filter(
+    (t) => t.dueno === vista.yo,
+  );
+}
+
 const vecinosAjenos = (vista: VistaPartida, id: TerritorioId) =>
   VECINOS[id].filter((v) => vista.territorios[v].dueno !== vista.yo);
 
@@ -52,11 +81,12 @@ const faltanTropas = (territorio: Territorio) =>
 
 /**
  * Factor entre `1 − VARIACION` y `1 + VARIACION` que depende solo de la vista. Evita que las
- * opciones equivalentes se decidan siempre por el orden del mapa, que favorecería a un asiento.
+ * opciones equivalentes se decidan siempre por el orden del mapa.
  */
 function preferencia(vista: VistaPartida, origen: TerritorioId, destino: TerritorioId): number {
   const situacion = vista.jugadores.map((j) => `${j.id}:${j.numTropas}:${j.poblacionTotal}`);
-  const clave = `${vista.yo}|${vista.turno.numero}|${situacion.join()}|${origen}|${destino}`;
+  const camino = `${desdeMiSitio(vista, origen)}|${desdeMiSitio(vista, destino)}`;
+  const clave = `${vista.yo}|${vista.turno.numero}|${situacion.join()}|${camino}`;
   let azar = 0;
   for (let i = 0; i < clave.length; i++) azar = siguienteAzar(azar ^ clave.charCodeAt(i)).valor;
   return 1 + VARIACION * (azar / 0x80000000 - 1);
@@ -79,7 +109,7 @@ function valorDe(vista: VistaPartida, id: TerritorioId): number {
 }
 
 function reclutarGuarnicion(vista: VistaPartida): Accion | null {
-  for (const territorio of territoriosDe(vista, vista.yo)) {
+  for (const territorio of misTerritorios(vista)) {
     const faltan = faltanTropas(territorio);
     if (faltan === 0) continue;
     const { maximo } = opcionesTerritorio(vista, vista.yo, territorio.id).reclutar;
@@ -92,7 +122,7 @@ function reclutarGuarnicion(vista: VistaPartida): Accion | null {
 
 function atacar(vista: VistaPartida): Accion | null {
   const candidatos: { puntos: number; valor: Accion }[] = [];
-  for (const territorio of territoriosDe(vista, vista.yo)) {
+  for (const territorio of misTerritorios(vista)) {
     const origen = territorio.id;
     const libres = tropasLibres(territorio);
     if (libres === 0) continue;
@@ -124,7 +154,7 @@ function reclutarEnFrontera(vista: VistaPartida): Accion | null {
   if (!yo || yo.comida + yo.prevision.comida < 0) return null;
 
   const candidatos: { puntos: number; valor: Accion }[] = [];
-  for (const territorio of territoriosDe(vista, vista.yo)) {
+  for (const territorio of misTerritorios(vista)) {
     const { maximo } = opcionesTerritorio(vista, vista.yo, territorio.id).reclutar;
     if (maximo === 0) continue;
     for (const destino of vecinosAjenos(vista, territorio.id)) {
@@ -147,7 +177,7 @@ function reclutarEnFrontera(vista: VistaPartida): Accion | null {
 
 /** Lleva tropas sobrantes a un vecino propio que no cubre su guarnición. */
 function cubrirGuarnicion(vista: VistaPartida): Accion | null {
-  for (const destino of territoriosDe(vista, vista.yo)) {
+  for (const destino of misTerritorios(vista)) {
     const faltan = faltanTropas(destino);
     if (faltan === 0) continue;
     for (const origen of VECINOS[destino.id]) {
@@ -164,7 +194,7 @@ function cubrirGuarnicion(vista: VistaPartida): Accion | null {
 
 /** Acerca las tropas del interior a la frontera más cercana por territorio propio. */
 function acercarAlFrente(vista: VistaPartida): Accion | null {
-  const propios = territoriosDe(vista, vista.yo);
+  const propios = misTerritorios(vista);
   const distancia = new Map<TerritorioId, number>();
   for (const { id } of propios) {
     if (vecinosAjenos(vista, id).length > 0) distancia.set(id, 0);

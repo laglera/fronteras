@@ -1,4 +1,5 @@
 import {
+  CUADRANTES,
   MAPA,
   TERRITORIO_IDS,
   type Accion,
@@ -95,4 +96,23 @@ export function evento<T extends Evento['tipo']>(
   tipo: T,
 ): Extract<Evento, { tipo: T }> | undefined {
   return eventos.find((e): e is Extract<Evento, { tipo: T }> => e.tipo === tipo);
+}
+
+/** El mismo territorio con el mapa reflejado; `reflejo` va de 1 a 3 (este-oeste, norte-sur, ambos). */
+export function reflejar(id: TerritorioId, reflejo: number): TerritorioId {
+  const { cuadrante, posicion } = MAPA[id];
+  return `${CUADRANTES[CUADRANTES.indexOf(cuadrante) ^ reflejo]!}-${posicion}`;
+}
+
+/** Copia del estado con todo el mapa reflejado. */
+export function reflejarEstado(estado: EstadoPartida, reflejo: number): EstadoPartida {
+  const copia = structuredClone(estado);
+  for (const id of TERRITORIO_IDS) {
+    const destino = reflejar(id, reflejo);
+    copia.territorios[destino] = { ...estado.territorios[id], id: destino };
+  }
+  for (const jugador of copia.jugadores) {
+    if (jugador.capital) jugador.capital = reflejar(jugador.capital, reflejo);
+  }
+  return copia;
 }
