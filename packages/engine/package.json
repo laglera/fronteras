@@ -1,0 +1,13 @@
+{
+  "name": "@fronteras/engine",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "tipos": "tsc -p .",
+    "test": "vitest run --passWithNoTests",
+    "sim": "tsx sim/index.ts"
+  },
+  "dependencies": { "@fronteras/shared": "*" }
+}
