@@ -25,11 +25,15 @@ function cuadrantesPara(numJugadores: number): readonly Cuadrante[] {
   throw new RangeError('Una partida necesita 2 o 4 jugadores.');
 }
 
-function crearTerritorio(id: TerritorioId, jugadores: readonly Jugador[]): Territorio {
+function crearTerritorio(
+  id: TerritorioId,
+  jugadores: readonly Jugador[],
+  cuadrantes: readonly Cuadrante[],
+): Territorio {
   const { cuadrante, posicion, poblacionInicial: poblacion } = MAPA[id];
   const { inicio } = BALANCE;
   const comun = { id, poblacion, agotadas: 0, fortificacion: 0, reclutadasEsteTurno: 0 };
-  const asiento = cuadrantesPara(jugadores.length).indexOf(cuadrante);
+  const asiento = cuadrantes.indexOf(cuadrante);
   const dueno = jugadores[asiento];
 
   if (!dueno || !POSICIONES_INICIALES.includes(posicion)) {
@@ -48,8 +52,18 @@ function crearTerritorio(id: TerritorioId, jugadores: readonly Jugador[]): Terri
   return { ...comun, dueno: dueno.id, tropas, lealtad: inicio.lealtad };
 }
 
-export function crearPartida({ semilla: recibida, participantes }: OpcionesPartida): Exito {
-  const cuadrantes = cuadrantesPara(participantes.length);
+export function crearPartida(opciones: OpcionesPartida): Exito {
+  return crearPartidaEn(cuadrantesPara(opciones.participantes.length), opciones);
+}
+
+/**
+ * Como `crearPartida`, pero con el cuadrante de cada asiento a elección. Permite al simulador
+ * distinguir la ventaja de jugar antes de la de empezar en un sitio del mapa.
+ */
+export function crearPartidaEn(
+  cuadrantes: readonly Cuadrante[],
+  { semilla: recibida, participantes }: OpcionesPartida,
+): Exito {
   if (new Set(participantes.map((p) => p.id)).size !== participantes.length) {
     throw new Error('Hay participantes con el mismo identificador.');
   }
@@ -76,7 +90,7 @@ export function crearPartida({ semilla: recibida, participantes }: OpcionesParti
     turno: { jugadorId: primero.id, numero: 1 },
     jugadores,
     territorios: Object.fromEntries(
-      TERRITORIO_IDS.map((id) => [id, crearTerritorio(id, jugadores)]),
+      TERRITORIO_IDS.map((id) => [id, crearTerritorio(id, jugadores, cuadrantes)]),
     ) as EstadoPartida['territorios'],
     pactos: [],
     resultado: null,

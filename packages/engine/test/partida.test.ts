@@ -7,6 +7,7 @@ import {
 } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
+import { crearPartidaEn } from '../src/partida';
 import { codigo, hacer, idDe, nueva, participantes, terminar, tipos } from './ayudas';
 
 describe('preparación', () => {
@@ -47,6 +48,17 @@ describe('preparación', () => {
     expect(estado.territorios['no-a']).toMatchObject({ lealtad: 85, poblacion: 13 });
     expect(estado.jugadores[1]).toMatchObject({ oro: 10, comida: 10 });
     expect(estado.territorios['ne-a']).toMatchObject({ lealtad: 80, poblacion: 12 });
+  });
+
+  it('puede intercambiar los cuadrantes sin cambiar los asientos ni sus tropas', () => {
+    const opciones = { semilla: 3, participantes: participantes(2) };
+    const normal = motor.crearPartida(opciones).estado;
+    const inversa = crearPartidaEn(['se', 'no'], opciones).estado;
+    expect(crearPartidaEn(['no', 'se'], opciones).estado).toEqual(normal);
+    expect(inversa.jugadores.map((j) => j.id)).toEqual(normal.jugadores.map((j) => j.id));
+    expect(inversa.jugadores.map((j) => j.capital)).toEqual(['se-a', 'no-a']);
+    expect(inversa.territorios['no-a']).toEqual({ ...normal.territorios['se-a'], id: 'no-a' });
+    expect(inversa.territorios['se-a']).toEqual({ ...normal.territorios['no-a'], id: 'se-a' });
   });
 
   it('sortea los asientos con la semilla', () => {
