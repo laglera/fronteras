@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "mkdir -p ../web/dist && wrangler dev --port ${PUERTO_SERVIDOR:-8787} --inspector-port ${PUERTO_INSPECTOR:-9229}",
-    "tipos": "mkdir -p ../web/dist && wrangler types && tsc -p .",
-    "test": "mkdir -p ../web/dist && vitest run --passWithNoTests"
+    "tipos": "mkdir -p ../web/dist && wrangler types && tsc -p . && tsc -p test",
+    "test": "mkdir -p ../web/dist && vitest run"
   },
   "dependencies": { "@fronteras/engine": "*", "@fronteras/shared": "*", "zod": "^4.6.7" },
   "devDependencies": { "@cloudflare/vitest-plugin": "^1.13.2", "wrangler": "^4.176.2" }
