@@ -1,1 +1,170 @@
 @import "tailwindcss";
+
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fuentes/alegreya-sans-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fuentes/alegreya-sans-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 900;
+  font-display: swap;
+  src: url("./fuentes/alegreya-sans-900.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+  src: url("./fuentes/alegreya-sans-500-cursiva.woff2") format("woff2");
+}
+
+/* Tintas de una carta impresa: papel, agua, tierra, negro y el magenta de las anotaciones. */
+@theme {
+  --font-sans: "Alegreya Sans", "Gill Sans", "Trebuchet MS", sans-serif;
+  --color-papel: #f8f9f4;
+  --color-papel-2: #e9ede6;
+  --color-linea: #b5c1bf;
+  --color-borde: #6f8086;
+  --color-tinta: #1c2c36;
+  --color-tinta-2: #475962;
+  --color-agua: #bcd6dc;
+  --color-agua-2: #d5e6e8;
+  --color-tierra: #eee9d4;
+  --color-magenta: #9a1b60;
+  --color-magenta-2: #7a124b;
+  --color-magenta-3: #f6e4ed;
+  --color-j0: #d0571f;
+  --color-j1: #1f5a9c;
+  --color-j2: #2a8463;
+  --color-j3: #e0ad1c;
+}
+
+@layer base {
+  html {
+    background: var(--color-papel);
+    color: var(--color-tinta);
+    font-size: 17px;
+    line-height: 1.35;
+    font-feature-settings: "lnum", "tnum";
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-magenta);
+    outline-offset: 2px;
+  }
+  .sobre-tinta :focus-visible {
+    outline-color: var(--color-papel);
+  }
+  input[type="range"] {
+    accent-color: var(--color-magenta);
+  }
+}
+
+@layer components {
+  .boton {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 border border-tinta bg-papel px-4 py-1.5 text-center leading-tight font-bold text-tinta;
+    border-radius: 3px;
+  }
+  .boton:hover:not(:disabled) {
+    @apply bg-papel-2;
+  }
+  .boton-principal {
+    @apply border-magenta bg-magenta text-papel;
+  }
+  .boton-principal:hover:not(:disabled) {
+    @apply border-magenta-2 bg-magenta-2;
+  }
+  .boton:disabled {
+    @apply cursor-not-allowed border-dashed border-borde bg-papel-2 text-tinta-2;
+  }
+  .campo {
+    @apply min-h-11 w-full border border-tinta bg-white px-3 text-lg;
+    border-radius: 3px;
+  }
+}
+
+/* ---------- Mapa ---------- */
+
+.mapa {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.mapa text {
+  font-family: var(--font-sans);
+  fill: var(--color-tinta);
+  text-anchor: middle;
+}
+.mapa .rotulo {
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--color-papel);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+}
+.mapa .dato {
+  font-style: italic;
+  font-weight: 500;
+}
+.mapa .territorio {
+  cursor: pointer;
+  outline: none;
+}
+.mapa .territorio .realce {
+  fill: transparent;
+  transition: fill 120ms;
+}
+.mapa .territorio:hover .realce {
+  fill: rgb(255 255 255 / 0.28);
+}
+.mapa .foco {
+  opacity: 0;
+}
+.mapa .territorio:focus-visible .foco {
+  opacity: 1;
+}
+
+@keyframes surgir {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.surgir {
+  animation: surgir 180ms ease-out;
+}
+dialog::backdrop {
+  background: rgb(28 44 54 / 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

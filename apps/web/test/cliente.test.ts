@@ -1,0 +1,219 @@
+import { esquemaMensajeCliente, type MensajeServidor } from '@fronteras/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ESCENARIOS } from '../src/demo/escenarios';
+import { leerToken } from '../src/red/almacen';
+import { ClienteWebSocket, TIEMPOS } from '../src/red/cliente';
+import { CODIGO, SocketFalso, TOKEN } from './ayudas';
+
+const vista = ESCENARIOS.miTurno.vista;
+const mensajeVista = (version: number, idAccion?: string): MensajeServidor => ({
+  t: 'vista',
+  version,
+  vista,
+  finTurnoMs: Date.now() + 60_000,
+  ahoraMs: Date.now(),
+  ...(idAccion && { idAccion }),
+});
+const terminar = { tipo: 'terminarTurno' } as const;
+
+let cliente: ClienteWebSocket;
+const crear = () =>
+  new ClienteWebSocket({
+    codigo: CODIGO,
+    apodo: 'Ana',
+    crearSocket: (url) => new SocketFalso(url),
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  SocketFalso.todos = [];
+  cliente = crear();
+  cliente.iniciar();
+});
+afterEach(() => {
+  cliente.detener();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const idEnviado = () => {
+  const m = SocketFalso.ultimo.enviados.at(-1);
+  return m && 'idAccion' in m ? m.idAccion : '';
+};
+
+describe('entrada', () => {
+  it('se une sin token, lo guarda y no lo pone en la dirección ni en la consola', () => {
+    const consola = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+      vi.spyOn(console, m),
+    );
+    SocketFalso.ultimo.entrar();
+    expect(SocketFalso.ultimo.enviados).toEqual([{ t: 'unirse', apodo: 'Ana' }]);
+    expect(leerToken(CODIGO)).toBe(TOKEN);
+    expect(cliente.estado()).toMatchObject({ conexion: 'conectado', jugadorId: 'j1' });
+
+    SocketFalso.ultimo.caer();
+    vi.advanceTimersByTime(TIEMPOS.esperaMaximaMs);
+    expect(SocketFalso.todos.map((s) => s.url).join()).not.toContain(TOKEN);
+    expect(window.location.href).not.toContain(TOKEN);
+    for (const espia of consola) expect(espia).not.toHaveBeenCalled();
+  });
+
+  it('funciona aunque localStorage no esté disponible', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('bloqueado');
+    });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('bloqueado');
+    });
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.caer();
+    vi.advanceTimersByTime(TIEMPOS.esperaMinimaMs);
+    SocketFalso.ultimo.abrir();
+    expect(SocketFalso.ultimo.enviados[0]).toMatchObject({ token: TOKEN });
+  });
+
+  it('no reintenta si la sala no existe', () => {
+    SocketFalso.ultimo.abrir();
+    SocketFalso.ultimo.recibir({ t: 'error', codigo: 'salaInexistente', mensaje: 'No existe.' });
+    vi.advanceTimersByTime(60_000);
+    expect(SocketFalso.todos).toHaveLength(1);
+    expect(cliente.estado().rechazo?.mensaje).toBe('No existe.');
+  });
+
+  it('avisa y sigue si llega un mensaje que no cumple el contrato', () => {
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.recibir('esto no es JSON');
+    SocketFalso.ultimo.recibir(
+      JSON.stringify({ ...mensajeVista(1), vista: { ...vista, semilla: 7 } }),
+    );
+    expect(cliente.estado()).toMatchObject({ conexion: 'conectado', vista: null });
+    expect(cliente.estado().aviso).not.toBeNull();
+  });
+});
+
+describe('reconexión', () => {
+  it('vuelve con el token y espera cada vez más', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.caer();
+    expect(cliente.estado().conexion).toBe('reconectando');
+
+    for (const espera of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
+      const antes = SocketFalso.todos.length;
+      vi.advanceTimersByTime(espera - 1);
+      expect(SocketFalso.todos).toHaveLength(antes);
+      vi.advanceTimersByTime(1);
+      expect(SocketFalso.todos).toHaveLength(antes + 1);
+      SocketFalso.ultimo.caer();
+    }
+
+    vi.advanceTimersByTime(TIEMPOS.esperaMaximaMs);
+    SocketFalso.ultimo.entrar();
+    expect(SocketFalso.ultimo.enviados[0]).toEqual({ t: 'unirse', apodo: 'Ana', token: TOKEN });
+    expect(cliente.estado()).toMatchObject({ conexion: 'conectado', fallos: 0 });
+  });
+
+  it('da la conexión por perdida si el servidor no contesta al latido', () => {
+    SocketFalso.ultimo.entrar();
+    vi.advanceTimersByTime(TIEMPOS.latidoMs);
+    expect(SocketFalso.ultimo.crudos.at(-1)).toBe('ping');
+    SocketFalso.ultimo.recibir('pong');
+    vi.advanceTimersByTime(TIEMPOS.silencioMs);
+    expect(cliente.estado().conexion).toBe('conectado');
+
+    vi.advanceTimersByTime(TIEMPOS.latidoMs);
+    expect(cliente.estado().conexion).toBe('reconectando');
+  });
+
+  it('no envía órdenes sin conexión y libera la que estaba en camino', () => {
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.recibir(mensajeVista(1));
+    expect(cliente.accion(terminar)).toBe(true);
+    SocketFalso.ultimo.caer();
+    expect(cliente.estado().pendiente.accion).toBeNull();
+    expect(cliente.accion(terminar)).toBe(false);
+  });
+});
+
+describe('órdenes', () => {
+  beforeEach(() => {
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.recibir(mensajeVista(5));
+  });
+
+  it('no envía dos veces la misma orden y usa un identificador nuevo en cada intento', () => {
+    expect(cliente.accion(terminar)).toBe(true);
+    expect(cliente.accion(terminar)).toBe(false);
+    const primero = idEnviado();
+    expect(SocketFalso.ultimo.enviados.filter((m) => m.t === 'accion')).toEqual([
+      { t: 'accion', idAccion: primero, versionEstado: 5, accion: terminar },
+    ]);
+
+    SocketFalso.ultimo.recibir(mensajeVista(6, primero));
+    expect(cliente.accion(terminar)).toBe(true);
+    expect(idEnviado()).not.toBe(primero);
+    for (const m of SocketFalso.ultimo.enviados)
+      expect(esquemaMensajeCliente.safeParse(m).success).toBe(true);
+  });
+
+  it('una vista causada por otra persona no da por contestada la orden', () => {
+    cliente.accion(terminar);
+    SocketFalso.ultimo.recibir(mensajeVista(6));
+    expect(cliente.estado().pendiente.accion).toBe(idEnviado());
+  });
+
+  it.each(['antes', 'después'])('se recupera de una versión antigua: vista %s del error', (orden) => {
+    cliente.accion(terminar);
+    const error: MensajeServidor = {
+      t: 'error',
+      idAccion: idEnviado(),
+      codigo: 'versionAntigua',
+      mensaje: 'Versión antigua.',
+    };
+    const mensajes = [mensajeVista(8), error];
+    if (orden === 'después') mensajes.reverse();
+    for (const m of mensajes) SocketFalso.ultimo.recibir(m);
+
+    expect(cliente.estado()).toMatchObject({ version: 8, pendiente: { accion: null } });
+    expect(cliente.estado().aviso?.codigo).toBe('versionAntigua');
+    expect(cliente.accion(terminar)).toBe(true);
+    expect(SocketFalso.ultimo.enviados.at(-1)).toMatchObject({ versionEstado: 8 });
+  });
+
+  it('deja volver a intentarlo si el servidor no contesta', () => {
+    cliente.accion(terminar);
+    vi.advanceTimersByTime(TIEMPOS.respuestaMs);
+    expect(cliente.estado().pendiente.accion).toBeNull();
+    expect(cliente.estado().aviso).not.toBeNull();
+  });
+
+  it('permite negociar mientras hay una acción en camino y enseña el error del servidor', () => {
+    cliente.accion(terminar);
+    expect(cliente.diplomacia({ tipo: 'proponer', para: 'j2', pacto: 'alianza' })).toBe(true);
+    SocketFalso.ultimo.recibir({
+      t: 'error',
+      idAccion: idEnviado(),
+      codigo: 'errorInterno',
+      mensaje: 'Todavía no hay pactos.',
+    });
+    expect(cliente.estado().aviso?.mensaje).toBe('Todavía no hay pactos.');
+    expect(cliente.estado().pendiente).toMatchObject({ diplomacia: null });
+    expect(cliente.estado().pendiente.accion).not.toBeNull();
+  });
+
+  it('no añade dos bots con un doble clic', () => {
+    expect(cliente.anadirBot()).toBe(true);
+    expect(cliente.anadirBot()).toBe(false);
+  });
+
+  it('corrige la diferencia con el reloj del servidor', () => {
+    SocketFalso.ultimo.recibir({
+      t: 'vista',
+      version: 6,
+      vista,
+      finTurnoMs: Date.now() + 100_000,
+      ahoraMs: Date.now() + 70_000,
+    });
+    expect(cliente.estado().desfaseMs).toBe(70_000);
+  });
+});
