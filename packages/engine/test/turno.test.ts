@@ -111,7 +111,7 @@ describe('revuelta', () => {
   });
 
   it('si elimina a quien empieza, juega el siguiente', () => {
-    const inicial = con(reparto(3, [['no-a'], ['ne-a'], ['so-a']]), {
+    const inicial = con(reparto(4, [['no-a'], ['ne-a'], ['so-a']]), {
       'ne-a': { tropas: 0, lealtad: 10 },
     });
     const { estado, eventos } = terminar(inicial);
@@ -134,7 +134,7 @@ describe('revuelta', () => {
   });
 
   it('si elimina al último de la ronda, sube la ronda', () => {
-    const inicial = con(reparto(3, [['no-a'], ['ne-a'], ['so-a']]), {
+    const inicial = con(reparto(4, [['no-a'], ['ne-a'], ['so-a']]), {
       'so-a': { tropas: 0, lealtad: 10 },
     });
     const { estado } = terminar(terminar(inicial).estado);
@@ -150,7 +150,7 @@ describe('revuelta', () => {
   });
 
   it('si elimina al último de la ronda final, gana por puntos otro de los que quedan', () => {
-    const inicial = con(reparto(3, [['no-a', 'no-b'], ['ne-a'], ['so-a']]), {
+    const inicial = con(reparto(4, [['no-a', 'no-b'], ['ne-a'], ['so-a']]), {
       'so-a': { tropas: 0, lealtad: 10 },
     });
     inicial.ronda = 10;
@@ -223,10 +223,10 @@ describe('crecimiento', () => {
 
 describe('orden de los turnos', () => {
   it('cuenta turnos y sube la ronda al volver al principio', () => {
-    const inicial = reparto(3, [['no-a'], ['ne-a'], ['so-a']]);
+    const inicial = reparto(4, [['no-a'], ['ne-a'], ['so-a']]);
     const uno = terminar(inicial).estado;
     expect(uno).toMatchObject({ ronda: 1, turno: { jugadorId: idDe(uno, 1), numero: 2 } });
-    expect(uno.jugadores.map((j) => j.turnosTerminados)).toEqual([1, 0, 0]);
+    expect(uno.jugadores.map((j) => j.turnosTerminados)).toEqual([1, 0, 0, 0]);
     const tres = terminar(terminar(uno).estado).estado;
     expect(tres).toMatchObject({ ronda: 2, turno: { jugadorId: idDe(uno, 0), numero: 4 } });
   });

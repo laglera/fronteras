@@ -29,7 +29,7 @@ const MILICIA: Record<Posicion, number> = { a: 2, b: 1, c: 0, d: 1, e: 0, f: 1 }
 
 type Cambios = Partial<Record<TerritorioId, Partial<TerritorioVista>>>;
 
-function crearVista(n: 2 | 3 | 4, cambios: Cambios = {}): VistaPartida {
+function crearVista(n: 2 | 4, cambios: Cambios = {}): VistaPartida {
   const cuadrantes: readonly string[] = CUADRANTES_POR_JUGADORES[n];
   const territorios = Object.fromEntries(
     TERRITORIO_IDS.map((id): [TerritorioId, TerritorioVista] => {
@@ -236,7 +236,6 @@ export const ESCENARIOS = {
     ],
   }),
   dos: partida('2 jugadores', crearVista(2)),
-  tres: partida('3 jugadores', crearVista(3)),
   cuatro: partida('4 jugadores', crearVista(4)),
   cargado: partida('Móvil cargado de datos', cargada, { segundos: 9 }),
   final: partida('Final', terminada, { sala: crearSala(4, 'terminada') }),

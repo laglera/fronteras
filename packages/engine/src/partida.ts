@@ -19,11 +19,10 @@ import { guarnicion } from './tablero';
 import { iniciarTurno } from './turno';
 
 function cuadrantesPara(numJugadores: number): readonly Cuadrante[] {
-  if (numJugadores === 2 || numJugadores === 3 || numJugadores === 4) {
+  if (numJugadores === 2 || numJugadores === 4) {
     return CUADRANTES_POR_JUGADORES[numJugadores];
   }
-  const { minJugadores, maxJugadores } = BALANCE.partida;
-  throw new RangeError(`Una partida necesita de ${minJugadores} a ${maxJugadores} jugadores.`);
+  throw new RangeError('Una partida necesita 2 o 4 jugadores.');
 }
 
 function crearTerritorio(id: TerritorioId, jugadores: readonly Jugador[]): Territorio {

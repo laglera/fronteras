@@ -46,7 +46,10 @@ export function conJugador(
   return copia;
 }
 
-/** Mapa neutral salvo lo que se indique: `[asiento, territorios]`. La capital es el primero. */
+/**
+ * Mapa neutral salvo los territorios de cada asiento; el primero es la capital. Los asientos que no
+ * se indican están eliminados.
+ */
 export function reparto(cuantos: number, duenos: TerritorioId[][]): EstadoPartida {
   const estado = nueva(cuantos);
   for (const id of TERRITORIO_IDS) {
@@ -58,8 +61,8 @@ export function reparto(cuantos: number, duenos: TerritorioId[][]): EstadoPartid
       lealtad: 80,
     });
   }
-  duenos.forEach((ids, asiento) => {
-    const jugador = estado.jugadores[asiento]!;
+  estado.jugadores.forEach((jugador, asiento) => {
+    const ids = duenos[asiento] ?? [];
     jugador.capital = ids[0] ?? null;
     jugador.eliminado = ids.length === 0;
     for (const id of ids) estado.territorios[id].dueno = jugador.id;

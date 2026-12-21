@@ -7,7 +7,7 @@ const decidir = (estado: ReturnType<typeof nueva>) =>
 
 describe('bot', () => {
   it('juega partidas completas con acciones válidas y sin eternizarse', () => {
-    for (const cuantos of [2, 3, 4]) {
+    for (const cuantos of [2, 4]) {
       for (let semilla = 0; semilla < 15; semilla++) {
         let estado = nueva(cuantos, semilla);
         let pasos = 0;
@@ -26,7 +26,7 @@ describe('bot', () => {
   });
 
   const sinOro = () =>
-    conJugador(reparto(3, [['no-a', 'no-b'], ['ne-a'], ['so-a']]), 0, { oro: 0 });
+    conJugador(reparto(4, [['no-a', 'no-b'], ['ne-a'], ['so-a']]), 0, { oro: 0 });
 
   it('ocupa un neutral débil sin dejar su territorio por debajo de la guarnición', () => {
     const estado = con(sinOro(), { 'no-a': { tropas: 14 }, 'no-d': { tropas: 2 } });

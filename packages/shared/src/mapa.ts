@@ -131,12 +131,14 @@ export function sonVecinos(a: TerritorioId, b: TerritorioId): boolean {
   return VECINOS[a].includes(b);
 }
 
-/** Cuadrante de cada asiento, por número de jugadores. El asiento 0 juega primero. */
+/**
+ * Cuadrante de cada asiento, por número de jugadores. El asiento 0 juega primero. No hay partidas
+ * de 3: un bot ocupa el cuarto puesto, porque con un cuadrante vacío su vecino ganaría casi siempre.
+ */
 export const CUADRANTES_POR_JUGADORES = {
   2: ['no', 'se'],
-  3: ['no', 'ne', 'so'],
   4: ['no', 'ne', 'so', 'se'],
-} as const satisfies Record<2 | 3 | 4, readonly Cuadrante[]>;
+} as const satisfies Record<2 | 4, readonly Cuadrante[]>;
 
 export const POSICION_CAPITAL: Posicion = 'a';
 export const POSICIONES_INICIALES: readonly Posicion[] = ['a', 'b', 'd', 'e'];

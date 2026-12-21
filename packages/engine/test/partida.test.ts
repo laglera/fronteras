@@ -10,7 +10,7 @@ import { motor } from '../src/index';
 import { codigo, hacer, idDe, nueva, participantes, terminar, tipos } from './ayudas';
 
 describe('preparación', () => {
-  it.each([2, 3, 4] as const)('reparte los territorios con %i jugadores', (cuantos) => {
+  it.each([2, 4] as const)('reparte los territorios con %i jugadores', (cuantos) => {
     const estado = nueva(cuantos);
     expect(() => esquemaEstado.parse(estado)).not.toThrow();
     expect(estado.jugadores.map((j) => j.asiento)).toEqual([...Array(cuantos).keys()]);
@@ -37,7 +37,7 @@ describe('preparación', () => {
   it('deja aplicado el inicio de turno del primero y no el de los demás', () => {
     const { estado, eventos } = motor.crearPartida({
       semilla: 3,
-      participantes: participantes(3),
+      participantes: participantes(4),
     });
     expect(tipos(eventos)).toEqual(['partidaIniciada', 'turnoIniciado']);
     // Oro: 12, 8, 7 y 4 de población con lealtad 85 → 5 + 3 + 2 + 1.
@@ -85,7 +85,7 @@ describe('primer jugador de 2', () => {
   });
 
   it('con 3 jugadores no hay prohibición', () => {
-    expect(codigo(nueva(3), ataque)).toBeNull();
+    expect(codigo(nueva(4), ataque)).toBeNull();
   });
 });
 
@@ -108,7 +108,7 @@ describe('determinismo', () => {
   });
 
   it('se puede continuar desde un estado guardado como JSON', () => {
-    const estado = nueva(3);
+    const estado = nueva(4);
     const accion = { tipo: 'atacar', origen: 'no-b', destino: 'no-c', tropas: 2 } as const;
     expect(hacer(JSON.parse(JSON.stringify(estado)), accion)).toEqual(hacer(estado, accion));
   });

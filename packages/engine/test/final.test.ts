@@ -8,7 +8,7 @@ const atacarB = { tipo: 'atacar', origen: 'no-a', destino: 'no-b', tropas: 25 } 
 describe('final inmediato', () => {
   it('conquistar el último territorio elimina al jugador y la partida sigue', () => {
     const { estado, eventos } = hacer(
-      con(reparto(3, [['no-a'], ['no-b'], ['so-a']]), { 'no-a': { tropas: 30 } }),
+      con(reparto(4, [['no-a'], ['no-b'], ['so-a']]), { 'no-a': { tropas: 30 } }),
       atacarB,
     );
     expect(tipos(eventos)).toEqual(['combate', 'capitalPerdida', 'jugadorEliminado']);
@@ -36,7 +36,7 @@ describe('final inmediato', () => {
     const conTerritorios = (cuantos: number) => {
       const disponibles = TERRITORIO_IDS.filter((t) => t !== 'no-b' && !t.startsWith('se'));
       const mios: TerritorioId[] = disponibles.slice(0, cuantos);
-      const partida = con(reparto(3, [mios, ['no-b', 'se-a'], ['se-b']]), {
+      const partida = con(reparto(4, [mios, ['no-b', 'se-a'], ['se-b']]), {
         'no-a': { tropas: 30 },
       });
       return hacer(partida, atacarB).estado;
@@ -94,8 +94,8 @@ describe('final por puntos', () => {
   });
 
   it('y si todo es igual, hay empate', () => {
-    const fin = ultimaRonda([['no-a'], ['ne-a'], ['so-b']]);
+    const fin = ultimaRonda([['no-a'], ['ne-a'], ['so-b'], ['se-b']]);
     expect(fin.resultado).toMatchObject({ ganador: null, motivo: 'empate' });
-    expect(fin.resultado?.clasificacion).toHaveLength(3);
+    expect(fin.resultado?.clasificacion).toHaveLength(4);
   });
 });

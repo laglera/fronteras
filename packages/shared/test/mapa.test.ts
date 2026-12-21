@@ -60,7 +60,7 @@ describe('mapa', () => {
   });
 
   it('reparte un cuadrante por jugador', () => {
-    for (const n of [2, 3, 4] as const) {
+    for (const n of [2, 4] as const) {
       expect(new Set(CUADRANTES_POR_JUGADORES[n]).size).toBe(n);
     }
   });

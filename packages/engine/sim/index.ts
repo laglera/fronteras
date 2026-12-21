@@ -135,7 +135,7 @@ function leerPartidas(): number {
 
 try {
   const partidas = leerPartidas();
-  for (const numJugadores of [2, 3, 4]) simular(numJugadores, partidas);
+  for (const numJugadores of [2, 4]) simular(numJugadores, partidas);
   console.log('\nTodas las partidas han terminado sin errores.');
 } catch (error) {
   console.error(error);

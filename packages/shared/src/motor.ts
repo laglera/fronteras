@@ -18,7 +18,7 @@ export interface ParticipanteInicial {
 export interface OpcionesPartida {
   /** Entero de 32 bits sin signo. Lo genera el servidor. */
   semilla: number;
-  /** De 2 a 4. Los asientos se sortean con la semilla. */
+  /** 2 o 4, nunca 3. Los asientos se sortean con la semilla. */
   participantes: readonly ParticipanteInicial[];
 }
 

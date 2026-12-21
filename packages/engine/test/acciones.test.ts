@@ -11,7 +11,7 @@ import { motor } from '../src/index';
 import { codigo, con, conJugador, hacer, idDe, nueva, reparto, tipos } from './ayudas';
 
 const base = () =>
-  conJugador(reparto(3, [['no-a', 'no-b', 'so-f'], ['ne-a'], ['so-a']]), 0, { oro: 40 });
+  conJugador(reparto(4, [['no-a', 'no-b', 'so-f'], ['ne-a'], ['so-a']]), 0, { oro: 40 });
 
 const reclutar = (territorio: TerritorioId, tropas: number): Accion => ({
   tipo: 'reclutar',
@@ -131,7 +131,7 @@ describe('turno y permisos', () => {
       return r.ok ? null : r.error.codigo;
     };
     expect(error(estado, idDe(estado, 1))).toBe('noEsTuTurno');
-    expect(error(estado, 'j4')).toBe('jugadorDesconocido');
+    expect(error(estado, 'j9')).toBe('jugadorDesconocido');
     const sinUno = conJugador(estado, 1, { eliminado: true });
     expect(error(sinUno, idDe(estado, 1))).toBe('jugadorEliminado');
     expect(error({ ...estado, fase: 'terminada' }, idDe(estado, 0))).toBe('partidaTerminada');
@@ -198,7 +198,7 @@ describe('opciones de un territorio', () => {
       azar = tirada.azar;
       return lista[tirada.valor % lista.length]!;
     };
-    for (const cuantos of [2, 3, 4]) {
+    for (const cuantos of [2, 4]) {
       let estado = nueva(cuantos, cuantos);
       for (let paso = 0; paso < 400 && estado.fase === 'enCurso'; paso++) {
         const yo = estado.turno.jugadorId;

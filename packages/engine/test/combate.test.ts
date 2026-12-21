@@ -154,7 +154,7 @@ describe('vista previa', () => {
   });
 
   const inicial = () =>
-    con(reparto(3, [['no-a', 'no-b'], ['ne-a', 'no-d'], ['so-a']]), {
+    con(reparto(4, [['no-a', 'no-b'], ['ne-a', 'no-d'], ['so-a']]), {
       'no-a': { tropas: 12 },
       'no-d': { tropas: 4, lealtad: 60, fortificacion: 1 },
     });
@@ -211,7 +211,7 @@ describe('vista previa', () => {
 
 describe('efectos en el mapa', () => {
   const inicial = (cambios: Parameters<typeof con>[1] = {}) =>
-    con(reparto(3, [['no-a', 'no-b'], ['ne-a', 'no-d'], ['so-a']]), {
+    con(reparto(4, [['no-a', 'no-b'], ['ne-a', 'no-d'], ['so-a']]), {
       'no-a': { tropas: 25, agotadas: 2 },
       ...cambios,
     });
@@ -283,7 +283,7 @@ describe('efectos en el mapa', () => {
 
   it('un neutral vencido sin ocupar sigue siendo neutral', () => {
     const { estado, eventos } = atacar(
-      con(reparto(3, [['no-a'], ['ne-a'], ['so-a']]), {
+      con(reparto(4, [['no-a'], ['ne-a'], ['so-a']]), {
         'no-b': { tropas: 0, poblacion: 12, lealtad: 60 },
       }),
       3,
@@ -300,7 +300,7 @@ describe('efectos en el mapa', () => {
 describe('capital y suministro', () => {
   const inicial = () =>
     conJugador(
-      con(reparto(3, [['no-a', 'no-b'], ['no-d', 'no-e', 'ne-a'], ['so-a']]), {
+      con(reparto(4, [['no-a', 'no-b'], ['no-d', 'no-e', 'ne-a'], ['so-a']]), {
         'no-a': { tropas: 30 },
         'no-d': { tropas: 1 },
       }),
