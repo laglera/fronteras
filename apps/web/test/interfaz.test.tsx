@@ -56,19 +56,6 @@ describe('mapa', () => {
     expect(document.activeElement).toBe(territorio('Peñarrasa'));
     expect(screen.getByRole('heading', { name: 'Peñarrasa' })).toBeTruthy();
   });
-
-  it('con 3 jugadores el sureste está fuera de juego y no se puede elegir', () => {
-    mostrar(ESCENARIOS.tres);
-    expect(screen.getByText('Fuera de juego')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Marbruno,/ })).toBeNull();
-    expect(territorio('Altamira Real')).toBeTruthy();
-  });
-
-  it('con 2 y 4 jugadores se juega en todo el mapa', () => {
-    mostrar(ESCENARIOS.dos);
-    expect(screen.queryByText('Fuera de juego')).toBeNull();
-    expect(territorio('Marbruno')).toBeTruthy();
-  });
 });
 
 describe('partida', () => {

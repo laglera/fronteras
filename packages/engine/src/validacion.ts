@@ -1,9 +1,8 @@
 import {
   BALANCE,
   MAPA,
-  estaEnJuego,
+  VECINOS,
   sonVecinos,
-  vecinosEnJuego,
   type Accion,
   type CodigoMotor,
   type ErrorMotor,
@@ -135,14 +134,7 @@ function errorDeTropas(tablero: Tablero, origen: TerritorioId, tropas: number): 
   );
 }
 
-function errorDeVecinos(
-  tablero: Tablero,
-  origen: TerritorioId,
-  destino: TerritorioId,
-): ErrorMotor | null {
-  if (!estaEnJuego(tablero.jugadores.length, destino)) {
-    return error('territorioCerrado', `${nombre(destino)} está fuera de juego en esta partida.`);
-  }
+function errorDeVecinos(origen: TerritorioId, destino: TerritorioId): ErrorMotor | null {
   return sonVecinos(origen, destino)
     ? null
     : error('noSonVecinos', `${nombre(origen)} y ${nombre(destino)} no son vecinos.`);
@@ -158,7 +150,7 @@ function errorDeMover(
   return (
     errorDeDueno(tablero, jugadorId, origen) ??
     errorDeCantidad(tropas) ??
-    errorDeVecinos(tablero, origen, destino) ??
+    errorDeVecinos(origen, destino) ??
     errorDeDueno(tablero, jugadorId, destino) ??
     errorDeTropas(tablero, origen, tropas)
   );
@@ -188,7 +180,7 @@ function errorDeAtacar(
     errorDeDueno(tablero, jugadorId, origen) ??
     errorDeCantidad(tropas) ??
     errorDePrimeraRonda(tablero, jugadorId) ??
-    errorDeVecinos(tablero, origen, destino);
+    errorDeVecinos(origen, destino);
   if (previo) return previo;
   const { dueno } = tablero.territorios[destino];
   if (dueno === jugadorId) {
@@ -235,7 +227,7 @@ export function opcionesTerritorio(
   const esPropio = tablero.territorios[territorio].dueno === jugadorId;
   const propios: TerritorioId[] = [];
   const ajenos: TerritorioId[] = [];
-  for (const vecino of esPropio ? vecinosEnJuego(tablero.jugadores.length, territorio) : []) {
+  for (const vecino of esPropio ? VECINOS[territorio] : []) {
     (tablero.territorios[vecino].dueno === jugadorId ? propios : ajenos).push(vecino);
   }
 

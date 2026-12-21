@@ -4,11 +4,10 @@ import {
   MAPA,
   TERRITORIO_IDS,
   esquemaEstado,
-  type TerritorioId,
 } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
-import { codigo, hacer, idDe, nueva, participantes, reparto, terminar, tipos } from './ayudas';
+import { codigo, hacer, idDe, nueva, participantes, terminar, tipos } from './ayudas';
 
 describe('preparación', () => {
   it.each([2, 3, 4] as const)('reparte los territorios con %i jugadores', (cuantos) => {
@@ -118,26 +117,4 @@ describe('determinismo', () => {
 it('usa las constantes de balance, sin duplicarlas', () => {
   expect(nueva(4).territorios['ne-a'].tropas).toBe(BALANCE.inicio.tropasCapital);
   expect(nueva(4).territorios['ne-c'].poblacion).toBe(MAPA['ne-c'].poblacionInicial);
-});
-
-describe('cuadrante cerrado con 3 jugadores', () => {
-  const ataque = { origen: 'ne-d', destino: 'se-d', tropas: 1 } as const;
-
-  it('no se puede atacar ni aparece entre los destinos', () => {
-    const estado = reparto(3, [['ne-a', 'ne-d'], ['no-a'], ['so-a']]);
-    const yo = idDe(estado, 0);
-    expect(codigo(estado, { tipo: 'atacar', ...ataque })).toBe('territorioCerrado');
-    expect(codigo(estado, { ...ataque, tipo: 'mover' })).toBe('territorioCerrado');
-    expect(motor.vistaPreviaCombate(estado, yo, ataque)).toMatchObject({ ok: false });
-    const { destinos } = motor.opcionesTerritorio(estado, yo, 'ne-d').atacar;
-    expect(destinos.map((d) => d.territorio)).toEqual(['ne-e']);
-  });
-
-  it('con 2 y 4 jugadores sí se puede atacar', () => {
-    for (const cuantos of [2, 4]) {
-      const estado = reparto(cuantos, [['ne-a', 'ne-d'], ['no-a'], ['so-a'], ['so-b']].slice(0, cuantos) as TerritorioId[][]);
-      estado.ronda = 2;
-      expect(codigo(estado, { tipo: 'atacar', ...ataque })).toBeNull();
-    }
-  });
 });

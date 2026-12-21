@@ -1,5 +1,5 @@
 import {
-  vecinosEnJuego,
+  VECINOS,
   type CodigoMotor,
   type ErrorMotor,
   type OpcionesTerritorio,
@@ -24,8 +24,8 @@ export const consultasSimuladas: Consultas = {
     const general =
       t.dueno !== jugadorId ? AJENO : tablero.turno.jugadorId !== jugadorId ? NO_ES_TU_TURNO : null;
     const libres = Math.max(0, Math.min(t.tropas - 1, t.tropas - t.agotadas));
-    const propios = vecinosEnJuego(tablero.jugadores.length, id).filter((v) => tablero.territorios[v].dueno === jugadorId);
-    const ajenos = vecinosEnJuego(tablero.jugadores.length, id).filter((v) => tablero.territorios[v].dueno !== jugadorId);
+    const propios = VECINOS[id].filter((v) => tablero.territorios[v].dueno === jugadorId);
+    const ajenos = VECINOS[id].filter((v) => tablero.territorios[v].dueno !== jugadorId);
     const oro = jugador?.oro ?? 0;
     return {
       reclutar: {

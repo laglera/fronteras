@@ -6,10 +6,7 @@ import {
   MAPA,
   TERRITORIO_IDS,
   VECINOS,
-  estaEnJuego,
   sonVecinos,
-  vecinosEnJuego,
-  type TerritorioId,
 } from '../src';
 
 describe('mapa', () => {
@@ -65,26 +62,6 @@ describe('mapa', () => {
   it('reparte un cuadrante por jugador', () => {
     for (const n of [2, 3, 4] as const) {
       expect(new Set(CUADRANTES_POR_JUGADORES[n]).size).toBe(n);
-    }
-  });
-});
-
-describe('territorios en juego', () => {
-  it('con 3 jugadores se cierra el sureste y quedan 18 territorios conectados', () => {
-    const abiertos = TERRITORIO_IDS.filter((id) => estaEnJuego(3, id));
-    expect(abiertos).toHaveLength(18);
-    expect(abiertos.some((id) => id.startsWith('se'))).toBe(false);
-    const vistos = new Set<TerritorioId>(['no-a']);
-    for (const id of vistos) for (const vecino of vecinosEnJuego(3, id)) vistos.add(vecino);
-    expect(vistos.size).toBe(18);
-  });
-
-  it('con 2 y 4 jugadores se usa el mapa entero', () => {
-    for (const n of [2, 4]) {
-      for (const id of TERRITORIO_IDS) {
-        expect(estaEnJuego(n, id)).toBe(true);
-        expect(vecinosEnJuego(n, id)).toEqual(VECINOS[id]);
-      }
     }
   });
 });

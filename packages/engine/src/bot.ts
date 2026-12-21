@@ -1,7 +1,6 @@
 import {
   MAPA,
   VECINOS,
-  vecinosEnJuego,
   type Accion,
   type Territorio,
   type TerritorioId,
@@ -38,9 +37,7 @@ export function elegirAccionBot(vista: VistaPartida): Accion {
 }
 
 const vecinosAjenos = (vista: VistaPartida, id: TerritorioId) =>
-  vecinosEnJuego(vista.jugadores.length, id).filter(
-    (v) => vista.territorios[v].dueno !== vista.yo,
-  );
+  VECINOS[id].filter((v) => vista.territorios[v].dueno !== vista.yo);
 
 /** Tropas que pueden salir sin dejar el territorio por debajo de su guarnición. */
 function tropasLibres(territorio: Territorio): number {
