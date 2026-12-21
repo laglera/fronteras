@@ -13,7 +13,7 @@ import type { Resaltado } from '../mapa/Capas';
 import { TERRITORIOS } from '../mapa/datos';
 import { Mapamundi } from '../mapa/Mapamundi';
 import { useConsultas } from '../motor/consultas';
-import { Aviso, SinConexion } from '../partida/Avisos';
+import { Ausencia, Aviso, SinConexion } from '../partida/Avisos';
 import { BarraInferior } from '../partida/BarraInferior';
 import { BarraSuperior } from '../partida/BarraSuperior';
 import { Calculo } from '../partida/Calculo';
@@ -217,6 +217,7 @@ export function Partida({ cliente, estado, vista }: Props) {
       >
         <div className="grid gap-2 ancha:col-start-2">
           <SinConexion estado={estado} />
+          {!yo?.eliminado && <Ausencia estado={estado} cliente={cliente} />}
           <Aviso estado={estado} cliente={cliente} />
           {yo?.eliminado && (
             <p className="rounded-[6px] bg-noche px-4 py-2.5 text-center">

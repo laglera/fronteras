@@ -19,6 +19,31 @@ export function SinConexion({ estado }: { estado: EstadoCliente }) {
   );
 }
 
+/** Tras dos turnos agotados juega un bot, aunque la pestaña siga abierta. */
+export function Ausencia({ estado, cliente }: { estado: EstadoCliente; cliente: ClientePartida }) {
+  const yo = estado.sala?.participantes.find((p) => p.id === estado.jugadorId);
+  return (
+    <div role="status">
+      {yo?.sustituidoPorBot && (
+        <div className="surgir pointer-events-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[8px] bg-white p-4 text-noche">
+          <p className="min-w-0 flex-1 basis-60">
+            <b className="block text-[21px] leading-6">Un bot está jugando por ti</b>
+            Se te acabó el tiempo en dos turnos seguidos.
+          </p>
+          <button
+            type="button"
+            className="boton boton-fuego min-h-12 text-lg estrecha:w-full"
+            disabled={estado.conexion !== 'conectado' || estado.pendiente.sala}
+            onClick={() => cliente.volver()}
+          >
+            Volver a jugar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const DURACION_MS = 9_000;
 
 /** Errores del servidor. Se cierran solos. */
