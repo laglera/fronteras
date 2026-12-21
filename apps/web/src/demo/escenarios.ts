@@ -1,11 +1,5 @@
 import { motor } from '@fronteras/engine';
-import type {
-  EstadoPartida,
-  Evento,
-  JugadorId,
-  Territorio,
-  TerritorioId,
-} from '@fronteras/shared';
+import type { EstadoPartida, Evento, JugadorId, Territorio, TerritorioId } from '@fronteras/shared';
 import type { Sala } from '../red/tipos';
 
 /** Partidas preparadas para ver la interfaz sin servidor. Las reglas son las del juego. */
@@ -140,11 +134,11 @@ const negociando = (turno: number) =>
     {
       pactos: [
         { id: 'p1', tipo: 'alianza', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
-        { id: 'p2', tipo: 'noAgresion', jugadores: ['j2', 'j4'], hastaRonda: 5, canceladoPor: 'j4' },
+        { id: 'p2', tipo: 'alianza', jugadores: ['j3', 'j4'], hastaRonda: 5, canceladoPor: 'j4' },
       ],
       propuestas: [
         { id: 'q1', tipo: 'noAgresion', de: 'j3', para: 'j1', caducaConTurnos: 5 },
-        { id: 'q2', tipo: 'alianza', de: 'j4', para: 'j3', caducaConTurnos: 5 },
+        { id: 'q2', tipo: 'noAgresion', de: 'j4', para: 'j2', caducaConTurnos: 5 },
       ],
     },
     turno,
