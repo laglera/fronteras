@@ -11,6 +11,16 @@ export function siguienteAzar(azar: number): { valor: number; azar: number } {
   return { valor: (x ^ (x >>> 14)) >>> 0, azar: siguiente };
 }
 
+/**
+ * Número entre 0 y 1, sin llegar a 1, que depende solo del texto. Da variedad a las decisiones del
+ * bot sin gastar el azar de la partida.
+ */
+export function azarDeTexto(texto: string): number {
+  let azar = 0;
+  for (let i = 0; i < texto.length; i++) azar = siguienteAzar(azar ^ texto.charCodeAt(i)).valor;
+  return azar / (MAXIMO_32_BITS + 1);
+}
+
 /** Convierte un entero de 32 bits en un factor de combate. Los dos extremos son alcanzables. */
 export function factorCombate(valor: number): number {
   const { azarMin, azarMax } = BALANCE.combate;

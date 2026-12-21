@@ -6,17 +6,25 @@ import {
   TERRITORIO_IDS,
   esquemaAccion,
   esquemaEstado,
+  esquemaOperacion,
   esquemaVista,
+  type Accion,
   type Cuadrante,
   type EstadoPartida,
   type JugadorId,
   type ParticipanteInicial,
+  type TipoPacto,
 } from '@fronteras/shared';
 import { motor } from '../src/index';
 import { crearPartidaEn } from '../src/partida';
 
 /** Muy por encima de lo que cabe en un turno: solo se alcanza si el bot entra en un bucle. */
 const MAXIMO_ACCIONES_POR_TURNO = 500;
+/** Lo mismo para las operaciones de todos los bots en una negociación. */
+const MAXIMO_OPERACIONES = 50;
+
+const TIPOS_PACTO: readonly TipoPacto[] = ['noAgresion', 'alianza'];
+type Firmados = Record<TipoPacto, number>;
 
 function comprobar(condicion: boolean, mensaje: string): asserts condicion {
   if (!condicion) throw new Error(mensaje);
@@ -58,7 +66,75 @@ function comprobarEstado(estado: EstadoPartida): void {
   }
 }
 
-function jugar(semilla: number, cuadrantes: readonly Cuadrante[]): EstadoPartida {
+function comprobarPactos(estado: EstadoPartida): void {
+  const { pactos, propuestas, jugadores, ronda } = estado;
+  const activos = jugadores.filter((j) => !j.eliminado).map((j) => j.id);
+  if (activos.length <= BALANCE.pactos.activosSinPactos) {
+    comprobar(pactos.length + propuestas.length === 0, 'pactos sin jugadores suficientes');
+  }
+  for (const pacto of pactos) {
+    comprobar(pacto.hastaRonda >= ronda, `${pacto.id}: ya debería haber vencido`);
+    comprobar(pacto.jugadores[0] !== pacto.jugadores[1], `${pacto.id}: consigo mismo`);
+    comprobar(
+      pacto.jugadores.every((id) => activos.includes(id)),
+      `${pacto.id}: con un eliminado`,
+    );
+  }
+  for (const id of activos) {
+    for (const tipo of TIPOS_PACTO) {
+      const suyos = pactos.filter((p) => p.tipo === tipo && p.jugadores.includes(id)).length;
+      comprobar(suyos <= BALANCE.pactos.maximoPorTipo, `${id}: ${suyos} pactos de ${tipo}`);
+    }
+  }
+  for (const { id, de, para } of propuestas) {
+    comprobar(activos.includes(de) && activos.includes(para), `${id}: propuesta de un eliminado`);
+  }
+}
+
+/** No se fía de la validación del motor: mira directamente la lista de pactos. */
+function comprobarAtaque(estado: EstadoPartida, jugadorId: JugadorId, accion: Accion): void {
+  if (accion.tipo !== 'atacar') return;
+  const { dueno } = estado.territorios[accion.destino];
+  const socio =
+    dueno !== null &&
+    estado.pactos.some((p) => p.jugadores.includes(jugadorId) && p.jugadores.includes(dueno));
+  comprobar(!socio, `${jugadorId} ataca a su socio ${dueno}`);
+}
+
+/** Pregunta a todos los bots, una y otra vez, hasta que ninguno quiere nada más. */
+function negociar(inicial: EstadoPartida, firmados: Firmados): EstadoPartida {
+  let estado = inicial;
+  let operaciones = 0;
+  let hayCambios = true;
+  while (hayCambios) {
+    hayCambios = false;
+    for (const { id } of inicial.jugadores) {
+      const eleccion = motor.elegirDiplomaciaBot(motor.vistaPara(estado, id));
+      if (!eleccion) continue;
+      comprobar(++operaciones <= MAXIMO_OPERACIONES, 'la negociación no termina nunca');
+      const operacion = esquemaOperacion.parse(eleccion);
+      const resultado = motor.aplicarDiplomacia(estado, id, operacion);
+      if (!resultado.ok) {
+        throw new Error(
+          `operación rechazada ${JSON.stringify(operacion)}: ${resultado.error.mensaje}`,
+        );
+      }
+      estado = resultado.estado;
+      for (const e of resultado.eventos) {
+        if (e.tipo === 'pactoFirmado') firmados[e.pacto.tipo]++;
+      }
+      comprobarPactos(estado);
+      hayCambios = true;
+    }
+  }
+  comprobar(estado.propuestas.length === 0, 'un bot ha dejado una propuesta sin responder');
+  return estado;
+}
+
+function jugar(
+  semilla: number,
+  cuadrantes: readonly Cuadrante[],
+): { final: EstadoPartida; firmados: Firmados } {
   const participantes = Array.from({ length: cuadrantes.length }, (_, i): ParticipanteInicial => {
     const id: JugadorId = `j${i + 1}`;
     return { id, apodo: `Bot ${i + 1}`, esBot: true };
@@ -66,12 +142,15 @@ function jugar(semilla: number, cuadrantes: readonly Cuadrante[]): EstadoPartida
   let { estado } = crearPartidaEn(cuadrantes, { semilla, participantes });
   let turno = 0;
   let accionesDelTurno = 0;
+  const firmados: Firmados = { noAgresion: 0, alianza: 0 };
   comprobarEstado(estado);
 
   while (estado.fase === 'enCurso') {
     const { jugadorId, numero } = estado.turno;
+    const esTurnoNuevo = numero !== turno;
+    if (esTurnoNuevo) estado = negociar(estado, firmados);
     const vista = motor.vistaPara(estado, jugadorId);
-    if (numero !== turno) {
+    if (esTurnoNuevo) {
       comprobar(numero > turno, 'el número de turno no avanza');
       turno = numero;
       accionesDelTurno = 0;
@@ -82,14 +161,16 @@ function jugar(semilla: number, cuadrantes: readonly Cuadrante[]): EstadoPartida
     comprobar(++accionesDelTurno <= MAXIMO_ACCIONES_POR_TURNO, 'el turno no termina nunca');
 
     const accion = esquemaAccion.parse(motor.elegirAccionBot(vista));
+    comprobarAtaque(estado, jugadorId, accion);
     const resultado = motor.aplicarAccion(estado, jugadorId, accion);
     if (!resultado.ok) {
       throw new Error(`acción rechazada ${JSON.stringify(accion)}: ${resultado.error.mensaje}`);
     }
     estado = resultado.estado;
     comprobarEstado(estado);
+    comprobarPactos(estado);
   }
-  return estado;
+  return { final: estado, firmados };
 }
 
 const porcentaje = (parte: number, total: number) =>
@@ -116,19 +197,22 @@ function simular(numJugadores: 2 | 4, partidas: number): void {
     reparto.map((cuadrante) => ({ asiento, cuadrante, jugadas: 0, ganadas: 0 })),
   );
   const motivos = new Map<string, number>();
+  const pactos: Firmados = { noAgresion: 0, alianza: 0 };
   let empates = 0;
   let rondas = 0;
 
   for (let numero = 1; numero <= partidas; numero++) {
     const { semilla, cuadrantes } = prepararPartida(numero, numJugadores);
-    let final: EstadoPartida;
+    let partida: ReturnType<typeof jugar>;
     try {
-      final = jugar(semilla, cuadrantes);
+      partida = jugar(semilla, cuadrantes);
     } catch (causa) {
       throw new Error(`Fallo con semilla ${semilla} y cuadrantes ${cuadrantes.join()}`, {
         cause: causa,
       });
     }
+    const { final, firmados } = partida;
+    for (const tipo of TIPOS_PACTO) pactos[tipo] += firmados[tipo];
     const { resultado } = final;
     const ganador = final.jugadores.find((j) => j.id === resultado?.ganador);
     if (!ganador) empates++;
@@ -158,6 +242,10 @@ function simular(numJugadores: 2 | 4, partidas: number): void {
   console.log(`  Cuadrante ${totales.join('')}`);
   console.log(`  Empates: ${porcentaje(empates, partidas)}`);
   console.log(`  Duración media: ${(rondas / partidas).toFixed(1)} rondas`);
+  const porPartida = (n: number) => (n / partidas).toFixed(2);
+  console.log(
+    `  Pactos por partida: ${porPartida(pactos.noAgresion)} de no agresión y ${porPartida(pactos.alianza)} alianzas`,
+  );
   const detalle = [...motivos].map(([motivo, n]) => `${motivo} ${porcentaje(n, partidas)}`);
   console.log(`  Final: ${detalle.join(', ')}`);
 }

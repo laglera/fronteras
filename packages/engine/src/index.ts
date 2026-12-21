@@ -1,6 +1,7 @@
 import type { Motor } from '@fronteras/shared';
 import { aplicarAccion } from './acciones';
 import { elegirAccionBot } from './bot';
+import { elegirDiplomaciaBot } from './botDiplomacia';
 import { calcularVistaPrevia, condicionesCombate } from './combate';
 import { aplicarDiplomacia, comprobarDiplomacia } from './diplomacia';
 import { crearPartida } from './partida';
@@ -24,6 +25,5 @@ export const motor: Motor = {
   },
   opcionesTerritorio,
   elegirAccionBot,
-  // El bot todavía no negocia.
-  elegirDiplomaciaBot: () => null,
+  elegirDiplomaciaBot,
 };
