@@ -57,8 +57,8 @@ export function nuevoIdAccion(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function urlSocket(codigo: string): string {
-  const url = new URL(RUTAS.socketPartida(codigo), window.location.href);
+export function urlSocket(ruta: string): string {
+  const url = new URL(ruta, window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return url.toString();
 }
@@ -139,6 +139,8 @@ export class ClienteWebSocket implements ClientePartida {
 
   empezar = (): boolean => this.#ordenDeSala({ t: 'empezar' });
   anadirBot = (): boolean => this.#ordenDeSala({ t: 'anadirBot' });
+  quitarBot = (jugadorId: JugadorId): boolean => this.#ordenDeSala({ t: 'quitarBot', jugadorId });
+  volver = (): boolean => this.#ordenDeSala({ t: 'volver' });
 
   descartarAviso = () => this.#cambiar({ aviso: null });
 
@@ -192,7 +194,7 @@ export class ClienteWebSocket implements ClientePartida {
     clearTimeout(this.#reintento);
     this.#soltarSocket();
     const crear = this.#opciones.crearSocket ?? ((url: string) => new WebSocket(url));
-    const socket = crear(urlSocket(this.#opciones.codigo));
+    const socket = crear(urlSocket(RUTAS.socketPartida(this.#opciones.codigo)));
     this.#socket = socket;
     socket.onopen = () => {
       // Se lee ahora y no al crear el cliente: otra pestaña puede haberlo guardado entretanto.

@@ -1,8 +1,12 @@
 import {
+  BALANCE,
   VECINOS,
   type CodigoMotor,
   type ErrorMotor,
+  type JugadorId,
   type OpcionesTerritorio,
+  type TipoPacto,
+  type VistaPartida,
   type VistaPreviaCombate,
 } from '@fronteras/shared';
 import type { Consultas } from '../motor/consultas';
@@ -16,6 +20,36 @@ const error = (codigo: CodigoMotor, mensaje: string): ErrorMotor => ({ codigo, m
 const NO_ES_TU_TURNO = error('noEsTuTurno', 'Ahora juega otra persona.');
 const AJENO = error('territorioAjeno', 'Este territorio no es tuyo.');
 const SIN_TROPAS = error('tropasInsuficientes', 'No te quedan tropas descansadas aquí.');
+
+function errorAlFirmar(
+  vista: VistaPartida,
+  otro: JugadorId,
+  tipo: TipoPacto,
+): ErrorMotor | null {
+  const { yo, pactos, ronda, jugadores } = vista;
+  if (jugadores.filter((j) => !j.eliminado).length <= BALANCE.pactos.activosSinPactos)
+    return error('pactosNoDisponibles', 'Con dos jugadores en juego no hay pactos.');
+  const vetado = jugadores.find(
+    (j) => (j.id === yo || j.id === otro) && (j.sinPactosHastaRonda ?? 0) >= ronda,
+  );
+  if (vetado)
+    return error(
+      'pactosVetados',
+      vetado.id === yo
+        ? `Por tu traición no puedes firmar pactos hasta que acabe la ronda ${vetado.sinPactosHastaRonda}.`
+        : `${vetado.apodo} ha traicionado y no puede firmar pactos hasta que acabe la ronda ${vetado.sinPactosHastaRonda}.`,
+    );
+  const deTipo = pactos.filter((p) => p.tipo === tipo);
+  if (deTipo.some((p) => p.jugadores.includes(yo) && p.jugadores.includes(otro)))
+    return error('pactoDuplicado', 'Ya tenéis este pacto.');
+  for (const quien of [yo, otro])
+    if (deTipo.some((p) => p.jugadores.includes(quien)))
+      return error(
+        'limitePactos',
+        quien === yo ? 'Ya tienes un pacto de este tipo.' : 'Ya tiene un pacto de este tipo.',
+      );
+  return null;
+}
 
 export const consultasSimuladas: Consultas = {
   opcionesTerritorio(tablero, jugadorId, id): OpcionesTerritorio {
@@ -74,6 +108,34 @@ export const consultasSimuladas: Consultas = {
               : error('noSonVecinos', 'No hay ningún vecino al que atacar.')),
       },
     };
+  },
+
+  comprobarDiplomacia(vista, operacion) {
+    switch (operacion.tipo) {
+      case 'proponer': {
+        const { para, pacto } = operacion;
+        const enviada = vista.propuestas.some(
+          (p) => p.de === vista.yo && p.para === para && p.tipo === pacto,
+        );
+        return (
+          errorAlFirmar(vista, para, pacto) ??
+          (enviada ? error('propuestaDuplicada', 'Ya se lo has propuesto.') : null)
+        );
+      }
+      case 'responder': {
+        const propuesta = vista.propuestas.find((p) => p.id === operacion.propuestaId);
+        if (!propuesta) return error('propuestaDesconocida', 'Esa propuesta ya no existe.');
+        return operacion.aceptar ? errorAlFirmar(vista, propuesta.de, propuesta.tipo) : null;
+      }
+      case 'cancelar':
+      case 'traicionar': {
+        const pacto = vista.pactos.find((p) => p.id === operacion.pactoId);
+        if (!pacto) return error('pactoDesconocido', 'Ese pacto ya no existe.');
+        return operacion.tipo === 'cancelar' && pacto.canceladoPor
+          ? error('pactoYaCancelado', 'Ya está cancelado.')
+          : null;
+      }
+    }
   },
 
   vistaPreviaCombate(tablero, _jugadorId, { destino, tropas }) {

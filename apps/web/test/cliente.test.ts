@@ -206,6 +206,18 @@ describe('órdenes', () => {
     expect(cliente.anadirBot()).toBe(false);
   });
 
+  it('quita bots y recupera el control, de una orden en una', () => {
+    const sala: MensajeServidor = { t: 'sala', ...ESCENARIOS.miTurno.sala };
+    expect(cliente.quitarBot('j4')).toBe(true);
+    expect(SocketFalso.ultimo.enviados.at(-1)).toEqual({ t: 'quitarBot', jugadorId: 'j4' });
+    expect(cliente.volver()).toBe(false);
+    SocketFalso.ultimo.recibir(sala);
+    expect(cliente.volver()).toBe(true);
+    expect(SocketFalso.ultimo.enviados.at(-1)).toEqual({ t: 'volver' });
+    for (const m of SocketFalso.ultimo.enviados)
+      expect(esquemaMensajeCliente.safeParse(m).success).toBe(true);
+  });
+
   it('corrige la diferencia con el reloj del servidor', () => {
     SocketFalso.ultimo.recibir({
       t: 'vista',

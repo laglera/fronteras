@@ -11,8 +11,9 @@ function suscribir(alCambiar: () => void) {
   };
 }
 
-export function navegar(ruta: string): void {
-  window.history.pushState(null, '', ruta);
+/** Con `reemplazar`, «Atrás» no vuelve a la pantalla que se deja. */
+export function navegar(ruta: string, { reemplazar = false } = {}): void {
+  window.history[reemplazar ? 'replaceState' : 'pushState'](null, '', ruta);
   window.scrollTo?.(0, 0);
   for (const avisar of oyentes) avisar();
 }

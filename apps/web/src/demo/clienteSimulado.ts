@@ -1,3 +1,4 @@
+import { BALANCE } from '@fronteras/shared';
 import type {
   Accion,
   Evento,
@@ -67,9 +68,28 @@ export class ClienteSimulado implements ClientePartida {
   anadirBot = (): boolean => {
     const { sala } = this.#estado;
     if (!sala) return false;
-    const n = sala.participantes.length + 1;
+    const n = [1, 2, 3, 4].find((i) => !sala.participantes.some((p) => p.id === `j${i}`));
+    if (!n) return false;
     const bot = { id: `j${n}`, apodo: `Bot ${n}`, esBot: true, conectado: true, sustituidoPorBot: false };
     this.#cambiar({ sala: { ...sala, participantes: [...sala.participantes, bot] } });
+    return true;
+  };
+
+  quitarBot = (jugadorId: JugadorId): boolean => {
+    const { sala } = this.#estado;
+    if (!sala) return false;
+    const participantes = sala.participantes.filter((p) => p.id !== jugadorId);
+    this.#cambiar({ sala: { ...sala, participantes } });
+    return true;
+  };
+
+  volver = (): boolean => {
+    const { sala } = this.#estado;
+    if (!sala) return false;
+    const participantes = sala.participantes.map((p) =>
+      p.id === 'j1' ? { ...p, sustituidoPorBot: false } : p,
+    );
+    this.#cambiar({ sala: { ...sala, participantes } });
     return true;
   };
 
@@ -183,7 +203,7 @@ export class ClienteSimulado implements ClientePartida {
           id: `p${this.#id++}`,
           tipo: propuesta.tipo,
           jugadores: [propuesta.de, propuesta.para],
-          hastaRonda: vista.ronda + 2,
+          hastaRonda: vista.ronda + BALANCE.pactos.rondasExtra[propuesta.tipo],
           canceladoPor: null,
         };
         vista.pactos.push(pacto);

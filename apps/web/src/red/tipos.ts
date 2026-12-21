@@ -54,6 +54,9 @@ export interface ClientePartida {
   mensajeRapido(tipo: TipoMensajeRapido, destino?: JugadorId): boolean;
   empezar(): boolean;
   anadirBot(): boolean;
+  quitarBot(jugadorId: JugadorId): boolean;
+  /** Recupera el control cuando juega un bot por esta persona. */
+  volver(): boolean;
   descartarAviso(): void;
 }
 
