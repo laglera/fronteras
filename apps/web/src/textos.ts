@@ -35,6 +35,28 @@ export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 
 export const tropas = (n: number) => plural(n, 'tropa', 'tropas');
 export const conSigno = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
+const FEMENINOS: ReadonlySet<TerritorioId> = new Set<TerritorioId>([
+  'no-f',
+  'ne-b',
+  'ne-c',
+  'ne-e',
+  'ne-f',
+  'so-c',
+  'so-e',
+  'se-a',
+  'se-b',
+  'se-c',
+  'se-d',
+  'se-e',
+]);
+const PLURALES: ReadonlySet<TerritorioId> = new Set<TerritorioId>(['no-c', 'so-a']);
+/** Pronombre para hablar de un territorio: «quedártela», «quedártelo», «quedártelos». */
+export const pronombre = (id: TerritorioId) =>
+  FEMENINOS.has(id) ? 'la' : PLURALES.has(id) ? 'los' : 'lo';
+
+export const entre = ({ min, max }: { min: number; max: number }) =>
+  min === max ? `${min}` : `entre ${min} y ${max}`;
+
 export function textoMensajeRapido(
   tipo: TipoMensajeRapido,
   nombreDestino: string | null,

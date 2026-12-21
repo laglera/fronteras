@@ -139,6 +139,26 @@ describe('pactos', () => {
   });
 });
 
+describe('sala', () => {
+  it('añade y quita bots y avisa de que con 3 participantes un bot ocupa el cuarto puesto', async () => {
+    const { usuario, cliente } = mostrar(ESCENARIOS.sala);
+    const anadir = () => screen.getByRole('button', { name: 'Añadir un bot' });
+    await usuario.click(anadir());
+    expect(screen.queryByText(/ocupará el cuarto puesto/)).toBeNull();
+    await usuario.click(anadir());
+    expect(screen.getByText(/ocupará el cuarto puesto/)).toBeTruthy();
+    expect(screen.getByText('Lo ocupará un bot')).toBeTruthy();
+    // Dos en la sala y el que llegará al empezar.
+    expect(screen.getAllByText('Bot')).toHaveLength(3);
+
+    const quitar = vi.spyOn(cliente, 'quitarBot');
+    await usuario.click(screen.getByRole('button', { name: 'Quitar a Bot 3' }));
+    expect(quitar).toHaveBeenCalledWith('j3');
+    expect(screen.queryByText(/ocupará el cuarto puesto/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quitar a Ana' })).toBeNull();
+  });
+});
+
 describe('final', () => {
   const con = (resultado: VistaPartida['resultado']): Escenario => ({
     ...ESCENARIOS.final,
@@ -196,7 +216,7 @@ describe('de la portada a la sala', () => {
     });
     const empezar = screen.getByRole<HTMLButtonElement>('button', { name: 'Empezar la partida' });
     expect(empezar.disabled).toBe(true);
-    expect(screen.getByText(/hacen falta al menos 2/)).toBeTruthy();
+    expect(screen.getByText(/Falta 1 participante/)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain(TOKEN);
 
     act(() =>
@@ -227,6 +247,6 @@ describe('de la portada a la sala', () => {
       });
     });
     expect(screen.queryByRole('button', { name: 'Empezar la partida' })).toBeNull();
-    expect(screen.getByText(/Solo el anfitrión/)).toBeTruthy();
+    expect(screen.getByText(/empezará la partida/)).toBeTruthy();
   });
 });

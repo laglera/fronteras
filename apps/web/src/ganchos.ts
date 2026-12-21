@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 
 const CONSULTA_ESTRECHA = '(max-width: 760px), (max-height: 500px)';
 
@@ -13,6 +13,25 @@ export const usePantallaEstrecha = () =>
     suscribirAncho,
     () => window.matchMedia?.(CONSULTA_ESTRECHA).matches ?? false,
   );
+
+/** Alto en píxeles de un elemento, al día aunque cambie su contenido. */
+export function useAlto(ref: RefObject<HTMLElement | null>, inicial: number): number {
+  const [alto, setAlto] = useState(inicial);
+  useLayoutEffect(() => {
+    const elemento = ref.current;
+    if (!elemento) return;
+    const medir = () => {
+      const { height } = elemento.getBoundingClientRect();
+      if (height) setAlto(Math.round(height));
+    };
+    medir();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observador = new ResizeObserver(medir);
+    observador.observe(elemento);
+    return () => observador.disconnect();
+  }, [ref]);
+  return alto;
+}
 
 /** Segundos hasta `finMs` según el reloj del servidor; null si no hay límite. */
 export function useSegundos(finMs: number | null, desfaseMs: number): number | null {
