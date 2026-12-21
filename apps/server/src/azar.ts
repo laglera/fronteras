@@ -27,3 +27,17 @@ export function nuevoToken(): string {
 export function nuevaSemilla(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0]!;
 }
+
+const INTENTOS_CODIGO = 5;
+
+/** Prueba códigos nuevos hasta que `ocupar` acepta uno. Debe devolver null si ya está en uso. */
+export async function conCodigoLibre<T>(
+  ocupar: (codigo: string) => Promise<T | null>,
+): Promise<{ codigo: string; resultado: T }> {
+  for (let i = 0; i < INTENTOS_CODIGO; i++) {
+    const codigo = nuevoCodigo();
+    const resultado = await ocupar(codigo);
+    if (resultado !== null) return { codigo, resultado };
+  }
+  throw new Error('No se ha encontrado un código libre.');
+}

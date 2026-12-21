@@ -21,6 +21,14 @@ import {
 import { Almacen, type JugadorSala, type Sala, type TipoSala } from './almacen';
 import { nuevaSemilla, nuevoToken } from './azar';
 import {
+  contarMensaje,
+  enviar,
+  exigirFrecuencia,
+  leerJson,
+  nuevaVentana,
+  type Ventana,
+} from './conexion';
+import {
   CIERRE_RECHAZO,
   MENSAJE_ERROR_INTERNO,
   Rechazo,
@@ -30,10 +38,8 @@ import {
 } from './errores';
 
 /** Lo que se recuerda de cada conexión. Va unido al WebSocket para sobrevivir a la hibernación. */
-interface Conexion {
+interface Conexion extends Ventana {
   jugadorId: JugadorId | null;
-  inicioVentanaMs: number;
-  mensajes: number;
 }
 
 type MensajeDe<T extends MensajeCliente['t']> = Extract<MensajeCliente, { t: T }>;
@@ -54,11 +60,6 @@ export const RESERVA_SITIO_MS = 30_000;
  * que dos bots se queden negociando entre ellos sin fin.
  */
 export const TOPE_DIPLOMACIA_BOTS = 20;
-
-/** A partir de este múltiplo del límite de mensajes, la conexión se cierra. */
-const FACTOR_CIERRE = 2;
-
-const codificador = new TextEncoder();
 
 /**
  * Una partida: su sala, sus conexiones y su temporizador.
@@ -83,13 +84,37 @@ export abstract class PartidaBase extends DurableObject<Env> {
     return this.almacen.crear(codigo, tipo);
   }
 
+  /**
+   * Crea una partida ya empezada para quienes se han encontrado en la cola y devuelve sus sitios
+   * en el mismo orden, o null si el código está ocupado. Todos cuentan como desconectados hasta
+   * que entran con su token.
+   */
+  crearAleatoria(
+    codigo: string,
+    apodos: readonly string[],
+  ): { jugadorId: JugadorId; token: string }[] | null {
+    if (!this.almacen.crear(codigo, 'aleatoria')) return null;
+    const personas = apodos.map((apodo, i) => ({
+      id: IDS[i]!,
+      apodo,
+      esBot: false,
+      token: nuevoToken(),
+    }));
+    for (const persona of personas) {
+      this.almacen.anadirJugador(persona);
+      this.almacen.marcarDesconexion(persona.id, Date.now());
+    }
+    this.comenzar(this.almacen.sala()!, personas);
+    return personas.map(({ id, token }) => ({ jugadorId: id, token }));
+  }
+
   // ---------- Conexiones ----------
 
   override fetch(): Response {
     if (!this.almacen.sala()) return socketRechazado(salaInexistente());
     const { 0: cliente, 1: servidor } = new WebSocketPair();
     this.ctx.acceptWebSocket(servidor);
-    this.guardarConexion(servidor, { jugadorId: null, inicioVentanaMs: Date.now(), mensajes: 0 });
+    this.guardarConexion(servidor, { jugadorId: null, ...nuevaVentana() });
     return new Response(null, { status: 101, webSocket: cliente });
   }
 
@@ -97,7 +122,9 @@ export abstract class PartidaBase extends DurableObject<Env> {
     if (ws.readyState !== WebSocket.OPEN) return;
     let idAccion: string | undefined;
     try {
-      this.contarMensaje(ws);
+      const conexion = contarMensaje(this.conexion(ws));
+      this.guardarConexion(ws, conexion);
+      exigirFrecuencia(conexion);
       const json = leerJson(texto);
       idAccion = esquemaIdAccion.safeParse((json as { idAccion?: unknown } | null)?.idAccion).data;
       const mensaje = esquemaMensajeCliente.safeParse(json);
@@ -106,7 +133,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     } catch (error) {
       const rechazo = error instanceof Rechazo ? error : null;
       if (!rechazo) registrarError('mensaje', error);
-      this.enviar(ws, {
+      enviar(ws, {
         t: 'error',
         ...(idAccion && { idAccion }),
         codigo: rechazo?.codigo ?? 'errorInterno',
@@ -145,24 +172,6 @@ export abstract class PartidaBase extends DurableObject<Env> {
 
   private guardarConexion(ws: WebSocket, conexion: Conexion): void {
     ws.serializeAttachment(conexion);
-  }
-
-  private contarMensaje(ws: WebSocket): void {
-    const ahora = Date.now();
-    const conexion = this.conexion(ws);
-    if (ahora - conexion.inicioVentanaMs >= LIMITES.ventanaMensajesMs) {
-      conexion.inicioVentanaMs = ahora;
-      conexion.mensajes = 0;
-    }
-    conexion.mensajes++;
-    this.guardarConexion(ws, conexion);
-    if (conexion.mensajes > LIMITES.mensajesPorVentana) {
-      throw new Rechazo(
-        'demasiadosMensajes',
-        'Vas demasiado rápido. Espera unos segundos.',
-        conexion.mensajes > LIMITES.mensajesPorVentana * FACTOR_CIERRE,
-      );
-    }
   }
 
   /** Conexiones abiertas de quienes ya se han unido. */
@@ -220,7 +229,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
 
     this.almacen.marcarDesconexion(jugador.id, null);
     this.guardarConexion(ws, { ...conexion, jugadorId: jugador.id });
-    this.enviar(ws, { t: 'bienvenida', jugadorId: jugador.id, token: jugador.token });
+    enviar(ws, { t: 'bienvenida', jugadorId: jugador.id, token: jugador.token });
     this.difundirSala();
     if (sala.estado) this.enviarVista(ws, empezada(sala), jugador.id);
   }
@@ -306,8 +315,8 @@ export abstract class PartidaBase extends DurableObject<Env> {
   }
 
   /** Completa los puestos que falten con bots y deja empezado el primer turno. */
-  private comenzar(sala: Sala, reunidos: readonly JugadorSala[]): void {
-    const jugadores: JugadorNuevo[] = [...reunidos];
+  private comenzar(sala: Sala, reunidos: readonly JugadorNuevo[]): void {
+    const jugadores = [...reunidos];
     while (jugadores.length < plazasNecesarias(reunidos.length)) {
       const bot = nuevoBot(jugadores);
       this.almacen.anadirJugador(bot);
@@ -330,7 +339,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
       return this.enviarVista(ws, sala, jugadorId, idAccion);
     }
     if (versionEstado !== sala.version) {
-      this.enviar(ws, {
+      enviar(ws, {
         t: 'error',
         idAccion,
         codigo: 'versionAntigua',
@@ -372,7 +381,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     }
     const evento: Evento = { tipo: 'mensajeRapido', de, mensaje: tipo, destino: destino ?? null };
     for (const { ws } of this.unidos()) {
-      this.enviar(ws, { t: 'eventos', version: sala.version, eventos: [evento] });
+      enviar(ws, { t: 'eventos', version: sala.version, eventos: [evento] });
     }
   }
 
@@ -415,7 +424,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
       // A los demás no se les envía nada: hasta una vista igual delataría que hay una propuesta.
       if (!cambio.subeVersion && !esAutor && suyos.length === 0) continue;
       if (suyos.length > 0) {
-        this.enviar(ws, { t: 'eventos', version: nueva.version, eventos: suyos });
+        enviar(ws, { t: 'eventos', version: nueva.version, eventos: suyos });
       }
       this.enviarVista(ws, nueva, jugadorId, esAutor ? cambio.autor?.idAccion : undefined);
     }
@@ -548,7 +557,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
         sustituidoPorBot: false,
       })),
     };
-    for (const { ws } of unidos) this.enviar(ws, mensaje);
+    for (const { ws } of unidos) enviar(ws, mensaje);
   }
 
   private enviarVista(
@@ -557,7 +566,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     jugadorId: JugadorId,
     idAccion?: string,
   ): void {
-    this.enviar(ws, {
+    enviar(ws, {
       t: 'vista',
       version: sala.version,
       vista: this.motor.vistaPara(sala.estado, jugadorId),
@@ -566,33 +575,6 @@ export abstract class PartidaBase extends DurableObject<Env> {
       ...(idAccion && { idAccion }),
     });
   }
-
-  private enviar(ws: WebSocket, mensaje: MensajeServidor): void {
-    const texto = JSON.stringify(mensaje);
-    try {
-      ws.send(texto);
-    } catch {
-      // Se ha cerrado mientras tanto. No debe impedir que el resto reciba lo suyo.
-    }
-  }
-}
-
-function leerJson(texto: string | ArrayBuffer): unknown {
-  const bytes =
-    typeof texto !== 'string'
-      ? texto.byteLength
-      : texto.length > LIMITES.bytesPorMensaje
-        ? texto.length
-        : codificador.encode(texto).length;
-  if (bytes > LIMITES.bytesPorMensaje) {
-    throw new Rechazo('mensajeDemasiadoGrande', 'El mensaje es demasiado grande.');
-  }
-  try {
-    if (typeof texto === 'string') return JSON.parse(texto);
-  } catch {
-    // Se responde igual que a los mensajes binarios.
-  }
-  throw new Rechazo('mensajeInvalido', 'Mensaje no válido.');
 }
 
 function idLibre(ocupados: readonly JugadorNuevo[]): JugadorId {

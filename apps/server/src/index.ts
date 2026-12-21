@@ -1,6 +1,7 @@
 import { motor } from '@fronteras/engine';
 import { esquemaCodigo, RUTAS, type RespuestaCrear } from '@fronteras/shared';
-import { nuevoCodigo } from './azar';
+import { conCodigoLibre } from './azar';
+import { colaGlobal } from './cola';
 import {
   MENSAJE_ERROR_INTERNO,
   registrarError,
@@ -10,22 +11,23 @@ import {
 } from './errores';
 import { PartidaBase } from './partida';
 
+export { Cola } from './cola';
+
 export class Partida extends PartidaBase {
   protected readonly motor = motor;
 }
 
 const RUTA_SOCKET = /^\/api\/partidas\/([^/]+)\/ws$/;
-const INTENTOS_CODIGO = 5;
 
 async function crearPartida(env: Env): Promise<Response> {
-  for (let i = 0; i < INTENTOS_CODIGO; i++) {
-    const codigo = nuevoCodigo();
-    if (await env.PARTIDAS.getByName(codigo).crear(codigo, 'privada')) {
-      return Response.json({ codigo } satisfies RespuestaCrear, { status: 201 });
-    }
-  }
-  throw new Error('No se ha encontrado un código libre.');
+  const { codigo } = await conCodigoLibre(async (codigo) =>
+    (await env.PARTIDAS.getByName(codigo).crear(codigo, 'privada')) ? true : null,
+  );
+  return Response.json({ codigo } satisfies RespuestaCrear, { status: 201 });
 }
+
+const esWebSocket = (request: Request) =>
+  request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
 
 async function atender(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
@@ -33,10 +35,12 @@ async function atender(request: Request, env: Env): Promise<Response> {
   if (pathname === RUTAS.crearPartida && request.method === 'POST') return crearPartida(env);
 
   const socket = RUTA_SOCKET.exec(pathname);
-  if (socket) {
-    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+  const esCola = pathname === RUTAS.socketCola;
+  if (socket || esCola) {
+    if (!esWebSocket(request)) {
       return respuestaError(426, 'mensajeInvalido', 'Esta ruta solo admite WebSocket.');
     }
+    if (!socket) return colaGlobal(env).fetch(request);
     const codigo = esquemaCodigo.safeParse(socket[1]);
     if (!codigo.success) return socketRechazado(salaInexistente());
     return env.PARTIDAS.getByName(codigo.data).fetch(request);

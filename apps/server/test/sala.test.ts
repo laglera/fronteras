@@ -47,6 +47,7 @@ describe('crear y encontrar una sala', () => {
       ['/api/partidas', 404],
       ['/api/otra', 404],
       [`/api/partidas/${codigo}/ws`, 426],
+      ['/api/cola/ws', 426],
     ] as const) {
       const respuesta = await pedir(ruta);
       expect(respuesta.status).toBe(estado);

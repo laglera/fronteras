@@ -1,6 +1,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
 import {
+  esquemaMensajeCola,
   esquemaMensajeServidor,
   esquemaRespuestaCrear,
   RUTAS,
@@ -8,6 +9,7 @@ import {
   type EstadoPartida,
   type JugadorId,
   type MensajeCliente,
+  type MensajeCola,
   type MensajeServidor,
   type OperacionDiplomatica,
   type VistaPartida,
@@ -15,9 +17,6 @@ import {
 import { expect, vi } from 'vitest';
 
 const ORIGEN = 'https://fronteras.test';
-
-type Tipo = MensajeServidor['t'];
-type De<T extends Tipo> = Extract<MensajeServidor, { t: T }>;
 
 export const pedir = (ruta: string, init?: RequestInit) =>
   exports.default.fetch(new Request(ORIGEN + ruta, init));
@@ -31,18 +30,23 @@ export async function crearSala(): Promise<string> {
 let contador = 0;
 export const nuevoId = () => `accion-${String(++contador).padStart(5, '0')}`;
 
-/** Una pestaña del navegador. Comprueba contra el contrato todo lo que recibe. */
-export class Cliente {
+async function abrirSocket(ruta: string): Promise<WebSocket> {
+  const respuesta = await pedir(ruta, { headers: { Upgrade: 'websocket' } });
+  expect(respuesta.status).toBe(101);
+  return respuesta.webSocket!;
+}
+
+/** Un WebSocket del navegador que comprueba contra el contrato todo lo que recibe. */
+abstract class Conexion<M extends { t: string }> {
   /** Todo lo recibido, tal como ha llegado. */
   readonly textos: string[] = [];
   readonly cierre: Promise<number>;
-  jugadorId: JugadorId = '';
-  token = '';
-  version = -1;
   private readonly pendientes: string[] = [];
   private avisar: (() => void) | null = null;
 
-  private constructor(private readonly ws: WebSocket) {
+  protected abstract leer(json: unknown): M;
+
+  constructor(private readonly ws: WebSocket) {
     ws.addEventListener('message', ({ data }) => {
       this.textos.push(data as string);
       this.pendientes.push(data as string);
@@ -52,12 +56,64 @@ export class Cliente {
     ws.accept();
   }
 
+  async siguienteTexto(): Promise<string> {
+    while (this.pendientes.length === 0) {
+      await new Promise<void>((listo) => (this.avisar = listo));
+    }
+    return this.pendientes.shift()!;
+  }
+
+  async siguiente(): Promise<M> {
+    return this.leer(JSON.parse(await this.siguienteTexto()));
+  }
+
+  /** Salta los mensajes de otros tipos. */
+  async recibir<T extends M['t']>(
+    t: T,
+    cumple: (m: Extract<M, { t: T }>) => boolean = () => true,
+  ): Promise<Extract<M, { t: T }>> {
+    for (;;) {
+      const mensaje = await this.siguiente();
+      if (mensaje.t === t && cumple(mensaje as Extract<M, { t: T }>)) {
+        return mensaje as Extract<M, { t: T }>;
+      }
+    }
+  }
+
+  /** Lo que ha llegado hasta ahora: el servidor atiende los mensajes en orden. */
+  async hastaAhora(): Promise<M[]> {
+    this.enviar({ t: 'unirse', apodo: 'Marca' });
+    const recibidos: M[] = [];
+    for (;;) {
+      const mensaje = await this.siguiente();
+      if ('mensaje' in mensaje && String(mensaje.mensaje).startsWith('Ya has entrado')) {
+        return recibidos;
+      }
+      recibidos.push(mensaje);
+    }
+  }
+
+  enviar(mensaje: MensajeCliente): void {
+    this.enviarTexto(JSON.stringify(mensaje));
+  }
+
+  enviarTexto(texto: string | ArrayBuffer): void {
+    this.ws.send(texto);
+  }
+
+  cerrar(): void {
+    this.ws.close(1000);
+  }
+}
+
+/** Una pestaña en la sala o en la partida. */
+export class Cliente extends Conexion<MensajeServidor> {
+  jugadorId: JugadorId = '';
+  token = '';
+  version = -1;
+
   static async conectar(codigo: string): Promise<Cliente> {
-    const respuesta = await pedir(RUTAS.socketPartida(codigo), {
-      headers: { Upgrade: 'websocket' },
-    });
-    expect(respuesta.status).toBe(101);
-    return new Cliente(respuesta.webSocket!);
+    return new Cliente(await abrirSocket(RUTAS.socketPartida(codigo)));
   }
 
   static async unir(codigo: string, apodo: string, token?: string): Promise<Cliente> {
@@ -69,44 +125,10 @@ export class Cliente {
     return cliente;
   }
 
-  async siguienteTexto(): Promise<string> {
-    while (this.pendientes.length === 0) {
-      await new Promise<void>((listo) => (this.avisar = listo));
-    }
-    return this.pendientes.shift()!;
-  }
-
-  async siguiente(): Promise<MensajeServidor> {
-    const mensaje = esquemaMensajeServidor.parse(JSON.parse(await this.siguienteTexto()));
+  protected override leer(json: unknown): MensajeServidor {
+    const mensaje = esquemaMensajeServidor.parse(json);
     if (mensaje.t === 'vista') this.version = mensaje.version;
     return mensaje;
-  }
-
-  /** Salta los mensajes de otros tipos. */
-  async recibir<T extends Tipo>(t: T, cumple: (m: De<T>) => boolean = () => true): Promise<De<T>> {
-    for (;;) {
-      const mensaje = await this.siguiente();
-      if (mensaje.t === t && cumple(mensaje as De<T>)) return mensaje as De<T>;
-    }
-  }
-
-  /** Lo que ha llegado hasta ahora: el servidor atiende los mensajes en orden. */
-  async hastaAhora(): Promise<MensajeServidor[]> {
-    this.enviar({ t: 'unirse', apodo: 'Marca' });
-    const recibidos: MensajeServidor[] = [];
-    for (;;) {
-      const mensaje = await this.siguiente();
-      if (mensaje.t === 'error' && mensaje.mensaje.startsWith('Ya has entrado')) return recibidos;
-      recibidos.push(mensaje);
-    }
-  }
-
-  enviar(mensaje: MensajeCliente): void {
-    this.enviarTexto(JSON.stringify(mensaje));
-  }
-
-  enviarTexto(texto: string | ArrayBuffer): void {
-    this.ws.send(texto);
   }
 
   actuar(accion: Accion, versionEstado = this.version, idAccion = nuevoId()): string {
@@ -134,9 +156,24 @@ export class Cliente {
     this.enviar({ t: 'diplomacia', idAccion, operacion });
     return idAccion;
   }
+}
 
-  cerrar(): void {
-    this.ws.close(1000);
+/** Una pestaña que busca partida aleatoria. */
+export class ClienteCola extends Conexion<MensajeCola> {
+  static async conectar(): Promise<ClienteCola> {
+    return new ClienteCola(await abrirSocket(RUTAS.socketCola));
+  }
+
+  /** Entra en la cola y espera a ser la persona número `puesto`. */
+  static async entrar(apodo: string, puesto: number): Promise<ClienteCola> {
+    const cliente = await ClienteCola.conectar();
+    cliente.enviar({ t: 'unirse', apodo });
+    await cliente.recibir('cola', (m) => m.personas === puesto);
+    return cliente;
+  }
+
+  protected override leer(json: unknown): MensajeCola {
+    return esquemaMensajeCola.parse(json);
   }
 }
 
