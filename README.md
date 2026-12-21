@@ -9,3 +9,12 @@ Para conquistar un territorio no basta con ganar la batalla: hay que conservar t
 - 24 territorios y 10 rondas
 
 **Estado:** en desarrollo.
+
+## Créditos
+
+Los fondos del mapa se generan con `scripts/fondos.mjs` a partir de imágenes de la NASA:
+
+- Día: [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry), octubre de 2004. NASA Earth Observatory.
+- Noche: [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps). NASA Earth Observatory.
+
+La NASA no patrocina ni respalda este juego.
