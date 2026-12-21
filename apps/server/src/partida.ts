@@ -54,6 +54,11 @@ const APODOS_BOT = ['Bot Ámbar', 'Bot Cobalto', 'Bot Jade', 'Bot Carmín'];
  */
 export const RESERVA_SITIO_MS = 30_000;
 
+const HORA_MS = 3_600_000;
+
+/** Tiempo sin nadie conectado tras el que se borra. Una partida en curso no caduca: termina. */
+export const CADUCIDAD_MS = { esperando: 2 * HORA_MS, terminada: 24 * HORA_MS } as const;
+
 /** Tiempo que le queda como mínimo a quien recupera el control en mitad de su turno. */
 export const MINIMO_AL_VOLVER_MS = 20_000;
 
@@ -83,7 +88,9 @@ export abstract class PartidaBase extends DurableObject<Env> {
 
   /** Devuelve false si el código ya está ocupado. */
   crear(codigo: string, tipo: TipoSala): boolean {
-    return this.almacen.crear(codigo, tipo);
+    if (!this.almacen.crear(codigo, tipo, Date.now() + CADUCIDAD_MS.esperando)) return false;
+    this.programarAlarma();
+    return true;
   }
 
   /**
@@ -95,7 +102,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     codigo: string,
     apodos: readonly string[],
   ): { jugadorId: JugadorId; token: string }[] | null {
-    if (!this.almacen.crear(codigo, 'aleatoria')) return null;
+    if (!this.crear(codigo, 'aleatoria')) return null;
     const personas = apodos.map((apodo, i) => ({
       id: IDS[i]!,
       apodo,
@@ -163,8 +170,10 @@ export abstract class PartidaBase extends DurableObject<Env> {
     const { jugadorId } = conexion;
     if (!jugadorId) return;
     this.guardarConexion(ws, { ...conexion, jugadorId: null });
-    if (this.conectados().has(jugadorId)) return;
+    const conectados = this.conectados();
+    if (conectados.has(jugadorId)) return;
     this.almacen.marcarDesconexion(jugadorId, Date.now());
+    if (conectados.size === 0) this.aplazarCaducidad(this.almacen.sala()!);
     this.difundirSala();
   }
 
@@ -264,18 +273,24 @@ export abstract class PartidaBase extends DurableObject<Env> {
   /** Personas que llevan fuera más tiempo del que se guarda su sitio; primero, la que más. */
   private sitiosSinReserva(): JugadorSala[] {
     const ahora = Date.now();
+    return this.ausentes()
+      .filter((j) => ahora - j.desconectadoMs! >= RESERVA_SITIO_MS)
+      .sort((a, b) => a.desconectadoMs! - b.desconectadoMs!);
+  }
+
+  /** Personas sin ninguna conexión, todas con la hora desde la que faltan. */
+  private ausentes(): JugadorSala[] {
+    const ahora = Date.now();
     const conectados = this.conectados();
     const ausentes = this.almacen.jugadores().filter((j) => !j.esBot && !conectados.has(j.id));
     for (const j of ausentes) {
-      // Un reinicio puede cortar conexiones sin avisar: la reserva cuenta desde que se detecta.
+      // Un reinicio puede cortar conexiones sin avisar: la ausencia cuenta desde que se detecta.
       if (j.desconectadoMs === null) {
         j.desconectadoMs = ahora;
         this.almacen.marcarDesconexion(j.id, ahora);
       }
     }
-    return ausentes
-      .filter((j) => ahora - j.desconectadoMs! >= RESERVA_SITIO_MS)
-      .sort((a, b) => a.desconectadoMs! - b.desconectadoMs!);
+    return ausentes;
   }
 
   /**
@@ -425,6 +440,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
           : this.juegaBot(estado.turno.jugadorId)
             ? ahora + LIMITES.pausaBotMs
             : null,
+      caducaMs: terminada ? ahora + CADUCIDAD_MS.terminada : null,
       estado,
     };
     this.almacen.guardarPartida(nueva, cambio.autor);
@@ -572,12 +588,43 @@ export abstract class PartidaBase extends DurableObject<Env> {
    * Las horas guardadas deciden, no la alarma: si se ejecuta dos veces, la segunda no encuentra
    * nada pendiente y solo vuelve a programarse.
    */
-  override alarm(): void {
+  override async alarm(): Promise<void> {
     const sala = this.almacen.sala();
     this.alarmaMs = undefined;
     if (!sala) return;
+    if (this.haCaducado(sala)) return this.borrar();
     if (!this.vencerTurno(sala)) this.pasoBot(sala);
     this.programarAlarma();
+  }
+
+  // ---------- Caducidad ----------
+
+  private aplazarCaducidad({ fase }: Sala): void {
+    if (fase === 'enCurso') return;
+    this.almacen.aplazarCaducidad(Date.now() + CADUCIDAD_MS[fase]);
+    this.programarAlarma();
+  }
+
+  private haCaducado(sala: Sala): boolean {
+    if (sala.caducaMs === null || Date.now() < sala.caducaMs) return false;
+    // Un reinicio puede cortar conexiones sin avisar: a esas personas se les da el plazo entero.
+    const vacia =
+      this.conectados().size === 0 &&
+      this.almacen.jugadores().every((j) => j.esBot || j.desconectadoMs !== null);
+    if (vacia) return true;
+    this.ausentes();
+    this.aplazarCaducidad(sala);
+    return false;
+  }
+
+  private async borrar(): Promise<void> {
+    const { codigo, message } = salaInexistente();
+    // Quien abrió la conexión y no llegó a entrar.
+    for (const ws of this.ctx.getWebSockets()) {
+      enviar(ws, { t: 'error', codigo, mensaje: message });
+      ws.close(CIERRE_RECHAZO, codigo);
+    }
+    await this.almacen.borrar();
   }
 
   /** Termina el turno en curso si se ha agotado su tiempo. */

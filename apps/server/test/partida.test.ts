@@ -57,7 +57,7 @@ describe('turnos', () => {
     for (const v of vistas) expect(v.vista.territorios['no-a'].tropas).toBe(2);
   });
 
-  it('al terminar la partida avisa y quita el temporizador', async () => {
+  it('al terminar la partida avisa y no hay más turnos', async () => {
     const { codigo, clientes } = await partidaEmpezada(2);
     const [ana, blas] = clientes as [Cliente, Cliente];
     ana.actuar({ tipo: 'atacar', origen: 'no-c', destino: 'ne-c', tropas: 1 });
@@ -66,7 +66,8 @@ describe('turnos', () => {
       finTurnoMs: null,
       vista: { fase: 'terminada', resultado: { ganador: 'j1' } },
     });
-    expect(await runDurableObjectAlarm(objeto(codigo))).toBe(false);
+    await runDurableObjectAlarm(objeto(codigo));
+    expect(await blas.hastaAhora()).toEqual([]);
     const vuelta = await Cliente.unir(codigo, 'Blas', blas.token);
     expect((await vuelta.recibir('vista')).vista.fase).toBe('terminada');
   });

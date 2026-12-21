@@ -12,6 +12,8 @@ export interface Sala {
   finTurnoMs: number | null;
   /** Cuándo hace el bot su siguiente acción. null si no es el turno de un bot. */
   pasoBotMs: number | null;
+  /** Cuándo se comprueba si se puede borrar. null durante la partida. */
+  caducaMs: number | null;
   estado: EstadoPartida | null;
 }
 
@@ -43,7 +45,7 @@ export class Almacen {
   constructor(private readonly storage: DurableObjectStorage) {}
 
   /** Las tablas se crean aquí y no al arrancar: un código sin usar no deja datos. */
-  crear(codigo: string, tipo: TipoSala): boolean {
+  crear(codigo: string, tipo: TipoSala, caducaMs: number): boolean {
     if (this.existe()) return false;
     this.storage.transactionSync(() => {
       this.storage.sql.exec(`
@@ -55,6 +57,7 @@ export class Almacen {
           version INTEGER NOT NULL,
           fin_turno_ms INTEGER,
           paso_bot_ms INTEGER,
+          caduca_ms INTEGER,
           estado TEXT
         );
         CREATE TABLE jugadores (
@@ -75,9 +78,11 @@ export class Almacen {
         ) WITHOUT ROWID;
       `);
       this.storage.sql.exec(
-        `INSERT INTO sala (unica, codigo, tipo, fase, version) VALUES (1, ?, ?, 'esperando', 0)`,
+        `INSERT INTO sala (unica, codigo, tipo, fase, version, caduca_ms)
+         VALUES (1, ?, ?, 'esperando', 0, ?)`,
         codigo,
         tipo,
+        caducaMs,
       );
     });
     return true;
@@ -101,8 +106,9 @@ export class Almacen {
         version: number;
         fin_turno_ms: number | null;
         paso_bot_ms: number | null;
+        caduca_ms: number | null;
         estado: string | null;
-      }>('SELECT codigo, tipo, fase, version, fin_turno_ms, paso_bot_ms, estado FROM sala')
+      }>('SELECT * FROM sala')
       .one();
     return {
       codigo: fila.codigo,
@@ -111,6 +117,7 @@ export class Almacen {
       version: fila.version,
       finTurnoMs: fila.fin_turno_ms,
       pasoBotMs: fila.paso_bot_ms,
+      caducaMs: fila.caduca_ms,
       estado: fila.estado === null ? null : (JSON.parse(fila.estado) as EstadoPartida),
     };
   }
@@ -118,24 +125,35 @@ export class Almacen {
   /** Próxima hora a la que hay algo que hacer, o null si no queda nada pendiente. */
   proximaHora(): number | null {
     const fila = this.storage.sql
-      .exec<Record<string, number | null>>('SELECT fin_turno_ms, paso_bot_ms FROM sala')
+      .exec<Record<string, number | null>>('SELECT fin_turno_ms, paso_bot_ms, caduca_ms FROM sala')
       .one();
     const horas = Object.values(fila).filter((h) => h !== null);
     return horas.length > 0 ? Math.min(...horas) : null;
   }
 
+  aplazarCaducidad(caducaMs: number): void {
+    this.storage.sql.exec('UPDATE sala SET caduca_ms = ?', caducaMs);
+  }
+
+  /** No deja nada: ni tablas ni alarma. El código queda libre. */
+  borrar(): Promise<void> {
+    return this.storage.deleteAll();
+  }
+
   /** Guarda la partida y, en la misma transacción, la acción que ha causado el cambio. */
   guardarPartida(
-    partida: Pick<Sala, 'fase' | 'version' | 'finTurnoMs' | 'pasoBotMs'> & { estado: EstadoPartida },
+    partida: Omit<Sala, 'codigo' | 'tipo' | 'estado'> & { estado: EstadoPartida },
     accion?: { jugadorId: JugadorId; idAccion: string },
   ): void {
     this.storage.transactionSync(() => {
       this.storage.sql.exec(
-        'UPDATE sala SET fase = ?, version = ?, fin_turno_ms = ?, paso_bot_ms = ?, estado = ?',
+        `UPDATE sala SET fase = ?, version = ?, fin_turno_ms = ?, paso_bot_ms = ?, caduca_ms = ?,
+         estado = ?`,
         partida.fase,
         partida.version,
         partida.finTurnoMs,
         partida.pasoBotMs,
+        partida.caducaMs,
         JSON.stringify(partida.estado),
       );
       if (accion) {
