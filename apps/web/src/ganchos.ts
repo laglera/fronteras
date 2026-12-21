@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-const CONSULTA_ESTRECHA = '(max-width: 640px)';
+const CONSULTA_ESTRECHA = '(max-width: 760px), (max-height: 500px)';
 
 function suscribirAncho(alCambiar: () => void) {
   const consulta = window.matchMedia?.(CONSULTA_ESTRECHA);

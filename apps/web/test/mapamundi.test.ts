@@ -8,7 +8,7 @@ import {
   RUTAS_MARITIMAS,
   TERRITORIOS,
 } from '../src/mapa/datos';
-import { colocarPaises } from '../src/mapa/rotulos';
+import { colocarPaises, nombresQueCaben } from '../src/mapa/rotulos';
 
 const visible = ([x, y]: readonly [number, number]) =>
   x >= MUNDO.x1 && x <= MUNDO.x2 && y >= MUNDO.y1 && y <= MUNDO.y2;
@@ -32,6 +32,13 @@ describe('datos del mapamundi', () => {
       expect(sonVecinos(...entre)).toBe(false);
       expect(puntos.length).toBeGreaterThan(0);
     }
+  });
+
+  it('nombra todos los territorios a la vista del mundo y calla los que se pisarían más lejos', () => {
+    expect(nombresQueCaben(TERRITORIO_IDS, 1).size).toBe(24);
+    const lejos = nombresQueCaben([...TERRITORIO_IDS].reverse(), 0.8);
+    expect(lejos.size).toBeLessThan(24);
+    expect(lejos.has(TERRITORIO_IDS.at(-1)!)).toBe(true);
   });
 
   it('rotula los países de todo el mundo, más cuanto más cerca y sin que se pisen', async () => {

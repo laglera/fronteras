@@ -1,12 +1,15 @@
 import type { JugadorId, VistaPartida } from '@fronteras/shared';
 
 /** Cada asiento tiene siempre el mismo color y el mismo símbolo. */
-export const COLORES = [
+const COLORES = [
   'var(--color-j0)',
   'var(--color-j1)',
   'var(--color-j2)',
   'var(--color-j3)',
 ] as const;
+
+/** Color del texto que se lee sobre el de cada asiento. */
+const SOBRE_COLOR = ['#fff', '#fff', '#fff', 'var(--color-noche)'] as const;
 
 const NOMBRES_SIMBOLO = ['triángulo', 'círculo', 'rombo', 'cruz'] as const;
 
@@ -17,43 +20,55 @@ const FORMAS = [
   'M5.4 1.2h5.2v4.2h4.2v5.2h-4.2v4.2H5.4v-4.2H1.2V5.4h4.2Z',
 ] as const;
 
-export const colorDe = (asiento: number) => COLORES[asiento] ?? 'var(--color-borde)';
+export const colorDe = (asiento: number) => COLORES[asiento] ?? 'var(--color-neutral)';
+export const sobreColorDe = (asiento: number) => SOBRE_COLOR[asiento] ?? 'var(--color-noche)';
 export const nombreSimbolo = (asiento: number) => NOMBRES_SIMBOLO[asiento] ?? '';
 
-/** Contenido SVG del símbolo, en un cuadro de 16 × 16. */
-export function FormaSimbolo({ asiento }: { asiento: number }) {
-  return (
-    <path
-      d={FORMAS[asiento]}
-      fill={colorDe(asiento)}
-      stroke="var(--color-tinta)"
-      strokeWidth="1.3"
-      strokeLinejoin="round"
-    />
-  );
+interface PropsSimbolo {
+  asiento: number;
+  tamano?: number;
+  /** `plano`: del color del texto y sin borde, para ponerlo sobre el color del jugador. */
+  plano?: boolean;
 }
 
-export function Simbolo({ asiento, tamano = 18 }: { asiento: number; tamano?: number }) {
+export function Simbolo({ asiento, tamano = 20, plano = false }: PropsSimbolo) {
   return (
     <svg
-      viewBox="-1 -1 18 18"
+      viewBox="-1.5 -1.5 19 19"
       width={tamano}
       height={tamano}
       aria-hidden="true"
       className="inline-block shrink-0"
     >
-      <FormaSimbolo asiento={asiento} />
+      <path
+        d={FORMAS[asiento]}
+        fill={plano ? 'currentColor' : colorDe(asiento)}
+        stroke={plano ? 'none' : '#fff'}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+        paintOrder="stroke"
+      />
     </svg>
   );
 }
 
-export const jugadorDe = (vista: VistaPartida, id: JugadorId) =>
-  vista.jugadores.find((j) => j.id === id);
+export const jugadorDe = (vista: VistaPartida, id: JugadorId | null) =>
+  id === null ? undefined : vista.jugadores.find((j) => j.id === id);
 
-export function nombreDe(vista: VistaPartida, id: JugadorId | null): string {
-  if (id === null) return 'los neutrales';
-  if (id === vista.yo) return 'ti';
-  return jugadorDe(vista, id)?.apodo ?? 'alguien';
+/** Etiqueta que llevan siempre los bots. */
+export function EtiquetaBot({ claro = false }: { claro?: boolean }) {
+  return (
+    <span
+      className={`shrink-0 rounded-[4px] px-1.5 py-px text-[13px] leading-snug font-bold ${claro ? 'bg-noche text-white' : 'bg-niebla text-noche'}`}
+    >
+      Bot
+    </span>
+  );
+}
+
+/** Contenido SVG del símbolo, en un cuadro de 16 × 16. */
+export function FormaSimbolo({ asiento }: { asiento: number }) {
+  return <path d={FORMAS[asiento]} fill={colorDe(asiento)} stroke="#fff" strokeWidth="1.3" />;
 }
 
 /** Símbolo y nombre, siempre juntos. */

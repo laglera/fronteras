@@ -113,6 +113,168 @@
   }
 }
 
+/* ---------- Mapa ---------- */
+
+.mapamundi {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: grab;
+}
+.mapamundi:active {
+  cursor: grabbing;
+}
+.mapamundi .zonas {
+  cursor: pointer;
+}
+/* El punto del lienzo (--px, --py) cae en el centro de la pastilla a cualquier escala. */
+.rotulo,
+.pais {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(
+    calc(var(--x) + var(--s) * var(--px) * 1px),
+    calc(var(--y) + var(--s) * var(--py) * 1px)
+  );
+}
+.pais {
+  width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 17px;
+}
+.pais,
+.rotulo .nombre {
+  color: #fff;
+  -webkit-text-stroke: 4px var(--color-noche);
+  paint-order: stroke fill;
+}
+/* La caja mide lo que un dedo y su centro es el punto; el dibujo sale desde ahí. */
+.rotulo {
+  --lado: 44px;
+  display: block;
+  width: var(--lado);
+  height: var(--lado);
+  margin: calc(var(--lado) / -2) 0 0 calc(var(--lado) / -2);
+  font-weight: 700;
+  outline: none;
+}
+.rotulo .pastilla {
+  position: absolute;
+  top: calc(50% - 14px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 7px;
+  border: 2px solid #fff;
+  border-radius: 14px;
+  background: var(--color-neutral);
+  color: var(--color-noche);
+  box-shadow: 0 0 0 1.5px var(--color-noche);
+  font-size: 20px;
+  line-height: 1;
+  transform: translateX(-50%);
+}
+.rotulo .corona {
+  position: absolute;
+  top: calc(50% - 32px);
+  left: calc(50% - 13px);
+  width: 26px;
+}
+.rotulo .nombre {
+  position: absolute;
+  top: calc(50% + 16px);
+  left: 50%;
+  width: max-content;
+  font-size: 16px;
+  line-height: 15px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+.rotulo[data-elegido],
+.rotulo:hover,
+.rotulo:focus-visible {
+  z-index: 2;
+}
+.rotulo[data-elegido] .pastilla {
+  box-shadow:
+    0 0 0 1.5px var(--color-noche),
+    0 0 0 5px #fff;
+}
+.rotulo:focus-visible {
+  box-shadow: none;
+}
+.rotulo:focus-visible .pastilla {
+  box-shadow:
+    0 0 0 2px var(--color-noche),
+    0 0 0 6px #fff,
+    0 0 0 9px var(--color-noche);
+}
+.rotulo[data-callado]:not([data-elegido], :hover, :focus-visible) .nombre {
+  display: none;
+}
+[data-nivel="lejos"] .rotulo .nombre {
+  display: none;
+}
+[data-nivel="lejos"] .rotulo .pastilla {
+  top: calc(50% - 10px);
+  gap: 2px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-width: 1.5px;
+  font-size: 14px;
+}
+[data-nivel="lejos"] .rotulo .pastilla svg {
+  width: 9px;
+}
+[data-nivel="lejos"] .rotulo {
+  --lado: 28px;
+}
+[data-nivel="lejos"] .rotulo .corona {
+  top: calc(50% - 21px);
+  left: calc(50% - 8px);
+  width: 16px;
+}
+[data-nivel="cerca"] .rotulo .pastilla {
+  z-index: 1;
+  top: calc(50% - 18px);
+  min-width: 36px;
+  height: 36px;
+  border-radius: 18px;
+}
+[data-nivel="cerca"] .rotulo .corona {
+  top: calc(50% - 37px);
+}
+[data-nivel="cerca"] .rotulo .nombre {
+  top: calc(50% - 18px);
+  height: 36px;
+  padding: 0 18px 0 30px;
+  border-radius: 0 18px 18px 0;
+  background: var(--color-noche);
+  -webkit-text-stroke: 0;
+  font-size: 18px;
+  line-height: 36px;
+  transform: none;
+}
+
+[data-nivel="cerca"] .rotulo[data-elegido] .nombre {
+  padding-left: 37px;
+}
+
 @keyframes surgir {
   from {
     opacity: 0;

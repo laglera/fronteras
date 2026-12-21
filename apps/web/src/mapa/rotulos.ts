@@ -1,4 +1,4 @@
-import { TERRITORIO_IDS } from '@fronteras/shared';
+import { TERRITORIO_IDS, type TerritorioId } from '@fronteras/shared';
 import { etiquetaDe, TERRITORIOS, type NombrePais, type Punto } from './datos';
 
 /** Medidas en píxeles de los rótulos de cerca. */
@@ -17,6 +17,37 @@ interface Caja {
 }
 
 const chocan = (a: Caja, b: Caja) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+
+/**
+ * Territorios cuyo nombre cabe bajo su pastilla sin pisar a otro. Los demás enseñan solo sus tropas.
+ * Se colocan en el orden recibido.
+ */
+export function nombresQueCaben(
+  orden: readonly TerritorioId[],
+  escala: number,
+): ReadonlySet<TerritorioId> {
+  const cajas = orden.map((id) => {
+    const [x, y] = etiquetaDe(id, false).map((n) => n * escala) as [number, number];
+    const { lineas } = TERRITORIOS[id];
+    const mitad = Math.max(...lineas.map((l) => l.length)) * 3.7;
+    const pastilla: Caja = { x1: x - 21, x2: x + 21, y1: y - 14, y2: y + 14 };
+    const nombre: Caja = {
+      x1: x - mitad,
+      x2: x + mitad,
+      y1: y + 18,
+      y2: y + 14 + lineas.length * 15,
+    };
+    return { id, pastilla, nombre };
+  });
+  const puestos: typeof cajas = [];
+  for (const c of cajas) {
+    const libre =
+      cajas.every((o) => o === c || !chocan(o.pastilla, c.nombre)) &&
+      puestos.every((o) => !chocan(o.nombre, c.nombre));
+    if (libre) puestos.push(c);
+  }
+  return new Set(puestos.map((c) => c.id));
+}
 
 export interface RotuloPais {
   nombre: string;
@@ -42,7 +73,7 @@ export function colocarPaises(nombres: readonly NombrePais[], escala: number): R
   for (const [nombre, x, y, superficie] of nombres) {
     const lado = Math.sqrt(superficie) * escala;
     if (lado < TAMANO_MINIMO) continue;
-    const mitad = (nombre.length * ANCHO_LETRA_PAIS) / 2;
+    const mitad = (nombre.length * ANCHO_LETRA_PAIS) / 2 + 5;
     const paso = Math.min(lado * 0.3, 34);
     for (const salto of [0, paso, -paso]) {
       const cy = y * escala + salto;
