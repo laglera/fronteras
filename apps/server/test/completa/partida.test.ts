@@ -8,6 +8,7 @@ import {
   crearSala,
   estadoGuardado,
   objeto,
+  partidaEmpezada,
   partidaGuardada,
 } from '../ayudas';
 
@@ -76,5 +77,18 @@ describe('partida entera con las reglas reales', () => {
 
     await runDurableObjectAlarm(objeto(codigo));
     expect(await ana.hastaAhora()).toEqual([]);
+  });
+
+  it('si se van todas las personas, la partida acaba igualmente', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const registro = vi.spyOn(console, 'error');
+    const { codigo, clientes } = await partidaEmpezada(3);
+    for (const cliente of clientes) {
+      cliente.cerrar();
+      await cliente.cierre;
+    }
+    while ((await estadoGuardado(codigo)).fase === 'enCurso') await avanzarHastaAlarma(codigo);
+    expect((await estadoGuardado(codigo)).resultado).not.toBeNull();
+    expect(registro).not.toHaveBeenCalled();
   });
 });

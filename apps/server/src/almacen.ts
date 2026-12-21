@@ -23,7 +23,15 @@ export interface JugadorSala {
   token: string | null;
   /** Desde cuándo no tiene ninguna conexión, si se sabe. */
   desconectadoMs: number | null;
+  /** Turnos seguidos en los que se le ha agotado el tiempo sin hacer nada. */
+  turnosSinActuar: number;
+  /** Número del último turno de la partida, propio o ajeno, en el que hizo algo. */
+  ultimoTurnoActivo: number;
+  /** Está ausente y juega un bot en su lugar. */
+  sustituido: boolean;
 }
+
+export type JugadorNuevo = Pick<JugadorSala, 'id' | 'apodo' | 'esBot' | 'token'>;
 
 /**
  * Datos de una partida en el SQLite de su Durable Object.
@@ -55,7 +63,10 @@ export class Almacen {
           apodo TEXT NOT NULL,
           es_bot INTEGER NOT NULL,
           token TEXT UNIQUE,
-          desconectado_ms INTEGER
+          desconectado_ms INTEGER,
+          turnos_sin_actuar INTEGER NOT NULL DEFAULT 0,
+          ultimo_turno_activo INTEGER NOT NULL DEFAULT 0,
+          sustituido INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE acciones (
           jugador TEXT NOT NULL,
@@ -154,7 +165,10 @@ export class Almacen {
         es_bot: number;
         token: string | null;
         desconectado_ms: number | null;
-      }>('SELECT id, apodo, es_bot, token, desconectado_ms FROM jugadores ORDER BY orden')
+        turnos_sin_actuar: number;
+        ultimo_turno_activo: number;
+        sustituido: number;
+      }>('SELECT * FROM jugadores ORDER BY orden')
       .toArray()
       .map((f) => ({
         id: f.id,
@@ -162,10 +176,13 @@ export class Almacen {
         esBot: f.es_bot === 1,
         token: f.token,
         desconectadoMs: f.desconectado_ms,
+        turnosSinActuar: f.turnos_sin_actuar,
+        ultimoTurnoActivo: f.ultimo_turno_activo,
+        sustituido: f.sustituido === 1,
       }));
   }
 
-  anadirJugador(jugador: Omit<JugadorSala, 'desconectadoMs'>): void {
+  anadirJugador(jugador: JugadorNuevo): void {
     this.storage.sql.exec(
       'INSERT INTO jugadores (id, apodo, es_bot, token) VALUES (?, ?, ?, ?)',
       jugador.id,
@@ -177,6 +194,38 @@ export class Almacen {
 
   quitarJugador(id: JugadorId): void {
     this.storage.sql.exec('DELETE FROM jugadores WHERE id = ?', id);
+  }
+
+  anotarActividad(id: JugadorId, turno: number): void {
+    this.storage.sql.exec(
+      'UPDATE jugadores SET turnos_sin_actuar = 0, ultimo_turno_activo = ? WHERE id = ?',
+      turno,
+      id,
+    );
+  }
+
+  anotarTurnoSinActuar(id: JugadorId, sustituir: boolean): void {
+    this.storage.sql.exec(
+      `UPDATE jugadores SET turnos_sin_actuar = turnos_sin_actuar + 1, sustituido = ?
+       WHERE id = ?`,
+      sustituir ? 1 : 0,
+      id,
+    );
+  }
+
+  /** La persona vuelve a jugar. En su turno, también cambian las horas pendientes. */
+  devolverControl(id: JugadorId, horas: Pick<Sala, 'finTurnoMs' | 'pasoBotMs'>): void {
+    this.storage.transactionSync(() => {
+      this.storage.sql.exec(
+        'UPDATE jugadores SET turnos_sin_actuar = 0, sustituido = 0 WHERE id = ?',
+        id,
+      );
+      this.storage.sql.exec(
+        'UPDATE sala SET fin_turno_ms = ?, paso_bot_ms = ?',
+        horas.finTurnoMs,
+        horas.pasoBotMs,
+      );
+    });
   }
 
   marcarDesconexion(id: JugadorId, desdeMs: number | null): void {

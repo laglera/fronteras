@@ -18,7 +18,7 @@ import {
   type OperacionDiplomatica,
   type ResultadoMotor,
 } from '@fronteras/shared';
-import { Almacen, type JugadorSala, type Sala, type TipoSala } from './almacen';
+import { Almacen, type JugadorNuevo, type JugadorSala, type Sala, type TipoSala } from './almacen';
 import { nuevaSemilla, nuevoToken } from './azar';
 import {
   contarMensaje,
@@ -43,7 +43,6 @@ interface Conexion extends Ventana {
 }
 
 type MensajeDe<T extends MensajeCliente['t']> = Extract<MensajeCliente, { t: T }>;
-type JugadorNuevo = Omit<JugadorSala, 'desconectadoMs'>;
 type SalaEmpezada = Sala & { estado: EstadoPartida };
 
 const IDS: readonly JugadorId[] = ['j1', 'j2', 'j3', 'j4'];
@@ -54,6 +53,9 @@ const APODOS_BOT = ['Bot Ámbar', 'Bot Cobalto', 'Bot Jade', 'Bot Carmín'];
  * si hace falta: porque otra persona lo necesita o porque la partida empieza.
  */
 export const RESERVA_SITIO_MS = 30_000;
+
+/** Tiempo que le queda como mínimo a quien recupera el control en mitad de su turno. */
+export const MINIMO_AL_VOLVER_MS = 20_000;
 
 /**
  * Operaciones diplomáticas seguidas que pueden encadenar los bots. No se alcanza jugando: evita
@@ -207,10 +209,18 @@ export abstract class PartidaBase extends DurableObject<Env> {
         return this.anadirBot(sala, jugadorId);
       case 'quitarBot':
         return this.quitarBot(sala, jugadorId, mensaje);
+      case 'volver':
+        this.anotarActividad(empezada(sala), jugadorId);
+        return;
       case 'accion':
-        return this.accion(ws, empezada(sala), jugadorId, mensaje);
+        return this.accion(ws, this.anotarActividad(empezada(sala), jugadorId), jugadorId, mensaje);
       case 'diplomacia':
-        return this.diplomacia(ws, empezada(sala), jugadorId, mensaje);
+        return this.diplomacia(
+          ws,
+          this.anotarActividad(empezada(sala), jugadorId),
+          jugadorId,
+          mensaje,
+        );
       case 'mensajeRapido':
         return this.mensajeRapido(empezada(sala), jugadorId, mensaje);
     }
@@ -230,11 +240,14 @@ export abstract class PartidaBase extends DurableObject<Env> {
     this.almacen.marcarDesconexion(jugador.id, null);
     this.guardarConexion(ws, { ...conexion, jugadorId: jugador.id });
     enviar(ws, { t: 'bienvenida', jugadorId: jugador.id, token: jugador.token });
+    if (!sala.estado) return this.difundirSala();
+    const actual = this.devolverControl(empezada(sala), jugador.id);
     this.difundirSala();
-    if (sala.estado) this.enviarVista(ws, empezada(sala), jugador.id);
+    if (actual.finTurnoMs === sala.finTurnoMs) this.enviarVista(ws, actual, jugador.id);
+    else this.difundirVista(actual);
   }
 
-  private ocuparSitio(sala: Sala, apodo: string): JugadorSala {
+  private ocuparSitio(sala: Sala, apodo: string): JugadorNuevo {
     if (sala.fase !== 'esperando') {
       throw new Rechazo('partidaEmpezada', 'La partida ya ha empezado.', true);
     }
@@ -245,7 +258,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     }
     const jugador = { id: idLibre(this.almacen.jugadores()), apodo, esBot: false, token: nuevoToken() };
     this.almacen.anadirJugador(jugador);
-    return { ...jugador, desconectadoMs: null };
+    return jugador;
   }
 
   /** Personas que llevan fuera más tiempo del que se guarda su sitio; primero, la que más. */
@@ -296,7 +309,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
 
   private quitarBot(sala: Sala, jugadorId: JugadorId, { jugadorId: id }: MensajeDe<'quitarBot'>) {
     this.exigirAnfitrionEsperando(sala, jugadorId);
-    if (!this.juegaBot(id)) {
+    if (!this.almacen.jugadores().some((j) => j.id === id && j.esBot)) {
       throw new Rechazo('jugadorDesconocido', 'Ese bot no está en la sala.');
     }
     this.almacen.quitarJugador(id);
@@ -431,10 +444,56 @@ export abstract class PartidaBase extends DurableObject<Env> {
     if (!mismoTurno && !terminada) this.negociarBots(estado.turno.jugadorId);
   }
 
+  // ---------- Ausencias ----------
+
+  /** Ha hecho algo: no está ausente. Si jugaba un bot en su lugar, recupera el control. */
+  private anotarActividad(sala: SalaEmpezada, id: JugadorId): SalaEmpezada {
+    const { fase, turno } = sala.estado;
+    const { ultimoTurnoActivo, sustituido } = this.jugador(id);
+    if (fase === 'terminada' || (ultimoTurnoActivo === turno.numero && !sustituido)) return sala;
+    this.almacen.anotarActividad(id, turno.numero);
+    if (!sustituido) return sala;
+    const actual = this.devolverControl(sala, id);
+    this.difundirSala();
+    if (actual.finTurnoMs !== sala.finTurnoMs) this.difundirVista(actual);
+    return actual;
+  }
+
+  /** No hace nada si ya lo tiene. Quien llama avisa a los demás. */
+  private devolverControl(sala: SalaEmpezada, id: JugadorId): SalaEmpezada {
+    if (!this.jugador(id).sustituido) return sala;
+    const enSuTurno = sala.finTurnoMs !== null && sala.estado.turno.jugadorId === id;
+    const actual = enSuTurno
+      ? {
+          ...sala,
+          finTurnoMs: Math.max(sala.finTurnoMs!, Date.now() + MINIMO_AL_VOLVER_MS),
+          pasoBotMs: null,
+        }
+      : sala;
+    this.almacen.devolverControl(id, actual);
+    this.programarAlarma();
+    return actual;
+  }
+
+  /** A alguien se le ha agotado el tiempo. Devuelve true si a partir de ahora juega un bot. */
+  private anotarTurnoAgotado({ jugadorId, numero }: EstadoPartida['turno']): boolean {
+    const jugador = this.jugador(jugadorId);
+    if (jugador.esBot || jugador.sustituido || jugador.ultimoTurnoActivo === numero) return false;
+    const sustituir = jugador.turnosSinActuar + 1 >= BALANCE.turno.turnosAusenteHastaBot;
+    this.almacen.anotarTurnoSinActuar(jugadorId, sustituir);
+    return sustituir;
+  }
+
   // ---------- Bots ----------
 
+  private jugador(id: JugadorId): JugadorSala {
+    return this.almacen.jugadores().find((j) => j.id === id)!;
+  }
+
+  /** Es un bot o una persona ausente. */
   private juegaBot(id: JugadorId): boolean {
-    return this.almacen.jugadores().some((j) => j.id === id && j.esBot);
+    const { esBot, sustituido } = this.jugador(id);
+    return esBot || sustituido;
   }
 
   /**
@@ -525,7 +584,9 @@ export abstract class PartidaBase extends DurableObject<Env> {
   private vencerTurno(sala: Sala): boolean {
     if (!sala.estado || sala.finTurnoMs === null || Date.now() < sala.finTurnoMs) return false;
     const resultado = this.terminarTurno(sala.estado, sala.estado.turno.jugadorId);
+    const sustituido = this.anotarTurnoAgotado(sala.estado.turno);
     this.cambiarPartida(sala, resultado, { subeVersion: true });
+    if (sustituido) this.difundirSala();
     return true;
   }
 
@@ -549,15 +610,19 @@ export abstract class PartidaBase extends DurableObject<Env> {
       tipo: sala.tipo,
       fase: sala.fase,
       anfitrion: this.anfitrion(jugadores),
-      participantes: jugadores.map(({ id, apodo, esBot }) => ({
+      participantes: jugadores.map(({ id, apodo, esBot, sustituido }) => ({
         id,
         apodo,
         esBot,
         conectado: esBot || conectados.has(id),
-        sustituidoPorBot: false,
+        sustituidoPorBot: sustituido && sala.fase === 'enCurso',
       })),
     };
     for (const { ws } of unidos) enviar(ws, mensaje);
+  }
+
+  private difundirVista(sala: SalaEmpezada): void {
+    for (const { ws, jugadorId } of this.unidos()) this.enviarVista(ws, sala, jugadorId);
   }
 
   private enviarVista(
