@@ -3,7 +3,7 @@ import type { Ref } from 'react';
 import { useSegundos } from '../ganchos';
 import { EtiquetaBot, jugadorDe, nombreSimbolo, Simbolo } from '../jugadores';
 import type { Sala } from '../red/tipos';
-import { conSigno, NOMBRE_PACTO, plural } from '../textos';
+import { conSigno, NOMBRE_PACTO, plural, reloj } from '../textos';
 import { IconoPacto } from './Iconos';
 
 interface Props {
@@ -39,7 +39,7 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
             aria-label={`Quedan ${segundos} segundos`}
             className={`rounded-[4px] text-3xl leading-none font-bold estrecha:text-2xl ${apuro ? 'bg-brasa px-1.5 text-noche' : ''}`}
           >
-            {Math.floor(segundos / 60)}:{String(segundos % 60).padStart(2, '0')}
+            {reloj(segundos)}
           </p>
         )}
       </div>
@@ -72,7 +72,9 @@ function Dato(p: { nombre: string; valor: number; nota: string; previsto?: boole
       className="flex items-baseline gap-1.5 estrecha:flex-col estrecha:gap-0"
       title={p.previsto ? 'Previsión para tu próximo turno' : undefined}
     >
-      <dt className="estrecha:text-[13px] estrecha:leading-none estrecha:text-niebla">{p.nombre}</dt>
+      <dt className="estrecha:text-[13px] estrecha:leading-none estrecha:text-niebla">
+        {p.nombre}
+      </dt>
       <dd className="whitespace-nowrap">
         <b>{p.valor}</b> <span className="ml-0.5">{p.nota}</span>
         {p.previsto && <span className="sr-only"> en tu próximo turno</span>}
@@ -130,7 +132,11 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
             {j.esBot && <EtiquetaBot claro={turno} />}
             {situacion && <span className="truncate">{situacion}</span>}
             {pactos.map((p) => (
-              <span key={p.id} className="flex min-w-0 items-center gap-1" title={NOMBRE_PACTO[p.tipo]}>
+              <span
+                key={p.id}
+                className="flex min-w-0 items-center gap-1"
+                title={NOMBRE_PACTO[p.tipo]}
+              >
                 <IconoPacto tipo={p.tipo} />
                 <span className="truncate estrecha:hidden">{NOMBRE_PACTO[p.tipo]}</span>
               </span>

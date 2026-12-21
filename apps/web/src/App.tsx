@@ -1,9 +1,10 @@
 import { esquemaCodigo } from '@fronteras/shared';
 import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { Entrada } from './pantallas/Entrada';
+import { Aleatoria } from './pantallas/Espera';
 import { Inicio } from './pantallas/Inicio';
 import { Lamina, Titulo } from './pantallas/Lamina';
-import { navegar, useRuta } from './ruta';
+import { navegar, RUTA_ALEATORIA, useRuta } from './ruta';
 
 // En la compilación de producción la condición es falsa y la demostración no se incluye.
 const Demo = import.meta.env.DEV ? lazy(() => import('./demo/Demo')) : null;
@@ -21,6 +22,8 @@ export function App() {
   }
   if (ruta === '/') return <Inicio alEntrar={(codigo, apodo) => setEleccion({ codigo, apodo })} />;
 
+  if (ruta === RUTA_ALEATORIA) return <Aleatoria />;
+
   const codigo = esquemaCodigo.safeParse(/^\/p\/([^/]+)\/?$/.exec(ruta)?.[1]);
   if (codigo.success) {
     return (
@@ -35,7 +38,11 @@ export function App() {
     <Lamina>
       <Titulo>Esta dirección no lleva a ninguna partida</Titulo>
       <p className="mt-4 text-xl text-niebla">Comprueba que el enlace esté completo.</p>
-      <button type="button" className="boton boton-brasa mt-8 h-14.5 text-lg" onClick={() => navegar('/')}>
+      <button
+        type="button"
+        className="boton boton-brasa mt-8 h-14.5 text-lg"
+        onClick={() => navegar('/')}
+      >
         Volver al inicio
       </button>
     </Lamina>

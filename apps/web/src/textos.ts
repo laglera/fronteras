@@ -57,10 +57,7 @@ export const pronombre = (id: TerritorioId) =>
 export const entre = ({ min, max }: { min: number; max: number }) =>
   min === max ? `${min}` : `entre ${min} y ${max}`;
 
-export function textoMensajeRapido(
-  tipo: TipoMensajeRapido,
-  nombreDestino: string | null,
-): string {
+export function textoMensajeRapido(tipo: TipoMensajeRapido, nombreDestino: string | null): string {
   switch (tipo) {
     case 'alianza':
       return '¿Alianza?';
@@ -113,7 +110,8 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
     case 'partidaIniciada':
       return `Empieza la partida. Orden: ${evento.orden.map(nombre).join(', ')}.`;
     case 'turnoIniciado': {
-      const quien = evento.jugadorId === vista.yo ? 'Tu turno' : `Turno de ${nombre(evento.jugadorId)}`;
+      const quien =
+        evento.jugadorId === vista.yo ? 'Tu turno' : `Turno de ${nombre(evento.jugadorId)}`;
       return `${quien}: ${conSigno(evento.oro)} de oro y ${conSigno(evento.comida)} de comida.`;
     }
     case 'turnoTerminado':
@@ -137,7 +135,8 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
     case 'combate': {
       const i = evento.informe;
       const inicio = `${ha(i.atacante)} atacado ${lugar(i.destino)} (${de(i.defensor)}) con ${tropas(i.enviadas)}`;
-      if (i.resultado === 'conquista') return `${inicio} y lo ${i.atacante === vista.yo ? 'has' : 'ha'} ocupado con ${i.supervivientes}.`;
+      if (i.resultado === 'conquista')
+        return `${inicio} y lo ${i.atacante === vista.yo ? 'has' : 'ha'} ocupado con ${i.supervivientes}.`;
       if (i.resultado === 'victoriaSinOcupacion')
         return `${inicio}. Victoria sin ocupación: ${plural(i.supervivientes, 'superviviente', 'supervivientes')} de ${i.guarnicionNecesaria} necesarios.`;
       return `${inicio} y ${i.atacante === vista.yo ? 'has' : 'ha'} sido rechazado. Bajas: ${i.bajasAtacante} del atacante y ${i.bajasDefensor} del defensor.`;
@@ -183,3 +182,7 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
     }
   }
 }
+
+/** 95 → «1:35». */
+export const reloj = (segundos: number) =>
+  `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`;

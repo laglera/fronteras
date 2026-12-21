@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+export const RUTA_ALEATORIA = '/aleatoria';
+
 const oyentes = new Set<() => void>();
 
 function suscribir(alCambiar: () => void) {

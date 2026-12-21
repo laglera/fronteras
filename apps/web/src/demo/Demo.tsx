@@ -1,11 +1,43 @@
 import { useEffect, useState } from 'react';
+import { LIMITES } from '@fronteras/shared';
+import { Espera } from '../pantallas/Espera';
 import { Mesa } from '../pantallas/Mesa';
+import type { ClienteCola, EstadoCola } from '../red/cola';
 import { ClienteSimulado } from './clienteSimulado';
 import { ESCENARIOS, type NombreEscenario } from './escenarios';
 
-const nombres = Object.keys(ESCENARIOS) as NombreEscenario[];
+const COLA = 'cola';
+type Nombre = NombreEscenario | typeof COLA;
+const nombres = [...Object.keys(ESCENARIOS), COLA] as Nombre[];
 
-function inicial(): NombreEscenario {
+/** Una cola a la que van llegando personas, sin llegar nunca a empezar. */
+function colaSimulada(): ClienteCola {
+  let estado: EstadoCola = {
+    fase: 'esperando',
+    personas: 1,
+    empiezaMs: Date.now() + LIMITES.esperaColaMs,
+    desfaseMs: 0,
+  };
+  const oyentes = new Set<() => void>();
+  let llegada: ReturnType<typeof setInterval> | undefined;
+  return {
+    estado: () => estado,
+    suscribir: (f) => {
+      oyentes.add(f);
+      return () => void oyentes.delete(f);
+    },
+    iniciar: () => {
+      llegada = setInterval(() => {
+        if (estado.fase !== 'esperando' || estado.personas === 3) return;
+        estado = { ...estado, personas: estado.personas + 1 };
+        for (const f of oyentes) f();
+      }, 5_000);
+    },
+    detener: () => clearInterval(llegada),
+  };
+}
+
+function inicial(): Nombre {
   const pedido = window.location.hash.slice(1);
   return nombres.find((n) => n === pedido) ?? 'miTurno';
 }
@@ -19,7 +51,7 @@ export default function Demo() {
     return cliente.detener;
   }, [cliente]);
 
-  const cambiar = (n: NombreEscenario) => {
+  const cambiar = (n: Nombre) => {
     window.history.replaceState(null, '', `#${n}`);
     setNombre(n);
     setCliente(crear(n));
@@ -27,7 +59,7 @@ export default function Demo() {
 
   return (
     <>
-      <Mesa key={nombre} cliente={cliente} />
+      {nombre === COLA ? <DemoCola /> : <Mesa key={nombre} cliente={cliente} />}
       <details className="fixed top-1/2 left-0 z-50 -translate-y-1/2 rounded-r-[6px] bg-white p-2 text-sm text-noche">
         <summary className="px-1">Demo</summary>
         <div className="mt-2 grid gap-2">
@@ -37,12 +69,12 @@ export default function Demo() {
           <select
             id="escenario"
             value={nombre}
-            onChange={(e) => cambiar(e.target.value as NombreEscenario)}
+            onChange={(e) => cambiar(e.target.value as Nombre)}
             className="min-h-11 rounded-[4px] border border-noche px-2"
           >
             {nombres.map((n) => (
               <option key={n} value={n}>
-                {ESCENARIOS[n].nombre}
+                {n === COLA ? 'Buscando partida aleatoria' : ESCENARIOS[n].nombre}
               </option>
             ))}
           </select>
@@ -62,4 +94,14 @@ export default function Demo() {
   );
 }
 
-const crear = (n: NombreEscenario) => new ClienteSimulado(ESCENARIOS[n], { autonomo: true });
+const crear = (n: Nombre) =>
+  new ClienteSimulado(ESCENARIOS[n === COLA ? 'sala' : n], { autonomo: true });
+
+function DemoCola() {
+  const [cola] = useState(colaSimulada);
+  useEffect(() => {
+    cola.iniciar();
+    return cola.detener;
+  }, [cola]);
+  return <Espera cola={cola} apodo="Ana" />;
+}

@@ -2,7 +2,7 @@ import { esquemaCodigo, LIMITES, NOMBRE_JUEGO, RUTAS } from '@fronteras/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { guardarApodo, leerApodo } from '../red/almacen';
 import { crearPartida } from '../red/api';
-import { navegar } from '../ruta';
+import { navegar, RUTA_ALEATORIA } from '../ruta';
 import { CampoApodo, validarApodo } from './Apodo';
 import { Lamina } from './Lamina';
 
@@ -88,6 +88,13 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
             </p>
           )}
         </div>
+        <button
+          type="button"
+          className="boton boton-acero h-13.5 w-full text-lg"
+          onClick={() => comprobarApodo() && navegar(RUTA_ALEATORIA)}
+        >
+          Partida aleatoria
+        </button>
         <form onSubmit={unirse} noValidate>
           <label htmlFor="codigo" className="block text-[17px]">
             Tengo un código
