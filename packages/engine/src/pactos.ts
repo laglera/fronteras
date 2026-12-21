@@ -36,18 +36,24 @@ export function bloqueoPorPacto(
   return null;
 }
 
+const NO_DISPONIBLES: ErrorMotor = {
+  codigo: 'pactosNoDisponibles',
+  mensaje: 'Los pactos no están disponibles en esta partida.',
+};
+
+export function comprobarDiplomacia(
+  _vista: VistaPartida,
+  _operacion: OperacionDiplomatica,
+): ErrorMotor | null {
+  return NO_DISPONIBLES;
+}
+
 export function aplicarDiplomacia(
   _estado: EstadoPartida,
   _jugadorId: JugadorId,
   _operacion: OperacionDiplomatica,
 ): ResultadoMotor {
-  return {
-    ok: false,
-    error: {
-      codigo: 'pactosNoDisponibles',
-      mensaje: 'Los pactos no están disponibles en esta partida.',
-    },
-  };
+  return { ok: false, error: NO_DISPONIBLES };
 }
 
 export function elegirDiplomaciaBot(_vista: VistaPartida): OperacionDiplomatica | null {

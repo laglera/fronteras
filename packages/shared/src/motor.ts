@@ -90,6 +90,12 @@ export interface Motor {
     operacion: OperacionDiplomatica,
   ): ResultadoMotor;
 
+  /**
+   * Motivo por el que `vista.yo` no puede hacer ahora la operación, o null si puede. Comparte la
+   * validación con `aplicarDiplomacia`, para que la interfaz no ofrezca lo que se va a rechazar.
+   */
+  comprobarDiplomacia(vista: VistaPartida, operacion: OperacionDiplomatica): ErrorMotor | null;
+
   vistaPara(estado: EstadoPartida, jugadorId: JugadorId): VistaPartida;
 
   /** Quita los eventos privados que no son de este jugador. */
@@ -115,6 +121,10 @@ export interface Motor {
    */
   elegirAccionBot(vista: VistaPartida): Accion;
 
-  /** Operación diplomática que quiere hacer el bot, o null si ninguna. */
+  /**
+   * Operación diplomática que quiere hacer el bot, siempre válida, o null si ninguna. El servidor
+   * pregunta al empezar el turno del bot y cuando recibe una propuesta, y repite hasta recibir
+   * null, así que nunca debe entrar en un bucle.
+   */
   elegirDiplomaciaBot(vista: VistaPartida): OperacionDiplomatica | null;
 }

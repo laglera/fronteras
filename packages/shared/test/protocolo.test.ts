@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { esquemaApodo, esquemaCodigo, esquemaMensajeCliente } from '../src';
+import { esquemaApodo, esquemaCodigo, esquemaMensajeCliente, plazasNecesarias } from '../src';
 
 const accion = {
   t: 'accion',
@@ -15,6 +15,8 @@ describe('mensajes del cliente', () => {
     expect(valido(accion)).toBe(true);
     expect(valido({ t: 'unirse', apodo: 'Ana' })).toBe(true);
     expect(valido({ t: 'empezar' })).toBe(true);
+    expect(valido({ t: 'quitarBot', jugadorId: 'j3' })).toBe(true);
+    expect(valido({ t: 'volver' })).toBe(true);
     expect(valido({ t: 'mensajeRapido', tipo: 'cuidado', destino: 'j2' })).toBe(true);
     expect(
       valido({
@@ -50,4 +52,8 @@ describe('apodo y código', () => {
       expect(esquemaCodigo.safeParse(malo).success).toBe(false);
     }
   });
+});
+
+it('completa con bots hasta 4, salvo si son 2', () => {
+  expect([1, 2, 3, 4].map(plazasNecesarias)).toEqual([4, 2, 4, 4]);
 });

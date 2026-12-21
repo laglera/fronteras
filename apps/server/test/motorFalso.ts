@@ -180,6 +180,7 @@ export const motorFalso: Motor = {
     );
   },
 
+  comprobarDiplomacia: sinUsar,
   vistaPreviaCombate: sinUsar,
   opcionesTerritorio: sinUsar,
   elegirAccionBot: sinUsar,

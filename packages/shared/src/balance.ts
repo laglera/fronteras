@@ -117,9 +117,17 @@ export const LIMITES = {
   apodoMax: 16,
   longitudCodigo: 6,
   esperaColaMs: 30_000,
-  /** Bots que se añaden cuando la cola solo reúne a una persona. */
-  botsSiUnaPersona: 2,
+  /** Pausa antes de cada acción de un bot, para que se pueda seguir lo que hace. */
+  pausaBotMs: 1_200,
   bytesPorMensaje: 2_048,
   mensajesPorVentana: 30,
   ventanaMensajesMs: 10_000,
 } as const;
+
+/**
+ * Cuántos deben jugar según los participantes reunidos: con 2 se juega a 2 y, si no, a 4. Los
+ * puestos que faltan los ocupan bots.
+ */
+export function plazasNecesarias(participantes: number): 2 | 4 {
+  return participantes === 2 ? 2 : 4;
+}

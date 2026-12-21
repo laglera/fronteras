@@ -64,10 +64,17 @@ export const esquemaMensajeCliente = z.discriminatedUnion('t', [
     apodo: esquemaApodo,
     token: esquemaToken.optional(),
   }),
-  /** Solo el anfitrión. */
+  /** Solo el anfitrión. Con 3 participantes, el servidor añade un bot. */
   z.strictObject({ t: z.literal('empezar') }),
-  /** Solo el anfitrión. */
+  /** Solo el anfitrión, antes de empezar. */
   z.strictObject({ t: z.literal('anadirBot') }),
+  /** Solo el anfitrión, antes de empezar. */
+  z.strictObject({ t: z.literal('quitarBot'), jugadorId: esquemaJugadorId }),
+  /**
+   * Recupera el control cuando un bot juega por esta persona. También lo recupera al volver a
+   * entrar o al mandar una acción u operación.
+   */
+  z.strictObject({ t: z.literal('volver') }),
   z.strictObject({
     t: z.literal('accion'),
     idAccion: esquemaIdAccion,
