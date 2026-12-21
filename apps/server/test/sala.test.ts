@@ -192,6 +192,31 @@ describe('empezar', () => {
     expect((await ana.recibir('error')).codigo).toBe('salaLlena');
   });
 
+  it('quita bots, pero no personas, y su puesto queda libre', async () => {
+    const codigo = await crearSala();
+    const ana = await Cliente.unir(codigo, 'Ana');
+    const blas = await Cliente.unir(codigo, 'Blas');
+    for (let i = 0; i < 2; i++) ana.enviar({ t: 'anadirBot' });
+    await blas.recibir('sala', (s) => s.participantes.length === 4);
+
+    blas.enviar({ t: 'quitarBot', jugadorId: 'j3' });
+    expect((await blas.recibir('error')).codigo).toBe('noEresAnfitrion');
+    ana.enviar({ t: 'quitarBot', jugadorId: 'j2' });
+    expect((await ana.recibir('error')).codigo).toBe('jugadorDesconocido');
+
+    ana.enviar({ t: 'quitarBot', jugadorId: 'j3' });
+    const { participantes } = await blas.recibir('sala', (s) => s.participantes.length === 3);
+    expect(participantes.map((p) => p.id)).toEqual(['j1', 'j2', 'j4']);
+    ana.enviar({ t: 'quitarBot', jugadorId: 'j3' });
+    expect((await ana.recibir('error')).codigo).toBe('jugadorDesconocido');
+    expect((await Cliente.unir(codigo, 'Cloe')).jugadorId).toBe('j3');
+
+    ana.enviar({ t: 'empezar' });
+    await ana.recibir('vista');
+    ana.enviar({ t: 'quitarBot', jugadorId: 'j4' });
+    expect((await ana.recibir('error')).codigo).toBe('partidaEmpezada');
+  });
+
   it('con 3 participantes se completa con un bot; con 2 o 4 no se añade ninguno', async () => {
     for (const [personas, bots, total] of [
       [3, 0, 4],

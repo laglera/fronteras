@@ -196,6 +196,8 @@ export abstract class PartidaBase extends DurableObject<Env> {
         return this.empezar(sala, jugadorId);
       case 'anadirBot':
         return this.anadirBot(sala, jugadorId);
+      case 'quitarBot':
+        return this.quitarBot(sala, jugadorId, mensaje);
       case 'accion':
         return this.accion(ws, empezada(sala), jugadorId, mensaje);
       case 'diplomacia':
@@ -280,6 +282,15 @@ export abstract class PartidaBase extends DurableObject<Env> {
       throw new Rechazo('salaLlena', 'La sala está llena.');
     }
     this.almacen.anadirJugador(nuevoBot(jugadores));
+    this.difundirSala();
+  }
+
+  private quitarBot(sala: Sala, jugadorId: JugadorId, { jugadorId: id }: MensajeDe<'quitarBot'>) {
+    this.exigirAnfitrionEsperando(sala, jugadorId);
+    if (!this.juegaBot(id)) {
+      throw new Rechazo('jugadorDesconocido', 'Ese bot no está en la sala.');
+    }
+    this.almacen.quitarJugador(id);
     this.difundirSala();
   }
 
