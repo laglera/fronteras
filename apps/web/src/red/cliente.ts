@@ -299,6 +299,10 @@ export class ClienteWebSocket implements ClientePartida {
           version: mensaje.version,
           finTurnoMs: mensaje.finTurnoMs,
           desfaseMs: mensaje.ahoraMs - Date.now(),
+          ...(mensaje.idAccion &&
+            mensaje.idAccion === this.#estado.pendiente.accion && {
+              cumplidas: this.#estado.cumplidas + 1,
+            }),
         });
         this.#liberarPorId(mensaje.idAccion);
         return;
@@ -330,7 +334,7 @@ export class ClienteWebSocket implements ClientePartida {
     this.#avisar(
       error.codigo,
       error.codigo === 'versionAntigua'
-        ? 'La partida ha cambiado mientras dabas la orden. Ya ves la situación actual: revísala y repítela si aún te conviene.'
+        ? 'Algo ha cambiado justo cuando dabas la orden. Ya ves la situación actual: repítela si aún te conviene.'
         : error.mensaje,
     );
   }

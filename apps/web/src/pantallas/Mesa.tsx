@@ -19,24 +19,30 @@ export function Mesa({ cliente, alRechazar }: Props) {
   if (estado.rechazo && alRechazar) return alRechazar(estado);
 
   const { vista, sala } = estado;
+  if (vista && !(vista.fase === 'terminada' && vista.resultado))
+    return <Partida cliente={cliente} estado={estado} vista={vista} />;
   return (
     <>
-      <SinConexion estado={estado} />
-      {vista?.fase === 'terminada' && vista.resultado ? (
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 mx-auto grid max-w-140 gap-2 p-3">
+        <SinConexion estado={estado} />
+        <Aviso estado={estado} cliente={cliente} />
+      </div>
+      {vista?.resultado ? (
         <Final vista={vista} resultado={vista.resultado} />
-      ) : vista ? (
-        <Partida cliente={cliente} estado={estado} vista={vista} />
       ) : sala ? (
         <Sala cliente={cliente} estado={estado} sala={sala} />
       ) : (
         <Lamina>
           <Titulo>Entrando en la partida…</Titulo>
-          <button type="button" className="boton boton-acero mt-8 h-13 text-lg" onClick={() => navegar('/')}>
+          <button
+            type="button"
+            className="boton boton-acero mt-8 h-13 text-lg"
+            onClick={() => navegar('/')}
+          >
             Volver al inicio
           </button>
         </Lamina>
       )}
-      <Aviso estado={estado} cliente={cliente} />
     </>
   );
 }

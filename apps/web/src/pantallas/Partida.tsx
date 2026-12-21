@@ -1,25 +1,39 @@
-import type { Accion, TerritorioId, VistaPartida } from '@fronteras/shared';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { usePantallaEstrecha } from '../ganchos';
-import { jugadorDe } from '../jugadores';
-import { Mapa } from '../mapa/Mapa';
+import { MAPA, type Accion, type TerritorioId, type VistaPartida } from '@fronteras/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAlto, usePantallaEstrecha } from '../ganchos';
+import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
+import type { ControlMapa } from '../mapa/camara';
+import type { Resaltado } from '../mapa/Capas';
+import { TERRITORIOS } from '../mapa/datos';
+import { Mapamundi } from '../mapa/Mapamundi';
 import { useConsultas } from '../motor/consultas';
-import { Cabecera } from '../partida/Cabecera';
+import { Aviso, SinConexion } from '../partida/Avisos';
+import { BarraInferior } from '../partida/BarraInferior';
+import { BarraSuperior } from '../partida/BarraSuperior';
+import { Calculo } from '../partida/Calculo';
 import { Cronica } from '../partida/Cronica';
+import { FichaTerritorio } from '../partida/FichaTerritorio';
+import { IconoCerrar } from '../partida/Iconos';
 import { Informe } from '../partida/Informe';
 import { Marcador } from '../partida/Marcador';
-import { Pactos } from '../partida/Pactos';
-import { PanelTerritorio, type Orden } from '../partida/PanelTerritorio';
+import { TITULO_ORDEN, type Orden } from '../partida/orden';
+import { OrdenEnCurso } from '../partida/Ordenes';
+import { PanelLateral } from '../partida/PanelLateral';
+import { Fila, Mensaje } from '../partida/Piezas';
+import { jugadaDe, ordenesAjenas } from '../partida/seguimiento';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
-import { textoEvento } from '../textos';
+import { conSigno, textoEvento } from '../textos';
 
-const PESTANAS = ['territorio', 'pactos', 'cronica'] as const;
-type Pestana = (typeof PESTANAS)[number];
-const TITULO: Record<Pestana, string> = {
-  territorio: 'Territorio',
-  pactos: 'Pactos',
+type Panel = 'marcador' | 'cronica' | 'calculo';
+const TITULO_PANEL: Record<Panel, string> = {
+  marcador: 'Marcador',
   cronica: 'Crónica',
+  calculo: 'Cálculo del ataque',
 };
+
+/** Tras un gesto, durante este tiempo el mapa no se mueve solo para seguir a los demás. */
+const RESPETO_GESTO_MS = 6_000;
+const SIN_DESTINOS: ReadonlySet<TerritorioId> = new Set();
 
 interface Props {
   cliente: ClientePartida;
@@ -30,187 +44,314 @@ interface Props {
 export function Partida({ cliente, estado, vista }: Props) {
   const consultas = useConsultas();
   const estrecha = usePantallaEstrecha();
-  const base = useId();
-  const panel = useRef<HTMLDivElement>(null);
+  const cabecera = useRef<HTMLElement>(null);
+  const pie = useRef<HTMLElement>(null);
+  const contenido = useRef<HTMLDivElement>(null);
+  const mapa = useRef<ControlMapa>(null);
+  const arriba = useAlto(cabecera, 60);
+  const abajo = useAlto(pie, 146);
+
   const yo = jugadorDe(vista, vista.yo);
-  const [seleccion, setSeleccion] = useState<TerritorioId | null>(yo?.capital ?? null);
+  const activo = jugadorDe(vista, vista.turno.jugadorId);
+  const mio = vista.turno.jugadorId === vista.yo;
+
+  const [seleccion, setSeleccion] = useState<TerritorioId | null>(null);
   const [orden, setOrden] = useState<Orden | null>(null);
-  const [enviadaEn, setEnviadaEn] = useState<number | null>(null);
-  const [pestana, setPestana] = useState<Pestana>('territorio');
-  const [informeVisto, setInformeVisto] = useState(0);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [informeVisto, setInformeVisto] = useState(() => estado.cronica.at(-1)?.id ?? 0);
 
   const sinConexion = estado.conexion !== 'conectado';
   const accionPendiente = estado.pendiente.accion !== null;
   const ocupado = sinConexion || accionPendiente;
 
-  // Si la orden ha cambiado la partida, ya está cumplida y se cierra su formulario.
+  // Una orden aplicada se cierra. Tras un ataque se deja sitio a su resultado.
+  const cumplidas = useRef(estado.cumplidas);
   useEffect(() => {
-    if (enviadaEn === null || accionPendiente) return;
-    if (estado.version !== enviadaEn) setOrden(null);
-    setEnviadaEn(null);
-  }, [accionPendiente, enviadaEn, estado.version]);
+    if (cumplidas.current === estado.cumplidas) return;
+    cumplidas.current = estado.cumplidas;
+    if (orden?.tipo === 'atacar') setSeleccion(null);
+    setOrden(null);
+  }, [estado.cumplidas, orden?.tipo]);
+
+  // Al cambiar de turno, la barra vuelve a contar qué está pasando.
+  useEffect(() => {
+    setSeleccion(null);
+    setOrden(null);
+  }, [mio]);
 
   const opciones = useMemo(
     () => (seleccion ? consultas.opcionesTerritorio(vista, vista.yo, seleccion) : null),
     [consultas, vista, seleccion],
   );
-  const destinos = useMemo(() => {
+  const posibles = useMemo(() => {
     if (orden?.tipo === 'mover') return new Set(opciones?.mover.destinos);
     if (orden?.tipo === 'atacar')
       return new Set(opciones?.atacar.destinos.filter((d) => !d.motivo).map((d) => d.territorio));
-    return new Set<TerritorioId>();
+    return SIN_DESTINOS;
   }, [orden?.tipo, opciones]);
-  // La vista puede cambiar con un formulario abierto: solo vale lo que aún se pueda hacer.
+  // La vista puede cambiar con una orden a medias: solo vale lo que aún se pueda hacer.
   const ordenVigente: Orden | null =
     orden && opciones && !opciones[orden.tipo].motivo
-      ? { ...orden, destino: orden.destino && destinos.has(orden.destino) ? orden.destino : null }
+      ? { ...orden, destino: orden.destino && posibles.has(orden.destino) ? orden.destino : null }
       : null;
+  const destino = ordenVigente?.destino ?? null;
+  const resaltado = useMemo<Resaltado>(
+    () => ({ origen: seleccion, destino, posibles }),
+    [seleccion, destino, posibles],
+  );
 
   const elegir = (id: TerritorioId) => {
-    setPestana('territorio');
-    if (ordenVigente && id !== seleccion && destinos.has(id)) {
-      setOrden({ ...ordenVigente, destino: id });
-      if (estrecha) panel.current?.scrollIntoView({ block: 'start' });
+    if (ordenVigente && id !== seleccion && posibles.has(id)) {
+      setOrden({ ...ordenVigente, destino: id, cantidad: null });
       return;
     }
-    setSeleccion(id);
+    setInformeVisto(estado.cronica.at(-1)?.id ?? 0);
     setOrden(null);
+    setSeleccion(id === seleccion && !ordenVigente ? null : id);
   };
 
-  const enviar = (accion: Accion) => {
-    if (cliente.accion(accion)) setEnviadaEn(estado.version);
-  };
+  const enviar = (accion: Accion) => void cliente.accion(accion);
+
+  // ---------- Lo que hacen los demás ----------
+
+  const ajenas = ordenesAjenas(estado.cronica, vista);
+  const ultimaAjena = ajenas.at(-1);
+  const jugada = useMemo(
+    () => (ultimaAjena ? jugadaDe(ultimaAjena.evento) : null),
+    [ultimaAjena],
+  );
+  useEffect(() => {
+    if (!jugada || !mapa.current) return;
+    if (Date.now() - mapa.current.ultimoGesto() < RESPETO_GESTO_MS) return;
+    mapa.current.asegurar(
+      [jugada.destino, jugada.origen ?? jugada.destino].map((id) => TERRITORIOS[id].etiqueta),
+    );
+  }, [jugada]);
+
+  // En un móvil, la hoja puede tapar lo que se acaba de elegir.
+  useEffect(() => {
+    if (!estrecha || !seleccion) return;
+    mapa.current?.asegurar([seleccion, destino ?? seleccion].map((id) => TERRITORIOS[id].etiqueta));
+  }, [estrecha, seleccion, destino, abajo]);
+
+  // ---------- Teclado ----------
+
+  useEffect(() => {
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (panel) setPanel(null);
+      else if (orden) setOrden(null);
+      else setSeleccion(null);
+    };
+    window.addEventListener('keydown', alPulsar);
+    return () => window.removeEventListener('keydown', alPulsar);
+  }, [panel, orden]);
+
+  // Al dar un paso desaparece el botón pulsado: el foco pasa al panel en vez de perderse.
+  const paso = `${seleccion}-${ordenVigente?.tipo}-${destino}`;
+  useEffect(() => {
+    if (document.activeElement === document.body) contenido.current?.focus({ preventScroll: true });
+  }, [paso]);
 
   const ultimoCombate = estado.cronica.findLast(
     ({ evento }) => evento.tipo === 'combate' && evento.informe.atacante === vista.yo,
   );
   const informe =
-    ultimoCombate?.evento.tipo === 'combate' && ultimoCombate.id > informeVisto
+    mio && ultimoCombate?.evento.tipo === 'combate' && ultimoCombate.id > informeVisto
       ? ultimoCombate.evento.informe
       : null;
-  const ultima = estado.cronica
+  const ultimoTexto = estado.cronica
     .map(({ evento }) => textoEvento(evento, vista))
     .findLast((texto) => texto !== null);
-  const recibidas = vista.propuestas.filter((p) => p.para === vista.yo).length;
 
-  const moverPestana = (e: KeyboardEvent) => {
-    const paso = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!paso) return;
-    e.preventDefault();
-    const siguiente =
-      PESTANAS[(PESTANAS.indexOf(pestana) + paso + PESTANAS.length) % PESTANAS.length]!;
-    setPestana(siguiente);
-    document.getElementById(`${base}-${siguiente}`)?.focus();
-  };
+  const calculo =
+    panel === 'calculo' && seleccion && destino && ordenVigente?.tipo === 'atacar' && opciones
+      ? consultas.vistaPreviaCombate(vista, vista.yo, {
+          origen: seleccion,
+          destino,
+          tropas: Math.min(ordenVigente.cantidad ?? Infinity, opciones.atacar.maximo),
+        })
+      : null;
+  const panelAbierto = panel === 'calculo' && !calculo?.ok ? null : panel;
+  const cerrarPanel = useCallback(() => setPanel(null), []);
 
   return (
-    <>
-      <Cabecera
+    <main className="relative h-dvh overflow-hidden">
+      <BarraSuperior
+        ref={cabecera}
         vista={vista}
+        sala={estado.sala}
         finTurnoMs={estado.finTurnoMs}
         desfaseMs={estado.desfaseMs}
-        ocupado={ocupado}
-        alTerminar={() => enviar({ tipo: 'terminarTurno' })}
+        alAbrirMarcador={() => setPanel(panel === 'marcador' ? null : 'marcador')}
       />
-      <main className="mx-auto grid max-w-[1500px] lg:grid-cols-[minmax(0,1fr)_23.5rem] lg:gap-5 lg:p-4">
-        <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+      <Mapamundi
+        vista={vista}
+        seleccion={seleccion}
+        resaltado={resaltado}
+        jugada={jugada}
+        alElegir={elegir}
+        arriba={arriba}
+        abajo={abajo}
+        control={mapa}
+      />
+
+      <div
+        className="pointer-events-none absolute inset-x-0 z-20 grid justify-items-center gap-2 px-4 pt-4 estrecha:px-3 estrecha:pt-16"
+        style={{ top: arriba }}
+      >
+        <div className="grid w-full max-w-140 gap-2">
+          <SinConexion estado={estado} />
+          <Aviso estado={estado} cliente={cliente} />
           {yo?.eliminado && (
-            <p className="border border-tinta bg-papel-2 px-3 py-2 lg:mb-2">
-              <b>Te has quedado sin territorios.</b> Puedes seguir mirando la partida hasta el final.
+            <p className="rounded-[6px] bg-noche px-4 py-2.5 text-center">
+              <b>Te has quedado sin territorios.</b> Puedes seguir mirando la partida.
             </p>
           )}
-          <Marcador vista={vista} sala={estado.sala} />
-          <div className="lg:mt-3">
-            <Mapa
-              vista={vista}
-              seleccion={seleccion}
-              destinos={ordenVigente ? destinos : undefined}
-              destino={ordenVigente?.destino ?? null}
-              alElegir={elegir}
-            />
-          </div>
-          <p
-            aria-live="polite"
-            className="min-h-9 border-b border-tinta bg-papel px-3 py-1.5 leading-snug lg:border-none lg:px-1"
-          >
-            {ultima}
-          </p>
         </div>
+      </div>
 
-        <div
-          ref={panel}
-          className="min-w-0 scroll-mt-28 lg:border lg:border-tinta lg:bg-papel"
-        >
-          <div role="tablist" aria-label="Información" className="grid grid-cols-3 border-b border-tinta">
-            {PESTANAS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                role="tab"
-                id={`${base}-${p}`}
-                aria-selected={p === pestana}
-                aria-controls={`${base}-panel`}
-                tabIndex={p === pestana ? 0 : -1}
-                onClick={() => setPestana(p)}
-                onKeyDown={moverPestana}
-                className="min-h-12 border-linea px-1 font-bold text-tinta-2 not-first:border-l hover:bg-papel-2 aria-selected:bg-papel-2 aria-selected:text-tinta aria-selected:shadow-[inset_0_-4px_0_var(--color-magenta)]"
-              >
-                {TITULO[p]}
-                {p === 'pactos' && recibidas > 0 && (
-                  <span className="ml-1.5 rounded-full bg-magenta px-2 text-papel">
-                    {recibidas}
-                    <span className="sr-only"> por responder</span>
-                  </span>
-                )}
-              </button>
-            ))}
+      <div
+        className="pointer-events-none absolute inset-x-0 z-10 flex items-end gap-3 pr-20 pl-6 estrecha:pr-18 estrecha:pl-3"
+        style={{ bottom: abajo }}
+      >
+        {ordenVigente && seleccion && (
+          <div className="pointer-events-auto flex shrink-0 items-center rounded-t-[6px] bg-noche pl-4 font-bold estrecha:hidden">
+            {TITULO_ORDEN[ordenVigente.tipo]}: {MAPA[seleccion].nombre}
+            {destino && ` → ${MAPA[destino].nombre}`}
+            <BotonCancelar alPulsar={() => setOrden(null)} />
           </div>
-          <div
-            role="tabpanel"
-            id={`${base}-panel`}
-            aria-labelledby={`${base}-${pestana}`}
-            className="px-3 pt-3 pb-24 lg:px-4 lg:pb-4"
+        )}
+        {ultimoTexto && (
+          <button
+            type="button"
+            onClick={() => setPanel(panel === 'cronica' ? null : 'cronica')}
+            className="pointer-events-auto mb-3 flex min-h-11 min-w-0 items-center gap-2.5 rounded-[6px] bg-noche px-4 text-left hover:bg-noche-2"
           >
-            {pestana === 'territorio' && (
-              <>
-                {informe && (
-                  <Informe
-                    informe={informe}
-                    alCerrar={() => setInformeVisto(ultimoCombate?.id ?? 0)}
-                  />
-                )}
-                {seleccion && opciones ? (
-                  <PanelTerritorio
-                    vista={vista}
-                    id={seleccion}
-                    opciones={opciones}
-                    orden={ordenVigente}
-                    alOrdenar={setOrden}
-                    alAtacarDesde={(origen, destino) => {
-                      setSeleccion(origen);
-                      setOrden({ tipo: 'atacar', destino, cantidad: null });
-                    }}
-                    alEnviar={enviar}
-                    ocupado={ocupado}
-                  />
-                ) : (
-                  <p>Elige un territorio en el mapa para ver cómo está y qué puedes hacer.</p>
-                )}
-              </>
-            )}
-            {pestana === 'pactos' && (
-              <Pactos
+            <b className="shrink-0">Crónica</b>
+            <span aria-live="polite" className="max-w-120 truncate text-niebla estrecha:sr-only">
+              {ultimoTexto}
+            </span>
+          </button>
+        )}
+      </div>
+
+      <BarraInferior
+        ref={pie}
+        asunto={paso}
+        fijos={
+          mio ? (
+            <button
+              type="button"
+              className="boton boton-claro min-h-11.5 px-2 text-lg"
+              disabled={ocupado}
+              onClick={() => enviar({ tipo: 'terminarTurno' })}
+            >
+              Terminar turno
+            </button>
+          ) : null
+        }
+      >
+        <div
+          ref={contenido}
+          tabIndex={-1}
+          className="focus:shadow-none focus:outline-none"
+        >
+          {ordenVigente && seleccion && estrecha && (
+            <div className="-mt-2 mb-1 flex items-center justify-between font-bold">
+              <span className="min-w-0 truncate">
+                {TITULO_ORDEN[ordenVigente.tipo]}: {MAPA[seleccion].nombre}
+                {destino && ` → ${MAPA[destino].nombre}`}
+              </span>
+              <BotonCancelar alPulsar={() => setOrden(null)} />
+            </div>
+          )}
+          {seleccion && opciones ? (
+            ordenVigente ? (
+              <OrdenEnCurso
                 vista={vista}
-                alOperar={(operacion) => cliente.diplomacia(operacion)}
-                alDecir={(tipo, destino) => cliente.mensajeRapido(tipo, destino)}
-                ocupado={sinConexion || estado.pendiente.diplomacia !== null}
-                sinConexion={sinConexion}
+                id={seleccion}
+                opciones={opciones}
+                orden={ordenVigente}
+                alOrdenar={setOrden}
+                alEnviar={enviar}
+                alVerCalculo={() => setPanel('calculo')}
+                ocupado={ocupado}
               />
-            )}
-            {pestana === 'cronica' && <Cronica entradas={estado.cronica} vista={vista} />}
-          </div>
+            ) : (
+              <FichaTerritorio
+                vista={vista}
+                id={seleccion}
+                opciones={opciones}
+                alOrdenar={setOrden}
+                alAtacarDesde={(origen, objetivo) => {
+                  setSeleccion(origen);
+                  setOrden({ tipo: 'atacar', destino: objetivo, cantidad: null });
+                }}
+              />
+            )
+          ) : informe ? (
+            <Informe informe={informe} alCerrar={() => setInformeVisto(ultimoCombate?.id ?? 0)} />
+          ) : mio ? (
+            <Fila>
+              <Mensaje titulo="Elige un territorio">
+                Toca uno tuyo para dar órdenes o uno ajeno para ver cómo está. Tu próximo turno
+                empezará con {conSigno(yo?.prevision.oro ?? 0)} de oro y{' '}
+                {conSigno(yo?.prevision.comida ?? 0)} de comida.
+              </Mensaje>
+            </Fila>
+          ) : (
+            <Fila>
+              <Mensaje
+                titulo={
+                  (ultimaAjena && textoEvento(ultimaAjena.evento, vista)) ??
+                  `${activo?.apodo ?? 'Otra persona'} está pensando`
+                }
+              >
+                <span className="flex flex-wrap items-center gap-2">
+                  {activo && <Simbolo asiento={activo.asiento} tamano={18} />}
+                  <span>Juega {activo?.apodo}</span>
+                  {activo?.esBot && <EtiquetaBot />}
+                  {ajenas.length > 0 && (
+                    <span>
+                      {ajenas.length === 1 ? '1 orden' : `${ajenas.length} órdenes`} en este turno
+                    </span>
+                  )}
+                </span>
+              </Mensaje>
+            </Fila>
+          )}
         </div>
-      </main>
-    </>
+      </BarraInferior>
+
+      {panelAbierto && (
+        <PanelLateral
+          key={panelAbierto}
+          titulo={TITULO_PANEL[panelAbierto]}
+          arriba={arriba}
+          abajo={abajo}
+          alCerrar={cerrarPanel}
+        >
+          {panelAbierto === 'marcador' && <Marcador vista={vista} />}
+          {panelAbierto === 'cronica' && <Cronica entradas={estado.cronica} vista={vista} />}
+          {panelAbierto === 'calculo' && calculo?.ok && destino && (
+            <Calculo vista={vista} destino={destino} previa={calculo.previa} />
+          )}
+        </PanelLateral>
+      )}
+    </main>
+  );
+}
+
+function BotonCancelar({ alPulsar }: { alPulsar: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Cancelar la orden"
+      onClick={alPulsar}
+      className="ml-1 grid size-11 place-items-center rounded-[6px] hover:bg-noche-3 focus-visible:-outline-offset-4"
+    >
+      <IconoCerrar />
+    </button>
   );
 }

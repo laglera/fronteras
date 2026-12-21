@@ -1,5 +1,5 @@
 import type { VistaPartida } from '@fronteras/shared';
-import { jugadorDe, Simbolo } from '../jugadores';
+import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
 import type { EntradaCronica } from '../red/tipos';
 import { autorDe, textoEvento } from '../textos';
 
@@ -15,25 +15,24 @@ export function Cronica({
     const texto = textoEvento(evento, vista);
     return texto ? [{ id, evento, texto }] : [];
   });
-  if (lineas.length === 0) return <p className="text-tinta-2">Todavía no ha pasado nada.</p>;
+  if (lineas.length === 0) return <p className="text-niebla">Todavía no ha pasado nada.</p>;
   return (
-    <ol className="grid">
+    <ol>
       {lineas.toReversed().map(({ id, evento, texto }) => {
-        const autor = autorDe(evento);
-        const jugador = autor && jugadorDe(vista, autor);
+        const jugador = jugadorDe(vista, autorDe(evento));
         const turno = evento.tipo === 'turnoIniciado';
         const grave = evento.tipo === 'pactoTraicionado' || evento.tipo === 'revuelta';
         return (
           <li
             key={id}
-            className={`flex gap-2 py-1.5 leading-snug ${turno ? 'border-b border-tinta pt-3 font-bold' : ''} ${grave ? 'font-bold text-magenta-2' : ''}`}
+            className={`flex gap-2.5 py-1.5 leading-snug ${turno ? 'mb-2 border-b border-noche-3 pt-3 pb-2.5 font-bold' : ''} ${grave ? 'font-bold text-ocaso' : ''}`}
           >
-            <span className="mt-0.5 w-4 shrink-0">
-              {jugador && <Simbolo asiento={jugador.asiento} tamano={16} />}
+            <span className="mt-px w-4.5 shrink-0">
+              {jugador && <Simbolo asiento={jugador.asiento} tamano={18} />}
             </span>
-            <span className="min-w-0">
+            <span className="min-w-0 [overflow-wrap:anywhere]">
               {evento.tipo === 'turnoIniciado' && `Ronda ${evento.ronda}. `}
-              {texto}
+              {texto} {turno && jugador?.esBot && <EtiquetaBot />}
             </span>
           </li>
         );

@@ -1,36 +1,59 @@
-import { BALANCE } from '@fronteras/shared';
-import type {
-  Accion,
-  Evento,
-  JugadorId,
-  OperacionDiplomatica,
-  Pacto,
-  TipoMensajeRapido,
-  VistaPartida,
+import { motor } from '@fronteras/engine';
+import {
+  BALANCE,
+  LIMITES,
+  type Accion,
+  type CodigoError,
+  type EstadoPartida,
+  type JugadorId,
+  type OperacionDiplomatica,
+  type ResultadoMotor,
+  type TipoMensajeRapido,
 } from '@fronteras/shared';
-import { ESTADO_INICIAL, type ClientePartida, type EstadoCliente } from '../red/tipos';
+import {
+  ESTADO_INICIAL,
+  type ClientePartida,
+  type EstadoCliente,
+  type Sala,
+} from '../red/tipos';
 import type { Escenario } from './escenarios';
 
 const RETRASO_MS = 250;
+const YO: JugadorId = 'j1';
 
-/** Partida de mentira: contesta a las órdenes con cambios sencillos, sin reglas del juego. */
+/**
+ * Hace de servidor dentro de la página, con las reglas de verdad. Con `autonomo`, los demás juegan
+ * sus turnos y responden a las propuestas como si fueran bots.
+ */
 export class ClienteSimulado implements ClientePartida {
   #estado: EstadoCliente;
+  #partida: EstadoPartida | null;
+  readonly #autonomo: boolean;
   readonly #oyentes = new Set<() => void>();
+  readonly #esperas = new Set<ReturnType<typeof setTimeout>>();
   #id = 1;
 
-  constructor(escenario: Escenario) {
+  constructor(escenario: Escenario, { autonomo = false } = {}) {
+    this.#partida = structuredClone(escenario.partida);
+    this.#autonomo = autonomo;
     this.#estado = {
       ...ESTADO_INICIAL,
       conexion: 'conectado',
-      jugadorId: 'j1',
+      jugadorId: YO,
       sala: escenario.sala,
-      vista: escenario.vista,
+      vista: this.#partida && motor.vistaPara(this.#partida, YO),
       version: 1,
-      finTurnoMs: escenario.vista?.fase === 'enCurso' ? Date.now() + escenario.segundos * 1000 : null,
+      finTurnoMs:
+        this.#partida?.fase === 'enCurso' ? Date.now() + escenario.segundos * 1000 : null,
       cronica: escenario.eventos.map((evento) => ({ id: this.#id++, evento })),
     };
   }
+
+  iniciar = () => this.#seguirConBots();
+  detener = () => {
+    for (const espera of this.#esperas) clearTimeout(espera);
+    this.#esperas.clear();
+  };
 
   suscribir = (alCambiar: () => void) => {
     this.#oyentes.add(alCambiar);
@@ -47,190 +70,112 @@ export class ClienteSimulado implements ClientePartida {
         : { conexion: 'conectado', fallos: 0 },
     );
 
-  avisar = (mensaje: string) =>
-    this.#cambiar({ aviso: { id: this.#id++, codigo: null, mensaje } });
+  avisar = (mensaje: string, codigo: CodigoError | null = null) =>
+    this.#cambiar({ aviso: { id: this.#id++, codigo, mensaje } });
 
-  accion = (accion: Accion): boolean => {
-    if (this.#estado.pendiente.accion) return false;
-    return this.#responder('accion', (vista) => this.#aplicar(vista, accion));
-  };
+  accion = (accion: Accion): boolean =>
+    this.#responder('accion', (partida) => motor.aplicarAccion(partida, YO, accion));
 
-  diplomacia = (operacion: OperacionDiplomatica): boolean => {
-    if (this.#estado.pendiente.diplomacia) return false;
-    return this.#responder('diplomacia', (vista) => this.#negociar(vista, operacion));
-  };
+  diplomacia = (operacion: OperacionDiplomatica): boolean =>
+    this.#responder('diplomacia', (partida) => motor.aplicarDiplomacia(partida, YO, operacion));
 
   mensajeRapido = (tipo: TipoMensajeRapido, destino?: JugadorId): boolean => {
-    this.#anotar({ tipo: 'mensajeRapido', de: 'j1', mensaje: tipo, destino: destino ?? null });
+    const evento = { tipo: 'mensajeRapido', de: YO, mensaje: tipo, destino: destino ?? null } as const;
+    this.#cambiar({ cronica: [...this.#estado.cronica, { id: this.#id++, evento }] });
     return true;
   };
 
-  anadirBot = (): boolean => {
-    const { sala } = this.#estado;
-    if (!sala) return false;
-    const n = [1, 2, 3, 4].find((i) => !sala.participantes.some((p) => p.id === `j${i}`));
-    if (!n) return false;
-    const bot = { id: `j${n}`, apodo: `Bot ${n}`, esBot: true, conectado: true, sustituidoPorBot: false };
-    this.#cambiar({ sala: { ...sala, participantes: [...sala.participantes, bot] } });
-    return true;
-  };
+  anadirBot = (): boolean =>
+    this.#cambiarSala((participantes) => {
+      const n = [1, 2, 3, 4].find((i) => !participantes.some((p) => p.id === `j${i}`));
+      if (!n) return participantes;
+      const bot = { esBot: true, conectado: true, sustituidoPorBot: false };
+      return [...participantes, { id: `j${n}`, apodo: `Bot ${n}`, ...bot }];
+    });
 
-  quitarBot = (jugadorId: JugadorId): boolean => {
-    const { sala } = this.#estado;
-    if (!sala) return false;
-    const participantes = sala.participantes.filter((p) => p.id !== jugadorId);
-    this.#cambiar({ sala: { ...sala, participantes } });
-    return true;
-  };
+  quitarBot = (jugadorId: JugadorId): boolean =>
+    this.#cambiarSala((participantes) => participantes.filter((p) => p.id !== jugadorId));
 
-  volver = (): boolean => {
-    const { sala } = this.#estado;
-    if (!sala) return false;
-    const participantes = sala.participantes.map((p) =>
-      p.id === 'j1' ? { ...p, sustituidoPorBot: false } : p,
+  volver = (): boolean =>
+    this.#cambiarSala((participantes) =>
+      participantes.map((p) => (p.id === YO ? { ...p, sustituidoPorBot: false } : p)),
     );
-    this.#cambiar({ sala: { ...sala, participantes } });
-    return true;
-  };
 
   empezar = (): boolean => {
     this.avisar('En la demostración, elige otro escenario para ver la partida.');
     return true;
   };
 
-  #responder(canal: 'accion' | 'diplomacia', operar: (vista: VistaPartida) => Evento[]): boolean {
-    const { pendiente } = this.#estado;
-    this.#cambiar({ pendiente: { ...pendiente, [canal]: 'demo-0001' } });
-    setTimeout(() => {
-      const vista = structuredClone(this.#estado.vista);
-      if (!vista) return;
-      const eventos = operar(vista);
-      this.#cambiar({
-        vista,
-        version: this.#estado.version + 1,
-        pendiente: { ...this.#estado.pendiente, [canal]: null },
-      });
-      this.#anotar(...eventos);
-    }, RETRASO_MS);
+  #cambiarSala(cambio: (participantes: Sala['participantes']) => Sala['participantes']): boolean {
+    const { sala } = this.#estado;
+    if (!sala) return false;
+    this.#cambiar({ sala: { ...sala, participantes: cambio(sala.participantes) } });
     return true;
   }
 
-  #aplicar(vista: VistaPartida, accion: Accion): Evento[] {
-    const yo = vista.jugadores[0]!;
-    switch (accion.tipo) {
-      case 'reclutar':
-        vista.territorios[accion.territorio].tropas += accion.tropas;
-        yo.oro = Math.max(0, yo.oro - 2 * accion.tropas);
-        return [{ ...accion, tipo: 'reclutamiento', jugadorId: 'j1' }];
-      case 'fortificar': {
-        const nivel = ++vista.territorios[accion.territorio].fortificacion;
-        yo.oro = Math.max(0, yo.oro - 6);
-        return [{ tipo: 'fortificacion', jugadorId: 'j1', territorio: accion.territorio, nivel }];
-      }
-      case 'mover':
-        vista.territorios[accion.origen].tropas -= accion.tropas;
-        vista.territorios[accion.destino].tropas += accion.tropas;
-        vista.territorios[accion.destino].agotadas += accion.tropas;
-        return [{ ...accion, tipo: 'movimiento', jugadorId: 'j1' }];
-      case 'atacar': {
-        const origen = vista.territorios[accion.origen];
-        const destino = vista.territorios[accion.destino];
-        const quedan = Math.max(0, accion.tropas - destino.tropas);
-        const conquista = quedan >= destino.guarnicion;
-        const defensor = destino.dueno;
-        const tropasDefensoras = destino.tropas;
-        origen.tropas -= accion.tropas;
-        if (conquista) {
-          Object.assign(destino, { dueno: 'j1', tropas: quedan, agotadas: quedan, lealtad: 40, conSuministro: true });
-          yo.numTerritorios += 1;
-        } else {
-          destino.tropas = 0;
-          origen.tropas += quedan;
-          origen.agotadas += quedan;
-        }
-        return [
-          {
-            tipo: 'combate',
-            informe: {
-              atacante: 'j1',
-              defensor,
-              origen: accion.origen,
-              destino: accion.destino,
-              enviadas: accion.tropas,
-              ataque: accion.tropas,
-              defensa: tropasDefensoras,
-              tropasDefensoras,
-              milicia: 1,
-              apoyoAliado: 0,
-              guarnicionNecesaria: destino.guarnicion,
-              resultado: conquista ? 'conquista' : 'victoriaSinOcupacion',
-              bajasAtacante: accion.tropas - quedan,
-              bajasDefensor: tropasDefensoras,
-              supervivientes: quedan,
-            },
-          },
-        ];
-      }
-      case 'terminarTurno':
-        vista.turno = { jugadorId: 'j2', numero: vista.turno.numero + 1 };
-        this.#estado = { ...this.#estado, finTurnoMs: Date.now() + 60_000 };
-        return [
-          { tipo: 'turnoTerminado', jugadorId: 'j1' },
-          { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: vista.ronda, oro: 9, comida: 4 },
-        ];
-    }
+  #responder(
+    canal: 'accion' | 'diplomacia',
+    operar: (partida: EstadoPartida) => ResultadoMotor,
+  ): boolean {
+    if (this.#estado.pendiente[canal]) return false;
+    this.#cambiar({ pendiente: { ...this.#estado.pendiente, [canal]: 'demo-0001' } });
+    this.#esperar(RETRASO_MS, () => {
+      const hecho = this.#partida && this.#aplicar(operar(this.#partida));
+      this.#cambiar({
+        pendiente: { ...this.#estado.pendiente, [canal]: null },
+        ...(hecho && canal === 'accion' && { cumplidas: this.#estado.cumplidas + 1 }),
+      });
+      if (this.#autonomo) for (const j of this.#partida?.jugadores ?? []) this.#negociar(j.id);
+      this.#seguirConBots();
+    });
+    return true;
   }
 
-  #negociar(vista: VistaPartida, operacion: OperacionDiplomatica): Evento[] {
-    switch (operacion.tipo) {
-      case 'proponer': {
-        const propuesta = {
-          id: `q${this.#id++}`,
-          tipo: operacion.pacto,
-          de: 'j1',
-          para: operacion.para,
-          caducaConTurnos: 9,
-        };
-        vista.propuestas.push(propuesta);
-        return [{ tipo: 'pactoPropuesto', propuesta }];
-      }
-      case 'responder': {
-        const propuesta = vista.propuestas.find((p) => p.id === operacion.propuestaId);
-        vista.propuestas = vista.propuestas.filter((p) => p !== propuesta);
-        if (!propuesta) return [];
-        if (!operacion.aceptar) return [{ tipo: 'pactoRechazado', propuesta }];
-        const pacto: Pacto = {
-          id: `p${this.#id++}`,
-          tipo: propuesta.tipo,
-          jugadores: [propuesta.de, propuesta.para],
-          hastaRonda: vista.ronda + BALANCE.pactos.rondasExtra[propuesta.tipo],
-          canceladoPor: null,
-        };
-        vista.pactos.push(pacto);
-        return [{ tipo: 'pactoFirmado', pacto }];
-      }
-      case 'cancelar': {
-        const pacto = vista.pactos.find((p) => p.id === operacion.pactoId);
-        if (!pacto) return [];
-        pacto.canceladoPor = 'j1';
-        pacto.hastaRonda = vista.ronda + 1;
-        return [{ tipo: 'pactoCancelado', pacto, por: 'j1' }];
-      }
-      case 'traicionar': {
-        const pacto = vista.pactos.find((p) => p.id === operacion.pactoId);
-        if (!pacto) return [];
-        vista.pactos = vista.pactos.filter((p) => p !== pacto);
-        vista.jugadores[0]!.sinPactosHastaRonda = vista.ronda + 2;
-        for (const t of Object.values(vista.territorios))
-          if (t.dueno === 'j1') t.lealtad = Math.max(0, t.lealtad - 25);
-        return [{ tipo: 'pactoTraicionado', pacto, por: 'j1' }];
-      }
+  #aplicar(resultado: ResultadoMotor): boolean {
+    if (!resultado.ok) {
+      this.avisar(resultado.error.mensaje, resultado.error.codigo);
+      return false;
     }
+    const anterior = this.#partida?.turno.numero;
+    this.#partida = resultado.estado;
+    const nuevas = motor
+      .eventosPara(resultado.eventos, YO)
+      .map((evento) => ({ id: this.#id++, evento }));
+    this.#cambiar({
+      vista: motor.vistaPara(this.#partida, YO),
+      version: this.#estado.version + 1,
+      cronica: [...this.#estado.cronica, ...nuevas],
+      ...(anterior !== this.#partida.turno.numero && {
+        finTurnoMs: Date.now() + BALANCE.turno.duracionMs,
+      }),
+    });
+    return true;
   }
 
-  #anotar(...eventos: Evento[]): void {
-    const nuevas = eventos.map((evento) => ({ id: this.#id++, evento }));
-    this.#cambiar({ cronica: [...this.#estado.cronica, ...nuevas] });
+  #negociar(id: JugadorId): void {
+    if (id === YO || !this.#partida) return;
+    const operacion = motor.elegirDiplomaciaBot(motor.vistaPara(this.#partida, id));
+    if (operacion) this.#aplicar(motor.aplicarDiplomacia(this.#partida, id, operacion));
+  }
+
+  #seguirConBots(): void {
+    const activo = this.#partida?.turno.jugadorId;
+    if (!this.#autonomo || !activo || activo === YO || this.#partida?.fase !== 'enCurso') return;
+    this.#esperar(LIMITES.pausaBotMs, () => {
+      if (!this.#partida || this.#partida.turno.jugadorId !== activo) return;
+      this.#negociar(activo);
+      const accion = motor.elegirAccionBot(motor.vistaPara(this.#partida, activo));
+      this.#aplicar(motor.aplicarAccion(this.#partida, activo, accion));
+      this.#seguirConBots();
+    });
+  }
+
+  #esperar(ms: number, hacer: () => void): void {
+    const espera = setTimeout(() => {
+      this.#esperas.delete(espera);
+      hacer();
+    }, ms);
+    this.#esperas.add(espera);
   }
 
   #cambiar(cambios: Partial<EstadoCliente>): void {

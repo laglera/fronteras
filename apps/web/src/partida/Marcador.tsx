@@ -1,70 +1,61 @@
 import { BALANCE, type VistaPartida } from '@fronteras/shared';
-import { nombreSimbolo, Simbolo } from '../jugadores';
-import type { Sala } from '../red/tipos';
-import { NOMBRE_PACTO } from '../textos';
+import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
 
-const COLUMNAS = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' } as const;
-
-/** Leyenda del mapa: quién es quién y cómo va. */
-export function Marcador({ vista, sala }: { vista: VistaPartida; sala: Sala | null }) {
-  const n = vista.jugadores.length as 2 | 3 | 4;
+/** Cómo va cada jugador y qué hace falta para ganar. */
+export function Marcador({ vista }: { vista: VistaPartida }) {
+  const { territoriosParaGanar, rondas, puntosPorTerritorio, divisorPuntosPoblacion } =
+    BALANCE.partida;
+  const orden = [...vista.jugadores].sort((a, b) => b.puntos - a.puntos);
   return (
-    <section aria-label="Marcador">
-      <ul className={`grid ${COLUMNAS[n]} border border-tinta bg-papel`}>
-        {vista.jugadores.map((j) => {
-          const presencia = sala?.participantes.find((p) => p.id === j.id);
-          const pacto = vista.pactos.find(
-            (p) => j.id !== vista.yo && p.jugadores.includes(vista.yo) && p.jugadores.includes(j.id),
-          );
-          const estado = j.eliminado
-            ? 'Eliminado'
-            : j.esBot
-              ? 'Bot'
-              : presencia?.sustituidoPorBot
-                ? 'Juega un bot'
-                : presencia && !presencia.conectado
-                  ? 'Sin conexión'
-                  : pacto
-                    ? NOMBRE_PACTO[pacto.tipo]
-                    : null;
-          const turno = vista.turno.jugadorId === j.id && vista.fase === 'enCurso';
-          return (
-            <li
-              key={j.id}
-              aria-current={turno ? 'true' : undefined}
-              className={`min-w-0 border-linea px-1.5 py-1 not-first:border-l sm:px-3 sm:py-1.5 ${turno ? 'bg-tinta text-papel' : ''} ${j.eliminado ? 'bg-papel-2' : ''}`}
-            >
-              <p className="flex items-center gap-1 sm:gap-1.5">
-                <Simbolo asiento={j.asiento} tamano={17} />
-                <span className="sr-only">{nombreSimbolo(j.asiento)}: </span>
-                <b className={`truncate ${j.eliminado ? 'line-through' : ''}`}>
-                  {j.id === vista.yo ? 'Tú' : j.apodo}
-                </b>
-                {estado && (
-                  <span className="ml-auto shrink-0 text-base max-sm:hidden">{estado}</span>
-                )}
-              </p>
-              <p className="text-sm leading-tight sm:text-base">
-                <b>{j.numTerritorios}</b>
-                <span className="sr-only"> de </span>
-                <span aria-hidden="true">/</span>
-                {BALANCE.partida.territoriosParaGanar}{' '}
-                <span className="sm:hidden" aria-hidden="true">
-                  terr.
+    <div className="grid gap-5">
+      <table className="w-full text-lg">
+        <caption className="sr-only">Marcador</caption>
+        <thead>
+          <tr className="text-right text-[15px] text-niebla">
+            <th scope="col" className="pb-1.5 text-left font-normal">
+              Jugador
+            </th>
+            <th scope="col" className="pb-1.5 pl-2 font-normal">
+              Territorios
+            </th>
+            <th scope="col" className="pb-1.5 pl-2 font-normal">
+              Tropas
+            </th>
+            <th scope="col" className="pb-1.5 pl-2 font-normal">
+              Puntos
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {orden.map((j) => (
+            <tr key={j.id} className="border-t border-noche-3 text-right">
+              <th scope="row" className="py-2.5 text-left">
+                <span className="flex items-center gap-2">
+                  <Simbolo asiento={j.asiento} />
+                  <span className={`[overflow-wrap:anywhere] ${j.eliminado ? 'line-through' : ''}`}>
+                    {j.id === vista.yo ? 'Tú' : j.apodo}
+                  </span>
+                  {j.esBot && <EtiquetaBot />}
                 </span>
-                <span className="max-sm:sr-only">territorios</span>
-              </p>
-              <p className="text-sm leading-tight sm:text-base">
-                <b>{j.puntos}</b> puntos
-                <span className="max-lg:hidden">
-                  , <b>{j.numTropas}</b> tropas
-                </span>
-              </p>
-              {estado && <p className="truncate text-sm leading-tight sm:hidden">{estado}</p>}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+              </th>
+              <td>{j.numTerritorios}</td>
+              <td>{j.numTropas}</td>
+              <td className="font-bold">{j.puntos}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="grid gap-2 text-niebla">
+        <p>
+          <b className="text-white">Gana al instante</b> quien controle {territoriosParaGanar}{' '}
+          territorios o se quede solo en el mapa.
+        </p>
+        <p>
+          <b className="text-white">Al acabar la ronda {rondas}</b> gana quien tenga más puntos:{' '}
+          {puntosPorTerritorio} por territorio y 1 por cada {divisorPuntosPoblacion} habitantes. Tú
+          tienes {jugadorDe(vista, vista.yo)?.poblacionTotal ?? 0}.
+        </p>
+      </div>
+    </div>
   );
 }

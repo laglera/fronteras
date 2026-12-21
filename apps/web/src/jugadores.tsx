@@ -65,20 +65,3 @@ export function EtiquetaBot({ claro = false }: { claro?: boolean }) {
     </span>
   );
 }
-
-/** Contenido SVG del símbolo, en un cuadro de 16 × 16. */
-export function FormaSimbolo({ asiento }: { asiento: number }) {
-  return <path d={FORMAS[asiento]} fill={colorDe(asiento)} stroke="#fff" strokeWidth="1.3" />;
-}
-
-/** Símbolo y nombre, siempre juntos. */
-export function Jugador({ vista, id }: { vista: VistaPartida; id: JugadorId }) {
-  const jugador = jugadorDe(vista, id);
-  if (!jugador) return null;
-  return (
-    <span className="inline-flex max-w-full items-center gap-1.5 align-bottom">
-      <Simbolo asiento={jugador.asiento} />
-      <b className="truncate">{id === vista.yo ? 'Tú' : jugador.apodo}</b>
-    </span>
-  );
-}

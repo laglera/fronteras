@@ -1,11 +1,12 @@
 import { esquemaMensajeCliente, type MensajeServidor } from '@fronteras/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { motor } from '@fronteras/engine';
 import { ESCENARIOS } from '../src/demo/escenarios';
 import { leerToken } from '../src/red/almacen';
 import { ClienteWebSocket, TIEMPOS } from '../src/red/cliente';
 import { CODIGO, SocketFalso, TOKEN } from './ayudas';
 
-const vista = ESCENARIOS.miTurno.vista;
+const vista = motor.vistaPara(ESCENARIOS.miTurno.partida, 'j1');
 const mensajeVista = (version: number, idAccion?: string): MensajeServidor => ({
   t: 'vista',
   version,
@@ -150,6 +151,7 @@ describe('órdenes', () => {
     ]);
 
     SocketFalso.ultimo.recibir(mensajeVista(6, primero));
+    expect(cliente.estado().cumplidas).toBe(1);
     expect(cliente.accion(terminar)).toBe(true);
     expect(idEnviado()).not.toBe(primero);
     for (const m of SocketFalso.ultimo.enviados)
@@ -174,7 +176,8 @@ describe('órdenes', () => {
     if (orden === 'después') mensajes.reverse();
     for (const m of mensajes) SocketFalso.ultimo.recibir(m);
 
-    expect(cliente.estado()).toMatchObject({ version: 8, pendiente: { accion: null } });
+    // La orden sigue preparada: no se ha cumplido.
+    expect(cliente.estado()).toMatchObject({ version: 8, cumplidas: 0, pendiente: { accion: null } });
     expect(cliente.estado().aviso?.codigo).toBe('versionAntigua');
     expect(cliente.accion(terminar)).toBe(true);
     expect(SocketFalso.ultimo.enviados.at(-1)).toMatchObject({ versionEstado: 8 });

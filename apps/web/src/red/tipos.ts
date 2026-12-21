@@ -40,6 +40,8 @@ export interface EstadoCliente {
   aviso: Aviso | null;
   /** No se puede entrar y no sirve de nada reintentarlo. */
   rechazo: Aviso | null;
+  /** Acciones de turno propias que el servidor ya ha aplicado. */
+  cumplidas: number;
   /** Envíos a la espera de respuesta. */
   pendiente: { accion: string | null; diplomacia: string | null; sala: boolean };
 }
@@ -72,5 +74,6 @@ export const ESTADO_INICIAL: EstadoCliente = {
   cronica: [],
   aviso: null,
   rechazo: null,
+  cumplidas: 0,
   pendiente: { accion: null, diplomacia: null, sala: false },
 };

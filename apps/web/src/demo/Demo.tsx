@@ -1,8 +1,6 @@
-import { useState } from 'react';
-import { ContextoConsultas } from '../motor/consultas';
+import { useEffect, useState } from 'react';
 import { Mesa } from '../pantallas/Mesa';
 import { ClienteSimulado } from './clienteSimulado';
-import { consultasSimuladas } from './consultasSimuladas';
 import { ESCENARIOS, type NombreEscenario } from './escenarios';
 
 const nombres = Object.keys(ESCENARIOS) as NombreEscenario[];
@@ -15,44 +13,53 @@ function inicial(): NombreEscenario {
 /** /demo o /demo#escenario. Solo existe en desarrollo. */
 export default function Demo() {
   const [nombre, setNombre] = useState(inicial);
-  const [cliente, setCliente] = useState(() => new ClienteSimulado(ESCENARIOS[inicial()]));
+  const [cliente, setCliente] = useState(() => crear(inicial()));
+  useEffect(() => {
+    cliente.iniciar();
+    return cliente.detener;
+  }, [cliente]);
 
   const cambiar = (n: NombreEscenario) => {
     window.history.replaceState(null, '', `#${n}`);
     setNombre(n);
-    setCliente(new ClienteSimulado(ESCENARIOS[n]));
+    setCliente(crear(n));
   };
 
   return (
-    <ContextoConsultas value={consultasSimuladas}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-tinta bg-papel-2 px-3 py-1.5 text-base">
-        <label htmlFor="escenario" className="font-bold">
-          Demostración
-        </label>
-        <select
-          id="escenario"
-          value={nombre}
-          onChange={(e) => cambiar(e.target.value as NombreEscenario)}
-          className="min-h-9 min-w-0 flex-1 border border-tinta bg-white px-2 sm:max-w-64"
-        >
-          {nombres.map((n) => (
-            <option key={n} value={n}>
-              {ESCENARIOS[n].nombre}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="underline" onClick={cliente.alternarConexion}>
-          Conexión
-        </button>
-        <button
-          type="button"
-          className="underline"
-          onClick={() => cliente.avisar('Este es un error de muestra enviado por el servidor.')}
-        >
-          Error
-        </button>
-      </div>
+    <>
       <Mesa key={nombre} cliente={cliente} />
-    </ContextoConsultas>
+      <details className="fixed top-1/2 left-0 z-50 -translate-y-1/2 rounded-r-[6px] bg-white p-2 text-sm text-noche">
+        <summary className="px-1">Demo</summary>
+        <div className="mt-2 grid gap-2">
+          <label htmlFor="escenario" className="font-bold">
+            Escenario
+          </label>
+          <select
+            id="escenario"
+            value={nombre}
+            onChange={(e) => cambiar(e.target.value as NombreEscenario)}
+            className="min-h-11 rounded-[4px] border border-noche px-2"
+          >
+            {nombres.map((n) => (
+              <option key={n} value={n}>
+                {ESCENARIOS[n].nombre}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="min-h-11 underline" onClick={cliente.alternarConexion}>
+            Cortar o recuperar la conexión
+          </button>
+          <button
+            type="button"
+            className="min-h-11 underline"
+            onClick={() => cliente.avisar('Este es un error de muestra enviado por el servidor.')}
+          >
+            Enseñar un error
+          </button>
+        </div>
+      </details>
+    </>
   );
 }
+
+const crear = (n: NombreEscenario) => new ClienteSimulado(ESCENARIOS[n], { autonomo: true });

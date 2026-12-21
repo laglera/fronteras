@@ -1,98 +1,70 @@
-import {
-  CUADRANTES_POR_JUGADORES,
-  MAPA,
-  TERRITORIO_IDS,
-  type Evento,
-  type JugadorId,
-  type JugadorVista,
-  type Posicion,
-  type TerritorioId,
-  type TerritorioVista,
-  type VistaPartida,
+import { motor } from '@fronteras/engine';
+import type {
+  EstadoPartida,
+  Evento,
+  JugadorId,
+  Territorio,
+  TerritorioId,
 } from '@fronteras/shared';
 import type { Sala } from '../red/tipos';
 
-/** Partidas inventadas para ver la interfaz sin servidor. Los números son de muestra. */
+/** Partidas preparadas para ver la interfaz sin servidor. Las reglas son las del juego. */
 
 export interface Escenario {
   nombre: string;
   sala: Sala;
-  vista: VistaPartida | null;
+  /** Estado completo, como el que guarda el servidor. */
+  partida: EstadoPartida | null;
   eventos: Evento[];
   segundos: number;
 }
 
 const APODOS = ['Ana', 'Leo', 'Marta', 'Bruno'];
 const IDS: readonly JugadorId[] = ['j1', 'j2', 'j3', 'j4'];
-const GUARNICION: Record<Posicion, number> = { a: 3, b: 2, c: 2, d: 2, e: 1, f: 3 };
-const MILICIA: Record<Posicion, number> = { a: 2, b: 1, c: 0, d: 1, e: 0, f: 1 };
 
-type Cambios = Partial<Record<TerritorioId, Partial<TerritorioVista>>>;
+type Cambios = Partial<Record<TerritorioId, Partial<Territorio>>>;
 
-function crearVista(n: 2 | 4, cambios: Cambios = {}): VistaPartida {
-  const cuadrantes: readonly string[] = CUADRANTES_POR_JUGADORES[n];
-  const territorios = Object.fromEntries(
-    TERRITORIO_IDS.map((id): [TerritorioId, TerritorioVista] => {
-      const { cuadrante, posicion, poblacionInicial } = MAPA[id];
-      const asiento = cuadrantes.indexOf(cuadrante);
-      const inicial = posicion !== 'c' && posicion !== 'f';
-      const dueno = asiento >= 0 && inicial ? IDS[asiento]! : null;
-      return [
-        id,
-        {
-          id,
-          dueno,
-          tropas: dueno ? (posicion === 'a' ? 8 : 3) : GUARNICION[posicion] + 1,
-          agotadas: 0,
-          poblacion: poblacionInicial,
-          lealtad: dueno ? 80 : 60,
-          fortificacion: 0,
-          reclutadasEsteTurno: 0,
-          guarnicion: GUARNICION[posicion],
-          milicia: MILICIA[posicion],
-          conSuministro: dueno !== null,
-          ...cambios[id],
-        },
-      ];
-    }),
-  ) as Record<TerritorioId, TerritorioVista>;
+/** `j1` es siempre quien mira y quien juega primero. */
+function crearPartida(n: 2 | 4, cambios: Cambios = {}, apodos = APODOS): EstadoPartida {
+  const participantes = IDS.slice(0, n).map((id, i) => ({
+    id,
+    apodo: apodos[i]!,
+    esBot: i === 3,
+  }));
+  // Los asientos se sortean con la semilla: se busca una que los deje en orden.
+  let semilla = 1;
+  let { estado } = motor.crearPartida({ semilla, participantes });
+  while (!estado.jugadores.every((j, i) => j.id === IDS[i]))
+    ({ estado } = motor.crearPartida({ semilla: ++semilla, participantes }));
+  for (const id of Object.keys(cambios) as TerritorioId[])
+    Object.assign(estado.territorios[id], cambios[id]);
+  return estado;
+}
 
-  const jugadores = IDS.slice(0, n).map((id, asiento): JugadorVista => {
-    const suyos = Object.values(territorios).filter((t) => t.dueno === id);
-    const suma = (f: (t: TerritorioVista) => number) => suyos.reduce((s, t) => s + f(t), 0);
-    return {
-      id,
-      apodo: APODOS[asiento]!,
-      esBot: asiento === 3,
-      asiento,
-      capital: `${CUADRANTES_POR_JUGADORES[n][asiento] ?? 'no'}-a`,
-      oro: [14, 9, 11, 6][asiento]!,
-      comida: [8, 12, 5, 3][asiento]!,
-      eliminado: false,
-      turnosTerminados: 3,
-      sinPactosHastaRonda: null,
-      puntos: [28, 25, 22, 19][asiento]!,
-      numTerritorios: suyos.length,
-      numTropas: suma((t) => t.tropas),
-      poblacionTotal: suma((t) => t.poblacion),
-      prevision: { oro: [11, 9, 9, 7][asiento]!, comida: [3, 4, -2, 1][asiento]! },
-    };
+const RONDA = 4;
+
+/** Una partida ya empezada, con el turno en manos de `turno`. */
+function avanzada(
+  cambios: Cambios,
+  extra: Partial<EstadoPartida> = {},
+  turno = 0,
+  apodos = APODOS,
+): EstadoPartida {
+  const estado = crearPartida(4, cambios, apodos);
+  estado.jugadores.forEach((j, i) => {
+    j.oro = [14, 9, 11, 6][i]!;
+    j.comida = [8, 12, 5, 3][i]!;
+    j.turnosTerminados = RONDA - 1 + (i < turno ? 1 : 0);
   });
-
   return {
-    fase: 'enCurso',
-    ronda: 4,
-    turno: { jugadorId: 'j1', numero: 3 * n + 1 },
-    jugadores,
-    territorios,
-    pactos: [],
-    resultado: null,
-    yo: 'j1',
-    propuestas: [],
+    ...estado,
+    ronda: RONDA,
+    turno: { jugadorId: IDS[turno]!, numero: (RONDA - 1) * 4 + turno + 1 },
+    ...extra,
   };
 }
 
-function crearSala(n: number, fase: Sala['fase'] = 'enCurso'): Sala {
+function crearSala(n: number, fase: Sala['fase'] = 'enCurso', apodos = APODOS): Sala {
   return {
     codigo: 'MAPA42',
     tipo: 'privada',
@@ -100,7 +72,7 @@ function crearSala(n: number, fase: Sala['fase'] = 'enCurso'): Sala {
     anfitrion: 'j1',
     participantes: IDS.slice(0, n).map((id, i) => ({
       id,
-      apodo: APODOS[i]!,
+      apodo: apodos[i]!,
       esBot: i === 3,
       conectado: true,
       sustituidoPorBot: false,
@@ -109,140 +81,187 @@ function crearSala(n: number, fase: Sala['fase'] = 'enCurso'): Sala {
 }
 
 const AVANCE: Cambios = {
-  'no-a': { tropas: 6, fortificacion: 1, poblacion: 14, guarnicion: 4 },
+  'no-a': { tropas: 6, fortificacion: 1, poblacion: 14 },
   'no-b': { tropas: 5 },
-  'no-c': { dueno: 'j1', tropas: 7, lealtad: 45, conSuministro: true },
+  'no-c': { dueno: 'j1', tropas: 11, lealtad: 45 },
   'no-d': { tropas: 4, agotadas: 2 },
   'no-e': { tropas: 6 },
-  'ne-c': { dueno: 'j2', tropas: 2, conSuministro: true },
+  'ne-c': { dueno: 'j2', tropas: 2, lealtad: 45 },
   'ne-b': { tropas: 5 },
 };
 
-const eventosMuestra: Evento[] = [
+const conquista = (
+  atacante: JugadorId,
+  origen: TerritorioId,
+  destino: TerritorioId,
+  defensor: JugadorId | null = null,
+): Evento => ({
+  tipo: 'combate',
+  informe: {
+    atacante,
+    defensor,
+    origen,
+    destino,
+    enviadas: 6,
+    ataque: 6.3,
+    defensa: 3.7,
+    tropasDefensoras: 3,
+    milicia: 0,
+    apoyoAliado: 0,
+    guarnicionNecesaria: 2,
+    resultado: 'conquista',
+    bajasAtacante: 3,
+    bajasDefensor: 3,
+    supervivientes: 3,
+  },
+});
+
+const TURNO_DE_LEO: Evento[] = [
   { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: 3, oro: 9, comida: 4 },
   { tipo: 'reclutamiento', jugadorId: 'j2', territorio: 'ne-b', tropas: 2 },
-  {
-    tipo: 'combate',
-    informe: {
-      atacante: 'j2',
-      defensor: null,
-      origen: 'ne-b',
-      destino: 'ne-c',
-      enviadas: 6,
-      ataque: 6.3,
-      defensa: 3.7,
-      tropasDefensoras: 3,
-      milicia: 0,
-      apoyoAliado: 0,
-      guarnicionNecesaria: 2,
-      resultado: 'conquista',
-      bajasAtacante: 3,
-      bajasDefensor: 3,
-      supervivientes: 3,
-    },
-  },
+  conquista('j2', 'ne-b', 'ne-c'),
   { tipo: 'turnoTerminado', jugadorId: 'j2' },
-  { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: 4, oro: 11, comida: 3 },
+];
+const MI_TURNO: Evento[] = [
+  ...TURNO_DE_LEO,
+  { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: RONDA, oro: 11, comida: 3 },
+];
+const TURNO_DE_BOT: Evento[] = [
+  ...MI_TURNO,
+  { tipo: 'turnoTerminado', jugadorId: 'j1' },
+  { tipo: 'turnoIniciado', jugadorId: 'j4', ronda: RONDA, oro: 7, comida: 1 },
+  { tipo: 'reclutamiento', jugadorId: 'j4', territorio: 'se-e', tropas: 3 },
+  conquista('j4', 'se-e', 'se-f'),
 ];
 
-const cuatro = crearVista(4, AVANCE);
+const negociando = (turno: number) =>
+  avanzada(
+    AVANCE,
+    {
+      pactos: [
+        { id: 'p1', tipo: 'alianza', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
+        { id: 'p2', tipo: 'noAgresion', jugadores: ['j2', 'j4'], hastaRonda: 5, canceladoPor: 'j4' },
+      ],
+      propuestas: [
+        { id: 'q1', tipo: 'noAgresion', de: 'j3', para: 'j1', caducaConTurnos: 5 },
+        { id: 'q2', tipo: 'alianza', de: 'j4', para: 'j3', caducaConTurnos: 5 },
+      ],
+    },
+    turno,
+  );
 
-const sinOcupar = crearVista(4, {
-  ...AVANCE,
-  'no-e': { tropas: 8 },
-  'no-f': { tropas: 4, poblacion: 14, guarnicion: 4, milicia: 2 },
-});
-
-const pactos: VistaPartida = {
-  ...crearVista(4, AVANCE),
-  turno: { jugadorId: 'j3', numero: 15 },
-  pactos: [
-    { id: 'p1', tipo: 'alianza', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
-    { id: 'p2', tipo: 'noAgresion', jugadores: ['j2', 'j4'], hastaRonda: 5, canceladoPor: 'j4' },
-  ],
-  propuestas: [
-    { id: 'q1', tipo: 'noAgresion', de: 'j3', para: 'j1', caducaConTurnos: 4 },
-    { id: 'q2', tipo: 'noAgresion', de: 'j1', para: 'j4', caducaConTurnos: 4 },
-  ],
-};
-
-const cargada = crearVista(4, {
-  ...AVANCE,
-  'no-a': { tropas: 124, agotadas: 20, fortificacion: 2, poblacion: 16, guarnicion: 4 },
-  'no-b': { tropas: 1, lealtad: 15 },
-  'no-d': { tropas: 38, fortificacion: 2 },
-  'no-f': { dueno: 'j1', tropas: 2, lealtad: 40, conSuministro: false },
-  'so-f': { dueno: 'j3', tropas: 11, conSuministro: true },
-  'se-f': { dueno: 'j4', tropas: 27, agotadas: 27, fortificacion: 1, conSuministro: true },
-  'ne-f': { dueno: 'j2', tropas: 19, conSuministro: false },
-  'se-c': { dueno: 'j4', tropas: 13, conSuministro: true },
-  'so-c': { dueno: 'j3', tropas: 5, conSuministro: true },
-});
 const APODOS_LARGOS = ['Capitana Lúa', 'Guillermo García', 'WWWWWWWWWWWWWWWW', 'Bartolomé Díaz'];
-cargada.jugadores = cargada.jugadores.map((j, i) => ({ ...j, apodo: APODOS_LARGOS[i]! }));
-cargada.pactos = [
-  ...pactos.pactos,
-  { id: 'p3', tipo: 'noAgresion', jugadores: ['j1', 'j2'], hastaRonda: 6, canceladoPor: 'j2' },
-];
-cargada.propuestas = pactos.propuestas;
+const cargada = avanzada(
+  {
+    ...AVANCE,
+    'no-a': { tropas: 124, agotadas: 20, fortificacion: 2, poblacion: 16 },
+    'no-b': { tropas: 1, lealtad: 15 },
+    'no-d': { tropas: 38, fortificacion: 2 },
+    'no-f': { dueno: 'j1', tropas: 2, lealtad: 40 },
+    'so-f': { dueno: 'j3', tropas: 11 },
+    'se-f': { dueno: 'j4', tropas: 27, agotadas: 27, fortificacion: 1 },
+    'ne-f': { dueno: 'j2', tropas: 19 },
+    'se-c': { dueno: 'j4', tropas: 13 },
+    'so-c': { dueno: 'j3', tropas: 5 },
+  },
+  {
+    pactos: [
+      ...negociando(0).pactos,
+      { id: 'p3', tipo: 'noAgresion', jugadores: ['j1', 'j2'], hastaRonda: 5, canceladoPor: 'j2' },
+    ],
+    propuestas: [
+      { id: 'q3', tipo: 'noAgresion', de: 'j3', para: 'j1', caducaConTurnos: 5 },
+      { id: 'q4', tipo: 'noAgresion', de: 'j4', para: 'j1', caducaConTurnos: 5 },
+    ],
+  },
+  0,
+  APODOS_LARGOS,
+);
 
-const terminada: VistaPartida = {
-  ...crearVista(4, {
+const terminada = avanzada(
+  {
     ...AVANCE,
     'no-f': { dueno: 'j1', tropas: 6 },
     'so-a': { dueno: 'j1', tropas: 5 },
     'so-b': { dueno: 'j1', tropas: 3 },
     'so-d': { dueno: 'j1', tropas: 4 },
     'so-e': { dueno: null },
-  }),
-  fase: 'terminada',
-  ronda: 10,
-  resultado: {
-    ganador: 'j1',
-    motivo: 'puntos',
-    clasificacion: [
-      { jugadorId: 'j1', puntos: 57, territorios: 9, tropas: 46 },
-      { jugadorId: 'j2', puntos: 31, territorios: 5, tropas: 21 },
-      { jugadorId: 'j4', puntos: 24, territorios: 4, tropas: 17 },
-      { jugadorId: 'j3', puntos: 0, territorios: 0, tropas: 0 },
-    ],
   },
-};
-terminada.jugadores = terminada.jugadores.map((j) =>
-  j.id === 'j3' ? { ...j, eliminado: true, capital: null } : j,
+  {
+    fase: 'terminada',
+    ronda: 10,
+    resultado: {
+      ganador: 'j1',
+      motivo: 'puntos',
+      clasificacion: [
+        { jugadorId: 'j1', puntos: 57, territorios: 9, tropas: 46 },
+        { jugadorId: 'j2', puntos: 31, territorios: 5, tropas: 21 },
+        { jugadorId: 'j4', puntos: 24, territorios: 4, tropas: 17 },
+        { jugadorId: 'j3', puntos: 0, territorios: 0, tropas: 0 },
+      ],
+    },
+  },
 );
+Object.assign(terminada.jugadores[2]!, { eliminado: true, capital: null });
 
-const partida = (
+const enPartida = (
   nombre: string,
-  vista: VistaPartida,
-  extra: Partial<Omit<Escenario, 'vista'>> = {},
-): Escenario & { vista: VistaPartida } => ({
+  partida: EstadoPartida,
+  extra: Partial<Omit<Escenario, 'partida'>> = {},
+): Escenario & { partida: EstadoPartida } => ({
   nombre,
-  vista,
-  sala: crearSala(vista.jugadores.length),
-  eventos: eventosMuestra,
+  partida,
+  sala: crearSala(partida.jugadores.length),
+  eventos: MI_TURNO,
   segundos: 52,
   ...extra,
 });
 
 export const ESCENARIOS = {
-  miTurno: partida('Mi turno', cuatro),
-  turnoAjeno: partida('Turno ajeno', { ...cuatro, turno: { jugadorId: 'j2', numero: 14 } }),
-  sinOcupacion: partida('Victoria sin ocupación', sinOcupar),
-  pactos: partida('Pactos y propuestas', pactos, {
+  miTurno: enPartida('Mi turno', avanzada(AVANCE)),
+  turnoAjeno: enPartida('Turno de otra persona', avanzada(AVANCE, {}, 1), {
+    eventos: TURNO_DE_LEO.slice(0, 3),
+  }),
+  bot: enPartida(
+    'Turno de un bot',
+    avanzada({ ...AVANCE, 'se-f': { dueno: 'j4', tropas: 3, agotadas: 3, lealtad: 40 } }, {}, 3),
+    { eventos: TURNO_DE_BOT },
+  ),
+  pactos: enPartida('Pactos y propuestas', negociando(2), {
     eventos: [
-      ...eventosMuestra,
+      ...MI_TURNO,
+      { tipo: 'turnoTerminado', jugadorId: 'j1' },
+      { tipo: 'turnoIniciado', jugadorId: 'j3', ronda: RONDA, oro: 9, comida: -2 },
       { tipo: 'mensajeRapido', de: 'j3', mensaje: 'cuidado', destino: 'j2' },
     ],
   }),
-  dos: partida('2 jugadores', crearVista(2)),
-  cuatro: partida('4 jugadores', crearVista(4)),
-  cargado: partida('Móvil cargado de datos', cargada, { segundos: 9 }),
-  final: partida('Final', terminada, { sala: crearSala(4, 'terminada') }),
+  ausente: enPartida('Un bot juega por mí', avanzada(AVANCE), {
+    sala: {
+      ...crearSala(4),
+      participantes: crearSala(4).participantes.map((p) => ({
+        ...p,
+        sustituidoPorBot: p.id === 'j1',
+      })),
+    },
+  }),
+  dos: enPartida('2 jugadores', crearPartida(2)),
+  cuatro: enPartida('4 jugadores, primera ronda', crearPartida(4)),
+  cargado: enPartida('Cargado de datos', cargada, {
+    segundos: 9,
+    sala: crearSala(4, 'enCurso', APODOS_LARGOS),
+  }),
+  final: enPartida('Final', terminada, { sala: crearSala(4, 'terminada') }),
   sala: {
     nombre: 'Sala de espera',
     sala: crearSala(1, 'esperando'),
-    vista: null,
+    partida: null,
+    eventos: [],
+    segundos: 0,
+  },
+  invitado: {
+    nombre: 'Sala, como invitado',
+    sala: { ...crearSala(3, 'esperando'), anfitrion: 'j2' },
+    partida: null,
     eventos: [],
     segundos: 0,
   },

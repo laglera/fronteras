@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 
 interface Props {
   etiqueta: string;
@@ -7,48 +7,70 @@ interface Props {
   alCambiar: (valor: number) => void;
 }
 
+/** Número grande con un botón a cada lado. También se puede escribir o usar las flechas. */
 export function Cantidad({ etiqueta, valor, maximo, alCambiar }: Props) {
-  const id = useId();
-  const cambiar = (n: number) => alCambiar(Math.min(maximo, Math.max(1, n)));
+  // Solo mientras se borra para escribir otro número.
+  const [texto, setTexto] = useState<'' | null>(null);
+  const cambiar = (n: number) => {
+    setTexto(null);
+    alCambiar(Math.min(maximo, Math.max(1, n)));
+  };
+  const alPulsar = (e: KeyboardEvent) => {
+    const saltos: Record<string, number> = {
+      ArrowUp: valor + 1,
+      ArrowDown: valor - 1,
+      PageUp: valor + 5,
+      PageDown: valor - 5,
+      Home: 1,
+      End: maximo,
+    };
+    const n = saltos[e.key];
+    if (n === undefined) return;
+    e.preventDefault();
+    cambiar(n);
+  };
   return (
-    <div>
-      <div className="flex items-baseline justify-between">
-        <label htmlFor={id} className="font-bold">
-          {etiqueta}
-        </label>
-        <output htmlFor={id}>
-          <b className="text-2xl leading-none font-black">{valor}</b> de {maximo}
-        </output>
-      </div>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className="boton w-11 px-0 text-2xl"
-          aria-label="Una menos"
-          disabled={valor <= 1}
-          onClick={() => cambiar(valor - 1)}
-        >
-          −
-        </button>
+    <div role="group" aria-label={etiqueta} className="flex shrink-0 items-center gap-4 estrecha:-order-1 estrecha:gap-3">
+      <Boton nombre="Una menos" signo="−" inactivo={valor <= 1} alPulsar={() => cambiar(valor - 1)} />
+      <div className="w-19 text-center">
         <input
-          id={id}
-          type="range"
-          min={1}
-          max={maximo}
-          value={valor}
-          onChange={(e) => cambiar(Number(e.target.value))}
-          className="h-11 min-w-0 flex-1"
+          role="spinbutton"
+          inputMode="numeric"
+          aria-label={etiqueta}
+          aria-valuenow={valor}
+          aria-valuemin={1}
+          aria-valuemax={maximo}
+          value={texto === '' ? texto : valor}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => {
+            const cifras = e.target.value.replace(/\D/g, '').slice(0, 3);
+            if (Number(cifras) > 0) cambiar(Number(cifras));
+            else setTexto('');
+          }}
+          onBlur={() => setTexto(null)}
+          onKeyDown={alPulsar}
+          className="block w-full rounded-[4px] bg-transparent text-center text-[56px] leading-[54px] font-bold estrecha:text-5xl estrecha:leading-11"
         />
-        <button
-          type="button"
-          className="boton w-11 px-0 text-2xl"
-          aria-label="Una más"
-          disabled={valor >= maximo}
-          onClick={() => cambiar(valor + 1)}
-        >
-          +
-        </button>
+        <p className="text-[17px] leading-tight whitespace-nowrap estrecha:text-[15px]">
+          de {maximo} {maximo === 1 ? 'tropa' : 'tropas'}
+        </p>
       </div>
+      <Boton nombre="Una más" signo="+" inactivo={valor >= maximo} alPulsar={() => cambiar(valor + 1)} />
     </div>
+  );
+}
+
+// `aria-disabled` y no `disabled`: al llegar al tope, el foco del teclado no se pierde.
+function Boton(p: { nombre: string; signo: string; inactivo: boolean; alPulsar: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={p.nombre}
+      aria-disabled={p.inactivo}
+      onClick={() => !p.inactivo && p.alPulsar()}
+      className="boton size-12 px-0 text-2xl aria-disabled:cursor-default aria-disabled:text-humo aria-disabled:hover:bg-noche-2"
+    >
+      {p.signo}
+    </button>
   );
 }
