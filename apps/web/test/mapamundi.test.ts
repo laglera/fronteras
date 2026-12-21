@@ -1,0 +1,52 @@
+import { sonVecinos, TERRITORIO_IDS } from '@fronteras/shared';
+import { describe, expect, it } from 'vitest';
+import {
+  cargarPaises,
+  etiquetaDe,
+  FRONTERAS_CERRADAS,
+  MUNDO,
+  RUTAS_MARITIMAS,
+  TERRITORIOS,
+} from '../src/mapa/datos';
+import { colocarPaises } from '../src/mapa/rotulos';
+
+const visible = ([x, y]: readonly [number, number]) =>
+  x >= MUNDO.x1 && x <= MUNDO.x2 && y >= MUNDO.y1 && y <= MUNDO.y2;
+
+describe('datos del mapamundi', () => {
+  it('tiene un contorno distinto y una etiqueta visible por territorio', () => {
+    expect(Object.keys(TERRITORIOS).sort()).toEqual([...TERRITORIO_IDS].sort());
+    expect(new Set(TERRITORIO_IDS.map((id) => TERRITORIOS[id].contorno)).size).toBe(24);
+    for (const id of TERRITORIO_IDS) {
+      expect(TERRITORIOS[id].contorno).toMatch(/^M[-\d.\sLMZ]+Z$/);
+      expect(visible(etiquetaDe(id, false)) && visible(etiquetaDe(id, true))).toBe(true);
+    }
+  });
+
+  it('las rutas marítimas son conexiones y las fronteras cerradas no lo son', () => {
+    for (const { entre, puntos } of RUTAS_MARITIMAS) {
+      expect(sonVecinos(...entre)).toBe(true);
+      expect(puntos).toHaveLength(2);
+    }
+    for (const { entre, puntos } of FRONTERAS_CERRADAS) {
+      expect(sonVecinos(...entre)).toBe(false);
+      expect(puntos.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('rotula los países de todo el mundo, más cuanto más cerca y sin que se pisen', async () => {
+    const { nombres } = await cargarPaises();
+    const unicos = new Set(nombres.map(([nombre]) => nombre));
+    expect(unicos.size).toBe(nombres.length);
+    for (const pais of ['España', 'Japón', 'Kenia', 'Perú', 'Nueva Zelanda', 'Vietnam', 'Canadá'])
+      expect(unicos).toContain(pais);
+    const lejos = colocarPaises(nombres, 2);
+    const cerca = colocarPaises(nombres, 5);
+    expect(lejos.length).toBeGreaterThan(30);
+    expect(cerca.length).toBeGreaterThan(lejos.length);
+    for (const a of cerca)
+      for (const b of cerca)
+        if (a !== b && Math.abs(a.punto[1] - b.punto[1]) * 5 < 15)
+          expect(Math.abs(a.punto[0] - b.punto[0]) * 5).toBeGreaterThan(15);
+  });
+});
