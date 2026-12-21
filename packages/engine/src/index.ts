@@ -1,17 +1,27 @@
 import type { Motor } from '@fronteras/shared';
-
-function pendiente(): never {
-  throw new Error('Motor pendiente de implementar.');
-}
+import { aplicarAccion } from './acciones';
+import { elegirAccionBot } from './bot';
+import { calcularVistaPrevia, condicionesCombate } from './combate';
+import { aplicarDiplomacia, elegirDiplomaciaBot } from './pactos';
+import { crearPartida } from './partida';
+import { opcionesTerritorio, validarAccion } from './validacion';
+import { eventosPara, vistaPara } from './vista';
 
 export const motor: Motor = {
-  crearPartida: pendiente,
-  aplicarAccion: pendiente,
-  aplicarDiplomacia: pendiente,
-  vistaPara: pendiente,
-  eventosPara: pendiente,
-  vistaPreviaCombate: pendiente,
-  opcionesTerritorio: pendiente,
-  elegirAccionBot: pendiente,
-  elegirDiplomaciaBot: pendiente,
+  crearPartida,
+  aplicarAccion,
+  aplicarDiplomacia,
+  vistaPara,
+  eventosPara,
+  vistaPreviaCombate(tablero, jugadorId, ataque) {
+    const error = validarAccion(tablero, jugadorId, { tipo: 'atacar', ...ataque });
+    if (error) return { ok: false, error };
+    return {
+      ok: true,
+      previa: calcularVistaPrevia(condicionesCombate(tablero, jugadorId, ataque)),
+    };
+  },
+  opcionesTerritorio,
+  elegirAccionBot,
+  elegirDiplomaciaBot,
 };
