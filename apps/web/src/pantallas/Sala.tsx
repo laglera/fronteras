@@ -39,9 +39,10 @@ export function Sala({ cliente, estado, sala }: Props) {
   const ocupado = estado.conexion !== 'conectado' || estado.pendiente.sala;
   const motivoEmpezar =
     total < minJugadores
-      ? `Para empezar hacen falta al menos ${minJugadores} participantes. Comparte el enlace o añade un bot.`
+      ? `Para empezar hacen falta al menos ${minJugadores} participantes. Comparte el enlace.`
       : null;
-  const motivoBot = total >= maxJugadores ? `La sala está completa: sois ${maxJugadores}.` : null;
+  // Los bots todavía no saben jugar sus turnos: con uno en la sala no se podría empezar.
+  const motivoBot = 'Los bots estarán disponibles pronto.';
 
   return (
     <Lamina>
@@ -113,17 +114,15 @@ export function Sala({ cliente, estado, sala }: Props) {
           <button
             type="button"
             className="boton"
-            disabled={ocupado || motivoBot !== null}
-            aria-describedby={motivoBot ? 'motivo-bot' : undefined}
+            disabled
+            aria-describedby="motivo-bot"
             onClick={() => cliente.anadirBot()}
           >
             Añadir un bot
           </button>
-          {motivoBot && (
-            <p id="motivo-bot" className="text-base">
-              {motivoBot}
-            </p>
-          )}
+          <p id="motivo-bot" className="text-base">
+            {motivoBot}
+          </p>
           <button
             type="button"
             className="boton boton-principal"
