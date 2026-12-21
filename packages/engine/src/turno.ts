@@ -2,6 +2,7 @@ import {
   BALANCE,
   MAPA,
   TERRITORIO_IDS,
+  type EstadoPartida,
   type Evento,
   type Jugador,
   type JugadorId,
@@ -9,6 +10,7 @@ import {
   type Territorio,
 } from '@fronteras/shared';
 import { comprobarFinal, perderCapital, terminarPorPuntos } from './final';
+import { vencerPactos } from './pactos';
 import {
   comidaPorTurno,
   guarnicion,
@@ -112,7 +114,7 @@ export function aplicarInicioDeTurno(
 }
 
 /** Empieza el turno de `tablero.turno.jugadorId` y anuncia todo lo que ha pasado. */
-export function iniciarTurno(tablero: Tablero, eventos: Evento[]): void {
+export function iniciarTurno(tablero: EstadoPartida, eventos: Evento[]): void {
   const { jugadorId } = tablero.turno;
   const consecuencias: Evento[] = [];
   const { oro, comida } = aplicarInicioDeTurno(tablero, jugadorId, consecuencias);
@@ -124,7 +126,7 @@ export function iniciarTurno(tablero: Tablero, eventos: Evento[]): void {
 }
 
 /** Pasa al siguiente jugador que siga en la partida, o la cierra tras la última ronda. */
-export function avanzarTurno(tablero: Tablero, eventos: Evento[]): void {
+export function avanzarTurno(tablero: EstadoPartida, eventos: Evento[]): void {
   while (tablero.fase === 'enCurso') {
     const { asiento } = jugadorDe(tablero, tablero.turno.jugadorId);
     const activos = tablero.jugadores.filter((j) => !j.eliminado);
@@ -134,6 +136,7 @@ export function avanzarTurno(tablero: Tablero, eventos: Evento[]): void {
         terminarPorPuntos(tablero, eventos);
         return;
       }
+      vencerPactos(tablero, eventos);
       tablero.ronda++;
       siguiente = activos[0];
     }

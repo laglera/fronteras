@@ -1,10 +1,12 @@
 import {
   BALANCE,
+  type EstadoPartida,
   type Evento,
   type JugadorId,
   type Resultado,
   type Tablero,
 } from '@fronteras/shared';
+import { disolverPactos } from './pactos';
 import { jugadorDe, recuento, territoriosDe } from './tablero';
 
 type Puesto = Resultado['clasificacion'][number];
@@ -42,14 +44,20 @@ function ganaAlInstante(
   cerrar(tablero, { ganador, motivo, clasificacion }, eventos);
 }
 
-/** Elimina a quien se haya quedado sin territorios y cierra la partida si ya hay ganador. */
-export function comprobarFinal(tablero: Tablero, eventos: Evento[]): void {
+/**
+ * Elimina a quien se haya quedado sin territorios, deshace sus pactos y cierra la partida si ya hay
+ * ganador.
+ */
+export function comprobarFinal(tablero: EstadoPartida, eventos: Evento[]): void {
+  let hayEliminados = false;
   for (const jugador of tablero.jugadores) {
     if (jugador.eliminado || territoriosDe(tablero, jugador.id).length > 0) continue;
+    hayEliminados = true;
     jugador.eliminado = true;
     jugador.capital = null;
     eventos.push({ tipo: 'jugadorEliminado', jugadorId: jugador.id });
   }
+  if (hayEliminados) disolverPactos(tablero, eventos);
 
   const activos = tablero.jugadores.filter((j) => !j.eliminado);
   const dominante = activos.find(

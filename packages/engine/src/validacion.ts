@@ -4,39 +4,29 @@ import {
   VECINOS,
   sonVecinos,
   type Accion,
-  type CodigoMotor,
   type ErrorMotor,
   type JugadorId,
   type OpcionesTerritorio,
   type Tablero,
   type TerritorioId,
 } from '@fronteras/shared';
+import { error, errorDeParticipante } from './errores';
 import { bloqueoPorPacto } from './pactos';
 import { tieneSuministro } from './suministro';
-import { buscarJugador, jugadorDe, tropasDisponibles } from './tablero';
+import { jugadorDe, tropasDisponibles } from './tablero';
 
 /*
  * Única validación de las acciones. La usan el motor al aplicarlas, la vista previa, el bot y
  * las opciones que ve la interfaz, así que nunca se contradicen.
  */
 
-function error(codigo: CodigoMotor, mensaje: string): ErrorMotor {
-  return { codigo, mensaje };
-}
-
 const nombre = (id: TerritorioId) => MAPA[id].nombre;
 const cuantasTropas = (n: number) => (n === 1 ? '1 tropa' : `${n} tropas`);
 
 /** ¿Puede actuar este jugador ahora? */
 function errorDeTurno(tablero: Tablero, jugadorId: JugadorId): ErrorMotor | null {
-  if (tablero.fase === 'terminada') {
-    return error('partidaTerminada', 'La partida ya ha terminado.');
-  }
-  const jugador = buscarJugador(tablero, jugadorId);
-  if (!jugador) return error('jugadorDesconocido', 'No estás en esta partida.');
-  if (jugador.eliminado) {
-    return error('jugadorEliminado', 'Te has quedado sin territorios y ya no puedes actuar.');
-  }
+  const previo = errorDeParticipante(tablero, jugadorId);
+  if (previo) return previo;
   if (tablero.turno.jugadorId !== jugadorId) return error('noEsTuTurno', 'No es tu turno.');
   return null;
 }

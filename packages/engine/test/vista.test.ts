@@ -81,16 +81,3 @@ describe('eventos', () => {
     }
   });
 });
-
-describe('pactos', () => {
-  it('todavía no están disponibles', () => {
-    const estado = nueva(4);
-    const r = motor.aplicarDiplomacia(estado, 'j1', {
-      tipo: 'proponer',
-      para: 'j2',
-      pacto: 'alianza',
-    });
-    expect(r).toMatchObject({ ok: false, error: { codigo: 'pactosNoDisponibles' } });
-    expect(motor.elegirDiplomaciaBot(motor.vistaPara(estado, 'j1'))).toBeNull();
-  });
-});

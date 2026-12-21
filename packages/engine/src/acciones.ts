@@ -9,6 +9,7 @@ import {
 import { factorCombate, siguienteAzar } from './azar';
 import { condicionesCombate, resolverCombate } from './combate';
 import { comprobarFinal, perderCapital } from './final';
+import { caducarPropuestas } from './pactos';
 import { clonarEstado, jugadorDe, limitarLealtad } from './tablero';
 import { avanzarTurno } from './turno';
 import { poblacionGastada, validarAccion } from './validacion';
@@ -158,6 +159,7 @@ export function aplicarAccion(
     case 'terminarTurno':
       jugadorDe(estado, jugadorId).turnosTerminados++;
       eventos.push({ tipo: 'turnoTerminado', jugadorId });
+      caducarPropuestas(estado, jugadorId, eventos);
       avanzarTurno(estado, eventos);
       break;
   }

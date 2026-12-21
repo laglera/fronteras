@@ -2,7 +2,7 @@ import type { Motor } from '@fronteras/shared';
 import { aplicarAccion } from './acciones';
 import { elegirAccionBot } from './bot';
 import { calcularVistaPrevia, condicionesCombate } from './combate';
-import { aplicarDiplomacia, comprobarDiplomacia, elegirDiplomaciaBot } from './pactos';
+import { aplicarDiplomacia, comprobarDiplomacia } from './diplomacia';
 import { crearPartida } from './partida';
 import { opcionesTerritorio, validarAccion } from './validacion';
 import { eventosPara, vistaPara } from './vista';
@@ -24,5 +24,6 @@ export const motor: Motor = {
   },
   opcionesTerritorio,
   elegirAccionBot,
-  elegirDiplomaciaBot,
+  // El bot todavía no negocia.
+  elegirDiplomaciaBot: () => null,
 };
