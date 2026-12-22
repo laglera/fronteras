@@ -7,7 +7,14 @@ import type { ControlMapa } from '../mapa/camara';
 import { TERRITORIOS } from '../mapa/datos';
 import { Mapamundi, type Notas } from '../mapa/Mapamundi';
 import { useConsultas } from '../motor/consultas';
-import { Ausencia, Aviso, AvisoTraicion, SinConexion } from '../partida/Avisos';
+import {
+  Ausencia,
+  Aviso,
+  AvisoTraicion,
+  SinConexion,
+  TraicionRecogida,
+  useTraicion,
+} from '../partida/Avisos';
 import { BarraInferior } from '../partida/BarraInferior';
 import { BarraSuperior } from '../partida/BarraSuperior';
 import { BarraTurno, Ficha } from '../partida/BarraTurno';
@@ -151,6 +158,7 @@ export function Partida({ cliente, estado, vista }: Props) {
 
   // ---------- Lo que hacen los demás ----------
 
+  const traicion = useTraicion(estado.cronica, vista);
   const momento = `${paso}-${origen}-${destino}-${mirado}`;
   const { numero } = vista.turno;
   // Al empezar mi turno se cuenta lo que me ha pasado, hasta que toco algo.
@@ -322,7 +330,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           <SinConexion estado={estado} />
           {!yo?.eliminado && <Ausencia estado={estado} cliente={cliente} />}
           <Aviso estado={estado} cliente={cliente} />
-          <AvisoTraicion cronica={estado.cronica} vista={vista} />
+          <AvisoTraicion traicion={traicion} vista={vista} />
           {yo?.eliminado && (
             <p className="rounded-[6px] bg-noche px-4 py-2.5 text-center">
               <b>Te has quedado sin territorios.</b> Puedes seguir mirando la partida.
@@ -377,6 +385,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           <span className="estrecha:hidden">Cómo se juega</span>
           <span className="hidden text-2xl estrecha:inline">?</span>
         </button>
+        <TraicionRecogida traicion={traicion} />
       </div>
 
       {mio ? (
