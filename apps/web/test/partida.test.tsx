@@ -75,6 +75,23 @@ describe('territorios', () => {
     expect(acciones).not.toHaveBeenCalled();
   });
 
+  it('«Más detalles» se cierra al cambiar de orden y no vuelve solo', async () => {
+    const { usuario } = mostrar(ESCENARIOS.miTurno);
+    const panel = () => screen.queryByRole('complementary');
+    await usuario.click(screen.getByRole('button', { name: 'Ir a atacar' }));
+    await usuario.click(territorio('Países Nórdicos'));
+    await usuario.click(screen.getByRole('button', { name: 'Más detalles' }));
+    expect(panel()).toBeTruthy();
+    await usuario.click(territorio('Rusia'));
+    expect(panel()).toBeNull();
+    await usuario.click(screen.getByRole('button', { name: 'Más detalles' }));
+    expect(panel()).toBeTruthy();
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(panel()).toBeNull();
+    await usuario.click(territorio('Rusia'));
+    expect(panel()).toBeNull();
+  });
+
   it('avisa de los propios que tienen problemas', async () => {
     const { usuario } = mostrar(ESCENARIOS.cerco);
     const etiqueta = (nombre: string) => territorio(nombre).getAttribute('aria-label');

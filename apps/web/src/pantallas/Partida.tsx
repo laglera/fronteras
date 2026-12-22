@@ -22,7 +22,8 @@ import { problemasPropios } from '../partida/problemas';
 import { etiquetasDesde, objetivosDe } from '../partida/pronostico';
 import { AVISOS, darPorVisto, repetirAvisos, useAvisoVisto } from '../partida/primeraVez';
 import { PropuestaRecibida } from '../partida/Propuestas';
-import { jugadaDe, ordenesAjenas, resultadoDe } from '../partida/seguimiento';
+import { IconoCronica } from '../partida/Iconos';
+import { jugadaDe, ordenesAjenas, resultadoDe, resumenDe } from '../partida/seguimiento';
 import { useTurno } from '../partida/useTurno';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { textoEvento } from '../textos';
@@ -61,6 +62,11 @@ export function Partida({ cliente, estado, vista }: Props) {
   const { origen, destino, mirado } = foco;
   const elegido = mirado ?? destino ?? origen;
   const [panel, setPanel] = useState<Panel | null>(null);
+  // La ficha es de lo que se estaba mirando: con otra orden, o sin nada elegido, se cierra.
+  const orden = `${paso}-${origen}-${destino}`;
+  const [ordenAnterior, setOrdenAnterior] = useState(orden);
+  if (ordenAnterior !== orden) setOrdenAnterior(orden);
+  if (panel === 'detalles' && (ordenAnterior !== orden || !elegido)) setPanel(null);
   const alternar = (p: Panel) => setPanel(panel === p ? null : p);
 
   /** Es mi turno, pero lo juega un bot. */
@@ -147,6 +153,22 @@ export function Partida({ cliente, estado, vista }: Props) {
 
   // ---------- Lo que hacen los demás ----------
 
+  const momento = `${paso}-${origen}-${destino}-${mirado}`;
+  const { numero } = vista.turno;
+  // Al empezar mi turno se cuenta lo que me ha pasado, hasta que toco algo.
+  const resumenPosible = useMemo(
+    () => (mio ? resumenDe(estado.cronica, vista) : null),
+    [mio, estado.cronica, vista],
+  );
+  const [comienzo, setComienzo] = useState<{ numero: number; momento: string | null }>({
+    numero,
+    momento,
+  });
+  if (comienzo.numero !== numero) setComienzo({ numero, momento });
+  else if (comienzo.momento !== null && comienzo.momento !== momento)
+    setComienzo({ numero, momento: null });
+  const resumen = comienzo.momento === momento ? resumenPosible : null;
+
   const ajenas = ordenesAjenas(estado.cronica, vista, mio);
   const ultimaAjena = ajenas.at(-1);
   const jugada = useMemo(() => (ultimaAjena ? jugadaDe(ultimaAjena.evento) : null), [ultimaAjena]);
@@ -179,12 +201,14 @@ export function Partida({ cliente, estado, vista }: Props) {
   const aLaVista = useRef<readonly TerritorioId[]>([]);
   useEffect(() => {
     aLaVista.current = [
-      ...(paso === 'reclutar' || mirado || resultado ? [] : enfoque.activos),
-      ...[origen, destino, mirado, resultado?.territorio].filter((id) => id != null),
+      ...(paso === 'reclutar' || mirado ? [] : enfoque.activos),
+      // Lo que se toca al reclutar ya se ve, y se toca varias veces: el mapa se queda quieto.
+      ...[origen, destino, paso === 'reclutar' && mio ? null : mirado, resultado?.territorio].filter(
+        (id) => id != null,
+      ),
     ];
   });
   const ordenando = origen !== null || destino !== null;
-  const momento = `${paso}-${origen}-${destino}-${mirado}`;
   useEffect(() => {
     const encuadrar = () => {
       const puntos = aLaVista.current.map((id) => TERRITORIOS[id].etiqueta);
@@ -195,8 +219,15 @@ export function Partida({ cliente, estado, vista }: Props) {
     };
     if (elegido) return encuadrar();
     const espera = setTimeout(encuadrar, PAUSA_MAPA_MS);
-    return () => clearTimeout(espera);
-  }, [momento, elegido, ordenando, combateId, estrecha, abajo]);
+    // Quien ya está tocando ha elegido con el mapa como está.
+    const dejar = () => clearTimeout(espera);
+    window.addEventListener('pointerdown', dejar);
+    return () => {
+      dejar();
+      window.removeEventListener('pointerdown', dejar);
+    };
+    // Que se vaya el resultado de un ataque, o que cambie la barra, no mueve el mapa.
+  }, [momento, elegido, ordenando, estrecha]);
 
   // ---------- Teclado ----------
 
@@ -219,7 +250,6 @@ export function Partida({ cliente, estado, vista }: Props) {
   const ultimoTexto = estado.cronica
     .map(({ evento }) => textoEvento(evento, vista))
     .findLast((t) => t !== null);
-  const panelAbierto = panel === 'detalles' && !elegido ? null : panel;
   const cerrarPanel = useCallback(() => setPanel(null), []);
   const titulosPanel: Record<Panel, string> = {
     pactos: 'Pactos',
@@ -229,11 +259,15 @@ export function Partida({ cliente, estado, vista }: Props) {
     detalles: elegido ? MAPA[elegido].nombre : '',
   };
 
+  /** En un móvil, con una propuesta pendiente, su botón va arriba a la derecha. */
+  const botonPropuesta = estrecha && mio && recibidas > 0;
+  const sobre = (botonPropuesta ? 56 : 0) + (resumen ? 76 : 0);
+
   const masDetalles = (
     <button
       type="button"
       className="boton boton-orden"
-      aria-expanded={panelAbierto === 'detalles'}
+      aria-expanded={panel === 'detalles'}
       onClick={() => alternar('detalles')}
     >
       Más detalles
@@ -273,6 +307,7 @@ export function Partida({ cliente, estado, vista }: Props) {
         notas={notas}
         resultado={resultado}
         jugada={jugada}
+        sobre={sobre}
         alElegir={elegir}
         arriba={arriba}
         abajo={abajo}
@@ -280,10 +315,18 @@ export function Partida({ cliente, estado, vista }: Props) {
       />
 
       <div
-        className="pointer-events-none absolute inset-x-0 z-20 grid grid-cols-[1fr_minmax(0,35rem)_1fr] items-start gap-2 px-6 pt-5 estrecha:grid-cols-1 estrecha:px-3 estrecha:pt-16"
+        className={`pointer-events-none absolute inset-x-0 z-20 grid grid-cols-[1fr_minmax(0,35rem)_1fr] items-start gap-2 px-6 pt-5 estrecha:grid-cols-1 estrecha:px-3 ${botonPropuesta ? 'estrecha:pt-16' : 'estrecha:pt-3'}`}
         style={{ top: arriba }}
       >
         <div className="grid gap-2 ancha:col-start-2">
+          <div role="status">
+            {resumen && (
+              <p className="surgir rounded-[6px] bg-noche px-4 py-2 text-center text-[17px] leading-snug estrecha:px-3 estrecha:text-left estrecha:text-[15px]">
+                <span className="sr-only">Desde tu turno anterior: </span>
+                {resumen}
+              </p>
+            )}
+          </div>
           <SinConexion estado={estado} />
           {!yo?.eliminado && <Ausencia estado={estado} cliente={cliente} />}
           <Aviso estado={estado} cliente={cliente} />
@@ -294,7 +337,7 @@ export function Partida({ cliente, estado, vista }: Props) {
             </p>
           )}
         </div>
-        {panelAbierto !== 'pactos' && !(estrecha && (mio || elegido)) && (
+        {panel !== 'pactos' && !(estrecha && (mio || elegido)) && (
           <div className="flex justify-end ancha:-ml-40">
             <PropuestaRecibida vista={vista} {...negociar} alVerPactos={() => setPanel('pactos')} />
           </div>
@@ -302,7 +345,7 @@ export function Partida({ cliente, estado, vista }: Props) {
       </div>
 
       {/* En un móvil, la propuesta entera taparía lo que hay que tocar. */}
-      {estrecha && mio && recibidas > 0 && (
+      {botonPropuesta && (
         <button
           type="button"
           className="boton boton-claro absolute right-3 z-10 max-w-44 px-3"
@@ -316,16 +359,17 @@ export function Partida({ cliente, estado, vista }: Props) {
       )}
 
       <div
-        className="pointer-events-none absolute inset-x-0 z-10 flex items-end gap-3 pr-20 pl-6 estrecha:pr-18 estrecha:pl-3"
+        className="pointer-events-none absolute inset-x-0 z-10 flex items-end gap-3 pr-20 pl-6 estrecha:gap-2 estrecha:pl-3"
         style={{ bottom: abajo }}
       >
         {ultimoTexto && (
           <button
             type="button"
             onClick={() => alternar('cronica')}
-            className="pointer-events-auto mb-3 flex min-h-11 min-w-0 items-center gap-2.5 rounded-[6px] bg-noche px-4 text-left hover:bg-noche-2"
+            className="pointer-events-auto mb-3 flex min-h-11 min-w-0 items-center gap-2.5 rounded-[6px] bg-noche px-4 text-left hover:bg-noche-2 estrecha:w-11 estrecha:justify-center estrecha:px-0"
           >
-            <b className="shrink-0">Crónica</b>
+            {estrecha && <IconoCronica />}
+            <b className="shrink-0 estrecha:sr-only">Crónica</b>
             <span aria-live="polite" className="max-w-62 truncate text-niebla estrecha:sr-only">
               {ultimoTexto}
             </span>
@@ -336,10 +380,10 @@ export function Partida({ cliente, estado, vista }: Props) {
           aria-label="Cómo se juega"
           aria-expanded={panel === 'ayuda'}
           onClick={() => alternar('ayuda')}
-          className="boton pointer-events-auto mb-3 shrink-0 bg-noche px-4 baja:px-0 baja:w-11"
+          className="boton pointer-events-auto mb-3 shrink-0 bg-noche px-4 estrecha:w-11 estrecha:px-0"
         >
-          <span className="baja:hidden">Cómo se juega</span>
-          <span className="hidden baja:inline">?</span>
+          <span className="estrecha:hidden">Cómo se juega</span>
+          <span className="hidden text-2xl estrecha:inline">?</span>
         </button>
       </div>
 
@@ -390,15 +434,15 @@ export function Partida({ cliente, estado, vista }: Props) {
         />
       )}
 
-      {panelAbierto && (
+      {panel && (
         <PanelLateral
-          key={panelAbierto}
-          titulo={titulosPanel[panelAbierto]}
+          key={panel}
+          titulo={titulosPanel[panel]}
           arriba={arriba}
           abajo={abajo}
           alCerrar={cerrarPanel}
         >
-          {panelAbierto === 'pactos' && (
+          {panel === 'pactos' && (
             <Pactos
               vista={vista}
               {...negociar}
@@ -406,9 +450,9 @@ export function Partida({ cliente, estado, vista }: Props) {
               sinConexion={sinConexion}
             />
           )}
-          {panelAbierto === 'marcador' && <Marcador vista={vista} />}
-          {panelAbierto === 'cronica' && <Cronica entradas={estado.cronica} vista={vista} />}
-          {panelAbierto === 'ayuda' && (
+          {panel === 'marcador' && <Marcador vista={vista} />}
+          {panel === 'cronica' && <Cronica entradas={estado.cronica} vista={vista} />}
+          {panel === 'ayuda' && (
             <ComoSeJuega
               alRepetir={() => {
                 repetirAvisos();
@@ -416,7 +460,7 @@ export function Partida({ cliente, estado, vista }: Props) {
               }}
             />
           )}
-          {panelAbierto === 'detalles' && elegido && (
+          {panel === 'detalles' && elegido && (
             <Detalles vista={prevista} id={elegido} previa={previa} />
           )}
         </PanelLateral>

@@ -1,5 +1,5 @@
 import { motor } from '@fronteras/engine';
-import type { EstadoPartida, Evento, JugadorId, Territorio, TerritorioId } from '@fronteras/shared';
+import type { EstadoPartida, Evento, InformeCombate, JugadorId, Territorio, TerritorioId } from '@fronteras/shared';
 import type { Sala } from '../red/tipos';
 
 /** Partidas preparadas para ver la interfaz sin servidor. Las reglas son las del juego. */
@@ -89,6 +89,7 @@ const conquista = (
   origen: TerritorioId,
   destino: TerritorioId,
   defensor: JugadorId | null = null,
+  cambios: Partial<InformeCombate> = {},
 ): Evento => ({
   tipo: 'combate',
   informe: {
@@ -107,6 +108,7 @@ const conquista = (
     bajasAtacante: 3,
     bajasDefensor: 3,
     supervivientes: 3,
+    ...cambios,
   },
 });
 
@@ -154,6 +156,10 @@ const CERCO: Cambios = {
   'ne-f': { tropas: 2 },
   'so-f': { tropas: 6, fortificacion: 1 },
 };
+
+/** He perdido terreno desde mi turno anterior y me queda la comida justa. */
+const apuros = avanzada({ ...CERCO, 'no-a': { tropas: 20 } });
+apuros.jugadores[0]!.comida = 3;
 
 const APODOS_LARGOS = ['Capitana Lúa', 'Guillermo García', 'WWWWWWWWWWWWWWWW', 'Bartolomé Díaz'];
 const cargada = avanzada(
@@ -225,6 +231,22 @@ const enPartida = (
 export const ESCENARIOS = {
   miTurno: enPartida('Mi turno', avanzada(AVANCE)),
   cerco: enPartida('Mi turno, con cinco objetivos', avanzada(CERCO)),
+  apuros: enPartida('Mi turno, tras varios ataques y con poca comida', apuros, {
+    eventos: [
+      { tipo: 'turnoTerminado', jugadorId: 'j1' },
+      { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: 3, oro: 9, comida: 4 },
+      conquista('j2', 'ne-c', 'no-c', 'j1'),
+      conquista('j2', 'no-c', 'no-b', 'j1', {
+        resultado: 'victoriaSinOcupacion',
+        supervivientes: 1,
+      }),
+      { tipo: 'turnoTerminado', jugadorId: 'j2' },
+      { tipo: 'turnoIniciado', jugadorId: 'j3', ronda: 3, oro: 9, comida: 4 },
+      conquista('j3', 'so-a', 'no-e', 'j1'),
+      { tipo: 'turnoTerminado', jugadorId: 'j3' },
+      { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: RONDA, oro: 11, comida: -3 },
+    ],
+  }),
   socio: enPartida('Mi turno, con una alianza', negociando(0)),
   turnoAjeno: enPartida('Turno de otra persona', avanzada(AVANCE, {}, 1), {
     eventos: TURNO_DE_LEO.slice(0, 3),

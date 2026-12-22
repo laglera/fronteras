@@ -33,6 +33,13 @@ export const MOTIVO_FINAL: Record<Resultado['motivo'], string> = {
 const lugar = (id: TerritorioId) => MAPA[id].nombre;
 export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 export const tropas = (n: number) => plural(n, 'tropa', 'tropas');
+/** «Brasil, Sahel e Indonesia» */
+export const enumerar = (partes: readonly string[]) =>
+  partes.reduce((lista, parte, i) => {
+    if (i === 0) return parte;
+    if (i < partes.length - 1) return `${lista}, ${parte}`;
+    return `${lista} ${/^h?i(?![ae])/i.test(parte) ? 'e' : 'y'} ${parte}`;
+  }, '');
 export const conSigno = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
 const FEMENINOS: ReadonlySet<TerritorioId> = new Set<TerritorioId>([
@@ -109,8 +116,7 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
   const nombre = (id: JugadorId) => jugadorDe(vista, id)?.apodo ?? 'Alguien';
   /** «Has movido» / «Ana ha movido» */
   const ha = (id: JugadorId) => (id === vista.yo ? 'Has' : `${nombre(id)} ha`);
-  const de = (id: JugadorId | null) =>
-    id === null ? 'neutral' : id === vista.yo ? 'tuyo' : `de ${nombre(id)}`;
+  const de = (id: JugadorId) => (id === vista.yo ? 'tuyo' : `de ${nombre(id)}`);
   const con = (id: JugadorId) => (id === vista.yo ? 'contigo' : `con ${nombre(id)}`);
 
   switch (evento.tipo) {
@@ -141,7 +147,12 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
       return `${ha(evento.jugadorId)} movido ${tropas(evento.tropas)} de ${lugar(evento.origen)} a ${lugar(evento.destino)}.`;
     case 'combate': {
       const i = evento.informe;
-      const inicio = `${ha(i.atacante)} atacado ${lugar(i.destino)} (${de(i.defensor)}) con ${tropas(i.enviadas)}`;
+      // «Ana te ha atacado en Brasil», «Ana ha atacado a Leo en Brasil», «Ana ha atacado Brasil».
+      const quien = i.defensor === vista.yo ? `${nombre(i.atacante)} te ha` : ha(i.atacante);
+      const donde = !i.defensor
+        ? lugar(i.destino)
+        : `${i.defensor === vista.yo ? '' : `a ${nombre(i.defensor)} `}en ${lugar(i.destino)}`;
+      const inicio = `${quien} atacado ${donde} desde ${lugar(i.origen)} con ${tropas(i.enviadas)}`;
       if (i.resultado === 'conquista')
         return `${inicio} y ${pronombre(i.destino)} ${i.atacante === vista.yo ? 'has' : 'ha'} ocupado con ${i.supervivientes}.`;
       if (i.resultado === 'victoriaSinOcupacion')
