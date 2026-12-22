@@ -144,6 +144,17 @@ const negociando = (turno: number) =>
     turno,
   );
 
+const CERCO: Cambios = {
+  'no-a': { tropas: 6 },
+  'no-b': { tropas: 1 },
+  'no-c': { dueno: 'j2', tropas: 6, lealtad: 45 },
+  'no-d': { tropas: 5, lealtad: 12, poblacion: 24 },
+  'no-e': { dueno: 'j3', tropas: 2, lealtad: 45 },
+  'no-f': { dueno: 'j1', tropas: 9, lealtad: 45 },
+  'ne-f': { tropas: 2 },
+  'so-f': { tropas: 6, fortificacion: 1 },
+};
+
 const APODOS_LARGOS = ['Capitana Lúa', 'Guillermo García', 'WWWWWWWWWWWWWWWW', 'Bartolomé Díaz'];
 const cargada = avanzada(
   {
@@ -213,6 +224,8 @@ const enPartida = (
 
 export const ESCENARIOS = {
   miTurno: enPartida('Mi turno', avanzada(AVANCE)),
+  cerco: enPartida('Mi turno, con cinco objetivos', avanzada(CERCO)),
+  socio: enPartida('Mi turno, con una alianza', negociando(0)),
   turnoAjeno: enPartida('Turno de otra persona', avanzada(AVANCE, {}, 1), {
     eventos: TURNO_DE_LEO.slice(0, 3),
   }),
