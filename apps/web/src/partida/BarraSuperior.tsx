@@ -17,6 +17,9 @@ interface Props {
 
 const APURO_S = 10;
 
+/** Sin «Bot»: ya lo dice la etiqueta de su ficha. */
+const nombreCorto = (j: JugadorVista) => (j.esBot ? j.apodo.replace(/^Bot /, '') : j.apodo);
+
 export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrirMarcador }: Props) {
   const segundos = useSegundos(finTurnoMs, desfaseMs);
   const yo = jugadorDe(vista, vista.yo);
@@ -29,9 +32,9 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
       ref={ref}
       className="absolute inset-x-0 top-0 z-20 flex min-h-15 flex-wrap items-center justify-between gap-x-6 gap-y-1.5 bg-noche px-6 py-2 estrecha:gap-x-3 estrecha:px-3 baja:min-h-0 baja:flex-nowrap baja:py-1"
     >
-      <div className="flex min-w-0 items-baseline gap-3 estrecha:gap-2">
-        <p className="min-w-0 truncate text-xl font-bold estrecha:text-lg" aria-live="polite">
-          {mio ? 'Tu turno' : `Turno de ${activo?.apodo ?? '…'}`}
+      <div className="flex min-w-0 items-baseline gap-3 estrecha:flex-1 estrecha:basis-0 estrecha:gap-2 baja:flex-none">
+        <p className="min-w-0 truncate text-xl font-bold estrecha:text-lg baja:max-w-36" aria-live="polite">
+          {mio ? 'Tu turno' : `Turno de ${activo ? nombreCorto(activo) : '…'}`}
         </p>
         {segundos !== null && (
           <p
@@ -111,20 +114,19 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
     ...pactos.map((p) => NOMBRE_PACTO[p.tipo]),
   ];
   return (
-    <li className="min-w-0">
+    <li className={j.id === vista.yo ? 'baja:shrink-0' : 'min-w-0'}>
       <button
         type="button"
         aria-label={descripcion.filter(Boolean).join(', ')}
         aria-current={turno ? 'true' : undefined}
         onClick={alAbrir}
-        className="flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-3.5 text-lg hover:bg-noche-2 aria-current:bg-white aria-current:text-noche estrecha:w-full estrecha:flex-wrap estrecha:content-center estrecha:gap-x-1 estrecha:gap-y-0 estrecha:px-1.5 estrecha:text-[15px] baja:w-auto baja:flex-nowrap"
+        className="flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-3.5 text-lg max-xl:px-2 hover:bg-noche-2 aria-current:bg-white aria-current:text-noche estrecha:w-full estrecha:flex-wrap estrecha:content-center estrecha:gap-x-1 estrecha:gap-y-0 estrecha:px-1.5 estrecha:text-[15px] baja:w-auto baja:flex-nowrap"
       >
         <Simbolo asiento={j.asiento} />
         <span
-          className={`max-w-44 truncate estrecha:min-w-0 estrecha:flex-1 estrecha:text-left ${turno ? 'font-bold' : ''} ${j.eliminado ? 'line-through' : ''}`}
+          className={`${j.id === vista.yo ? 'shrink-0' : 'max-w-44 max-xl:max-w-28'} truncate estrecha:min-w-0 estrecha:flex-1 estrecha:text-left baja:flex-auto baja:max-w-24 ${turno ? 'font-bold' : ''} ${j.eliminado ? 'line-through' : ''}`}
         >
-          {/* La etiqueta ya dice que es un bot. */}
-          {j.id === vista.yo ? 'Tú' : j.esBot ? j.apodo.replace(/^Bot /, '') : j.apodo}
+          {j.id === vista.yo ? 'Tú' : nombreCorto(j)}
         </span>
         <b>{j.numTerritorios}</b>
         {(j.esBot || situacion || pactos.length > 0) && (
@@ -138,7 +140,7 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
                 title={NOMBRE_PACTO[p.tipo]}
               >
                 <IconoPacto tipo={p.tipo} />
-                <span className="truncate estrecha:hidden">{NOMBRE_PACTO[p.tipo]}</span>
+                <span className="truncate max-xl:hidden">{NOMBRE_PACTO[p.tipo]}</span>
               </span>
             ))}
           </span>
