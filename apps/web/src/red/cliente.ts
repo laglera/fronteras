@@ -19,7 +19,7 @@ export const TIEMPOS = {
   latidoMs: 20_000,
   /** Sin ninguna noticia del servidor tras un latido, se da la conexión por perdida. */
   silencioMs: 8_000,
-  /** Sin respuesta a una orden, se vuelve a permitir enviar. */
+  /** Sin respuesta a una orden, se vuelve a conectar para saber si se ha cumplido. */
   respuestaMs: 8_000,
   /** Pausa entre mensajes rápidos. */
   pausaMensajesMs: 1_500,
@@ -49,6 +49,28 @@ export interface OpcionesCliente {
   crearSocket?: (url: string) => SocketMinimo;
 }
 
+/**
+ * Órdenes que siguen valiendo igual aunque la partida haya cambiado mientras viajaban: si el
+ * servidor las rechaza por eso, se repiten contra la situación nueva. Un ataque o un movimiento
+ * no, porque su resultado puede ser otro.
+ */
+const REPETIBLES: ReadonlySet<Accion['tipo']> = new Set<Accion['tipo']>([
+  'reclutar',
+  'fortificar',
+  'terminarTurno',
+]);
+const MAXIMO_REPETICIONES = 5;
+
+/** Acción de turno que aún no se sabe si se ha cumplido. */
+interface Orden {
+  mensaje: Extract<MensajeCliente, { t: 'accion' }>;
+  /** Turno en el que se dio. No se repite en otro. */
+  turno: number;
+  repeticiones: number;
+  /** Rechazada por una versión antigua, a la espera de la vista nueva. */
+  porRepetir: boolean;
+}
+
 type Temporizador = ReturnType<typeof setTimeout> | undefined;
 
 export function nuevoIdAccion(): string {
@@ -72,6 +94,7 @@ export class ClienteWebSocket implements ClientePartida {
   #detenido = true;
   #siguienteId = 1;
   #ultimoMensajeRapido = -Infinity;
+  #orden: Orden | null = null;
   #reintento: Temporizador;
   #latido: Temporizador;
   #silencio: Temporizador;
@@ -108,22 +131,47 @@ export class ClienteWebSocket implements ClientePartida {
     document.removeEventListener('visibilitychange', this.#alVolver);
     clearTimeout(this.#reintento);
     this.#soltarSocket();
+    this.#liberar('accion', 'diplomacia', 'sala');
     this.#cambiar({ conexion: 'cerrado' });
   }
 
   // ---------- Órdenes ----------
 
   accion = (accion: Accion): boolean => {
-    if (!this.#dentro || !this.#estado.vista || this.#estado.pendiente.accion) return false;
-    const idAccion = nuevoIdAccion();
-    const mensaje: MensajeCliente = {
-      t: 'accion',
-      idAccion,
-      versionEstado: this.#estado.version,
-      accion,
-    };
-    return this.#enviarYEsperar('accion', idAccion, mensaje);
+    const { vista, version, pendiente } = this.#estado;
+    if (!vista || pendiente.accion) return false;
+    const mensaje = { t: 'accion', idAccion: nuevoIdAccion(), versionEstado: version, accion } as const;
+    return this.#mandarOrden({
+      mensaje,
+      turno: vista.turno.numero,
+      repeticiones: 0,
+      porRepetir: false,
+    });
   };
+
+  #mandarOrden(orden: Orden): boolean {
+    if (!this.#enviarYEsperar('accion', orden.mensaje.idAccion, orden.mensaje)) return false;
+    this.#orden = orden;
+    return true;
+  }
+
+  /** Vuelve a dar la orden rechazada por antigua, ya con la versión actual. */
+  #repetirOrden(orden: Orden): void {
+    const { vista, version } = this.#estado;
+    const vigente = vista?.turno.numero === orden.turno && vista.turno.jugadorId === vista.yo;
+    const repetida =
+      vigente &&
+      this.#mandarOrden({
+        ...orden,
+        mensaje: { ...orden.mensaje, idAccion: nuevoIdAccion(), versionEstado: version },
+        repeticiones: orden.repeticiones + 1,
+        porRepetir: false,
+      });
+    if (repetida) return;
+    this.#liberar('accion');
+    if (orden.mensaje.accion.tipo === 'fortificar')
+      this.#avisar('versionAntigua', 'El turno ha acabado antes de que llegara la orden de fortificar.');
+  }
 
   diplomacia = (operacion: OperacionDiplomatica): boolean => {
     if (!this.#dentro || this.#estado.pendiente.diplomacia) return false;
@@ -168,6 +216,8 @@ export class ClienteWebSocket implements ClientePartida {
   #marcar(canal: 'accion' | 'diplomacia' | 'sala', valor: string | true): void {
     clearTimeout(this.#esperas[canal]);
     this.#esperas[canal] = setTimeout(() => {
+      // Solo el servidor sabe si una acción se ha cumplido: se le vuelve a preguntar al entrar.
+      if (canal === 'accion') return this.#perderConexion();
       this.#liberar(canal);
       this.#avisar(null, 'El servidor no ha contestado. Comprueba el mapa antes de repetirlo.');
     }, TIEMPOS.respuestaMs);
@@ -178,6 +228,7 @@ export class ClienteWebSocket implements ClientePartida {
     const pendiente = { ...this.#estado.pendiente };
     for (const canal of canales) {
       clearTimeout(this.#esperas[canal]);
+      if (canal === 'accion') this.#orden = null;
       if (canal === 'sala') pendiente.sala = false;
       else pendiente[canal] = null;
     }
@@ -231,7 +282,9 @@ export class ClienteWebSocket implements ClientePartida {
     if (this.#detenido) return;
     this.#soltarSocket();
     const fallos = this.#estado.fallos + 1;
-    this.#liberar('accion', 'diplomacia', 'sala');
+    // La acción en camino sigue pendiente: puede haberse cumplido aunque no llegara la respuesta.
+    clearTimeout(this.#esperas.accion);
+    this.#liberar('diplomacia', 'sala');
     this.#cambiar({ conexion: 'reconectando', fallos });
     const tope = Math.min(TIEMPOS.esperaMaximaMs, TIEMPOS.esperaMinimaMs * 2 ** (fallos - 1));
     // Con algo de azar, para que no vuelvan todos a la vez si se reinicia el servidor.
@@ -291,6 +344,8 @@ export class ClienteWebSocket implements ClientePartida {
         guardarToken(this.#opciones.codigo, mensaje.token);
         this.#dentro = true;
         this.#cambiar({ conexion: 'conectado', fallos: 0, jugadorId: mensaje.jugadorId });
+        // Con el mismo identificador, el servidor no la aplica dos veces.
+        if (this.#orden) this.#mandarOrden({ ...this.#orden, porRepetir: false });
         return;
 
       case 'sala': {
@@ -312,6 +367,7 @@ export class ClienteWebSocket implements ClientePartida {
             }),
         });
         this.#liberarPorId(mensaje.idAccion);
+        if (this.#orden?.porRepetir) this.#repetirOrden(this.#orden);
         return;
 
       case 'eventos': {
@@ -332,6 +388,19 @@ export class ClienteWebSocket implements ClientePartida {
       const rechazo = { id: this.#siguienteId++, codigo: error.codigo, mensaje: error.mensaje };
       this.detener();
       this.#cambiar({ rechazo });
+      return;
+    }
+    const orden = this.#orden;
+    if (
+      error.codigo === 'versionAntigua' &&
+      orden?.mensaje.idAccion === error.idAccion &&
+      orden &&
+      REPETIBLES.has(orden.mensaje.accion.tipo) &&
+      orden.repeticiones < MAXIMO_REPETICIONES
+    ) {
+      // La vista nueva puede haber llegado ya o venir detrás.
+      if (this.#estado.version > orden.mensaje.versionEstado) this.#repetirOrden(orden);
+      else this.#orden = { ...orden, porRepetir: true };
       return;
     }
     if (error.idAccion) this.#liberarPorId(error.idAccion);

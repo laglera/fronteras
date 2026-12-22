@@ -16,6 +16,8 @@ const mensajeVista = (version: number, idAccion?: string): MensajeServidor => ({
   ...(idAccion && { idAccion }),
 });
 const terminar = { tipo: 'terminarTurno' } as const;
+const reclutar = { tipo: 'reclutar', territorio: 'no-b', tropas: 2 } as const;
+const atacar = { tipo: 'atacar', origen: 'no-c', destino: 'ne-c', tropas: 5 } as const;
 
 let cliente: ClienteWebSocket;
 const crear = () =>
@@ -136,13 +138,44 @@ describe('reconexión', () => {
     expect(cliente.estado().conexion).toBe('reconectando');
   });
 
-  it('no envía órdenes sin conexión y libera la que estaba en camino', () => {
+  /** Corta y vuelve a entrar; devuelve las acciones enviadas por la conexión nueva. */
+  const volverAEntrar = () => {
+    SocketFalso.ultimo.caer();
+    vi.advanceTimersByTime(TIEMPOS.esperaMaximaMs);
+    SocketFalso.ultimo.entrar();
+    return SocketFalso.ultimo.enviados.filter((m) => m.t === 'accion');
+  };
+
+  it('sin conexión no envía órdenes nuevas', () => {
     SocketFalso.ultimo.entrar();
     SocketFalso.ultimo.recibir(mensajeVista(1));
-    expect(cliente.accion(terminar)).toBe(true);
     SocketFalso.ultimo.caer();
-    expect(cliente.estado().pendiente.accion).toBeNull();
     expect(cliente.accion(terminar)).toBe(false);
+  });
+
+  it('si se pierde la respuesta, pregunta con el mismo identificador', () => {
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.recibir(mensajeVista(1));
+    cliente.accion(reclutar);
+    const id = idEnviado();
+    expect(volverAEntrar()).toEqual([
+      { t: 'accion', idAccion: id, versionEstado: 1, accion: reclutar },
+    ]);
+    // La vista de entrada no contesta a la orden; la que lleva su identificador, sí.
+    SocketFalso.ultimo.recibir(mensajeVista(2));
+    expect(cliente.estado()).toMatchObject({ cumplidas: 0, pendiente: { accion: id } });
+    SocketFalso.ultimo.recibir(mensajeVista(2, id));
+    expect(cliente.estado()).toMatchObject({ cumplidas: 1, pendiente: { accion: null } });
+    expect(volverAEntrar()).toEqual([]);
+  });
+
+  it('vuelve a entrar para preguntar si el servidor se queda callado', () => {
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.recibir(mensajeVista(1));
+    cliente.accion(terminar);
+    const id = idEnviado();
+    vi.advanceTimersByTime(TIEMPOS.respuestaMs);
+    expect(cliente.estado()).toMatchObject({ conexion: 'reconectando', pendiente: { accion: id } });
   });
 });
 
@@ -174,8 +207,8 @@ describe('órdenes', () => {
     expect(cliente.estado().pendiente.accion).toBe(idEnviado());
   });
 
-  it.each(['antes', 'después'])('se recupera de una versión antigua: vista %s del error', (orden) => {
-    cliente.accion(terminar);
+  it.each(['antes', 'después'])('no repite un ataque por su cuenta: vista %s del error', (orden) => {
+    cliente.accion(atacar);
     const error: MensajeServidor = {
       t: 'error',
       idAccion: idEnviado(),
@@ -189,15 +222,42 @@ describe('órdenes', () => {
     // La orden sigue preparada: no se ha cumplido.
     expect(cliente.estado()).toMatchObject({ version: 8, cumplidas: 0, pendiente: { accion: null } });
     expect(cliente.estado().aviso?.codigo).toBe('versionAntigua');
-    expect(cliente.accion(terminar)).toBe(true);
+    expect(cliente.accion(atacar)).toBe(true);
     expect(SocketFalso.ultimo.enviados.at(-1)).toMatchObject({ versionEstado: 8 });
   });
 
-  it('deja volver a intentarlo si el servidor no contesta', () => {
+  const antigua = (): MensajeServidor => ({
+    t: 'error',
+    idAccion: idEnviado(),
+    codigo: 'versionAntigua',
+    mensaje: 'Versión antigua.',
+  });
+
+  it.each(['antes', 'después'])(
+    'repite una compra contra la vista nueva si otra persona firma un pacto: vista %s del error',
+    (orden) => {
+      cliente.accion(reclutar);
+      const primero = idEnviado();
+      const mensajes = [mensajeVista(8), antigua()];
+      if (orden === 'después') mensajes.reverse();
+      for (const m of mensajes) SocketFalso.ultimo.recibir(m);
+      expect(idEnviado()).not.toBe(primero);
+      expect(SocketFalso.ultimo.enviados.filter((m) => m.t === 'accion')).toHaveLength(2);
+      expect(SocketFalso.ultimo.enviados.at(-1)).toMatchObject({ versionEstado: 8, accion: reclutar });
+      expect(cliente.estado()).toMatchObject({ aviso: null, pendiente: { accion: idEnviado() } });
+      SocketFalso.ultimo.recibir(mensajeVista(9, idEnviado()));
+      expect(cliente.estado()).toMatchObject({ cumplidas: 1, pendiente: { accion: null } });
+    },
+  );
+
+  it('no repite nada en otro turno', () => {
     cliente.accion(terminar);
-    vi.advanceTimersByTime(TIEMPOS.respuestaMs);
-    expect(cliente.estado().pendiente.accion).toBeNull();
-    expect(cliente.estado().aviso).not.toBeNull();
+    SocketFalso.ultimo.recibir(antigua());
+    const siguiente = mensajeVista(8) as Extract<MensajeServidor, { t: 'vista' }>;
+    const turno = { ...vista.turno, numero: vista.turno.numero + 1, jugadorId: 'j2' };
+    SocketFalso.ultimo.recibir({ ...siguiente, vista: { ...vista, turno } });
+    expect(SocketFalso.ultimo.enviados.filter((m) => m.t === 'accion')).toHaveLength(1);
+    expect(cliente.estado()).toMatchObject({ cumplidas: 0, pendiente: { accion: null } });
   });
 
   it('permite negociar mientras hay una acción en camino y enseña el error del servidor', () => {
