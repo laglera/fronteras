@@ -83,8 +83,8 @@ function cuantasSalen(
   verbo: 'enviar' | 'mover',
 ): string {
   const { agotadas } = vista.territorios[origen];
-  const salen = `Puedes ${verbo} ${maximo === 1 ? '1 tropa' : `hasta ${maximo} tropas`}.`;
-  if (agotadas === 0) return `${salen} Siempre debe quedarse 1.`;
+  const salen = `Puedes ${verbo} ${maximo === 1 ? '1' : `hasta ${maximo}`}.`;
+  if (agotadas === 0) return `${salen} Al menos 1 debe quedarse.`;
   return `${salen} ${agotadas === 1 ? 'La otra ya ha actuado' : `Las otras ${agotadas} ya han actuado`}.`;
 }
 
@@ -109,7 +109,7 @@ export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCo
       };
     if (marcadas)
       return {
-        titulo: `${plural(marcadas, 'tropa marcada', 'tropas marcadas')}: ${faltaOro(turno) ? 'no te queda oro para más' : 'ya no caben más'}.`,
+        titulo: `${plural(marcadas, 'tropa marcada', 'tropas marcadas')}: ${faltaOro(turno) ? 'sin oro para más' : 'ya no caben más'}.`,
         detalle: aviso,
         grave,
       };
@@ -181,7 +181,7 @@ export function motivoDe(vista: VistaPartida, turno: Turno, id: TerritorioId): s
       return 'Aislado de tu capital: aquí no puedes reclutar.';
     if (propias.reclutar.motivo) return propias.reclutar.motivo.mensaje;
     return (borrador.get(id) ?? 0) >= (topes.get(id) ?? 0)
-      ? 'Aquí ya no caben más: el tope es la mitad de su población.'
+      ? 'Tope de este turno: la mitad de su población.'
       : 'No te queda oro para más tropas.';
   }
   if (paso === 'mover')
@@ -192,7 +192,7 @@ export function motivoDe(vista: VistaPartida, turno: Turno, id: TerritorioId): s
   const socio = socioDe(vista, id);
   if (socio)
     return socio.pactos > 1
-      ? `Tienes dos pactos con ${socio.apodo}: para atacar, rompe los dos.`
+      ? 'Tienes dos pactos: para atacar, rompe los dos.'
       : `Tienes un pacto con ${socio.apodo}.`;
   const cerca = VECINOS[id].filter((v) => opciones.has(v));
   if (!cerca.length) return 'No tienes ningún territorio conectado con él.';

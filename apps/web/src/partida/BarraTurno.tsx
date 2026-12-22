@@ -66,6 +66,9 @@ export function Ficha({ vista, id, motivo, nuevas, aviso }: PropsFicha) {
   );
 }
 
+/** Hasta aquí, un titular cabe en una sola línea de un móvil. */
+const TITULO_CORTO = 36;
+
 interface Props {
   ref: Ref<HTMLElement>;
   textoRef: Ref<HTMLDivElement>;
@@ -133,7 +136,13 @@ export function BarraTurno({ vista, turno, previa, ...p }: Props) {
           detalle && (
             <span className={grave ? 'text-ocaso' : ''}>
               {detalle}
-              {cifras && <span className="estrecha:hidden"> {cifras}</span>}
+              {cifras && (
+                // En un móvil, si el titular ya ocupa dos líneas, no caben.
+                <span className={titulo.length > TITULO_CORTO ? 'estrecha:hidden' : 'baja:hidden'}>
+                  {' '}
+                  {cifras}
+                </span>
+              )}
             </span>
           )
         )

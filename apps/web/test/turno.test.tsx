@@ -52,12 +52,12 @@ describe('reclutar', () => {
     for (let i = 0; i < 4; i++) await usuario.click(territorio('Países Nórdicos'));
     // Con 5 habitantes solo caben 2 tropas nuevas, aunque quede oro.
     expect(etiqueta('Países Nórdicos')).toContain('2 tropas marcadas');
-    expect(screen.getByText(/ya no caben más: el tope es la mitad/)).toBeTruthy();
+    expect(screen.getByText('Tope de este turno: la mitad de su población.')).toBeTruthy();
     expect(screen.getByText('+2 de 2 posibles')).toBeTruthy();
     for (let i = 0; i < 9; i++) await usuario.click(territorio('Canadá Oeste'));
     expect(etiqueta('Canadá Oeste')).toContain('5 tropas marcadas');
     expect(screen.getByText(/No te queda oro/)).toBeTruthy();
-    await frase('7 tropas marcadas: no te queda oro para más.');
+    await frase('7 tropas marcadas: sin oro para más.');
 
     await usuario.click(boton('Quitar una tropa de Canadá Oeste'));
     await frase('Puedes reclutar 1 tropa más.');
@@ -153,7 +153,7 @@ describe('reclutar', () => {
     await usuario.click(boton('Quitar una tropa de Canadá Oeste'));
     await usuario.click(boton('Fortificar por 6 de oro'));
     expect(acciones).toHaveBeenLastCalledWith({ tipo: 'fortificar', territorio: 'no-a' });
-    await frase('4 tropas marcadas: no te queda oro para más.');
+    await frase('4 tropas marcadas: sin oro para más.');
     expect(boton('Reclutar 4 e ir a atacar')).toBeTruthy();
   });
 
@@ -275,7 +275,7 @@ describe('atacar', () => {
   it('con dos pactos con la misma persona, avisa de que hay que romper los dos', async () => {
     const { usuario } = mostrar(ESCENARIOS.cargado);
     await usuario.click(territorio('Rusia'));
-    expect(screen.getByText(/Tienes dos pactos con .*: para atacar, rompe los dos\./)).toBeTruthy();
+    expect(screen.getByText(/Tienes dos pactos: para atacar, rompe los dos\./)).toBeTruthy();
   });
 
   it('tocar algo que no sirve enseña su información y por qué no', async () => {
@@ -294,13 +294,13 @@ describe('atacar', () => {
     );
     await usuario.click(territorio('Países Nórdicos'));
     expect(
-      screen.getByText('Puedes enviar hasta 2 tropas. Las otras 9 ya han actuado.'),
+      screen.getByText('Puedes enviar hasta 2. Las otras 9 ya han actuado.'),
     ).toBeTruthy();
     await usuario.click(territorio('Rusia'));
     expect(screen.getByText(/Las otras 9 ya han actuado/)).toBeTruthy();
     await usuario.click(boton('Cancelar'));
     await usuario.click(territorio('EE. UU. Este'));
-    expect(screen.getByText('Puedes enviar hasta 5 tropas. Siempre debe quedarse 1.')).toBeTruthy();
+    expect(screen.getByText('Puedes enviar hasta 5. Al menos 1 debe quedarse.')).toBeTruthy();
   });
 
   it('Escape retrocede de uno en uno', async () => {

@@ -116,7 +116,7 @@ export function motivoVacio(vista: VistaPartida, opciones: Opciones, paso: Paso)
 /** Por qué desde un territorio con tropas libres no se puede atacar a ninguno de sus vecinos. */
 export const motivoPactos = (opciones: Opciones, id: TerritorioId) =>
   VECINOS[id].some((v) => opciones.has(v))
-    ? 'Al lado solo tiene territorios tuyos y de tus socios de pacto.'
+    ? 'Al lado solo hay territorios tuyos o de tus socios.'
     : 'Todos sus vecinos son de tus socios de pacto.';
 
 /** Si ya se ha atacado o movido en este turno: al empezarlo no queda ninguna tropa agotada. */

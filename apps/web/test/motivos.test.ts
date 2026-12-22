@@ -95,7 +95,7 @@ describe('por qué no se puede atacar', () => {
   it('un territorio con vecinos propios y socios no dice que todos sean socios', () => {
     const { opciones } = situacion(rodeadoDeSocios);
     expect(motivoPactos(opciones, 'no-c')).toBe(
-      'Al lado solo tiene territorios tuyos y de tus socios de pacto.',
+      'Al lado solo hay territorios tuyos o de tus socios.',
     );
   });
 });
