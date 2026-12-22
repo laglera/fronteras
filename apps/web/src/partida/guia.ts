@@ -68,6 +68,13 @@ export interface Frase {
   grave?: boolean;
 }
 
+export const HAMBRE = 'Te faltará comida: perderás tropas y lealtad.';
+
+/** Si lo que impide reclutar más es el oro, porque en algún territorio todavía cabrían tropas. */
+const faltaOro = ({ oroLibre, topes, borrador }: Turno) =>
+  oroLibre < BALANCE.reclutar.oroPorTropa &&
+  [...topes].some(([id, tope]) => tope > (borrador.get(id) ?? 0));
+
 /** Cuántas tropas pueden salir de un territorio y por qué no todas. */
 function cuantasSalen(
   vista: VistaPartida,
@@ -83,13 +90,15 @@ function cuantasSalen(
 
 export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCombate | null): Frase {
   const { paso, foco, opciones, nota, marcadas, libres, cantidad } = turno;
+  const pasaraHambre = jugadorDe(turno.prevista, vista.yo)?.prevision.hambre ?? false;
   const { origen, destino, mirado } = foco;
   if (mirado && !(paso === 'reclutar' && opciones.has(mirado)))
     return { titulo: nombre(mirado), detalle: null };
   const vacio = motivoVacio(vista, opciones, paso);
   if (paso === 'reclutar') {
-    const detalle = nota ?? `Cada toque suma 1 tropa y cuesta ${BALANCE.reclutar.oroPorTropa} de oro.`;
-    const grave = nota !== null;
+    const aviso = nota ?? (pasaraHambre ? HAMBRE : null);
+    const detalle = aviso ?? `Cada toque suma 1 tropa y cuesta ${BALANCE.reclutar.oroPorTropa} de oro.`;
+    const grave = aviso !== null;
     if (libres.total > 0)
       return {
         titulo: marcadas
@@ -99,9 +108,17 @@ export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCo
         grave,
       };
     if (marcadas)
-      return { titulo: `${plural(marcadas, 'tropa marcada', 'tropas marcadas')}: ya no caben más.`, detalle: nota, grave };
-    if (vacio) return { titulo: vacio, detalle: nota ?? 'Pasa al ataque.', grave };
-    return { titulo: 'Ya no puedes reclutar más.', detalle: nota ?? 'Aún puedes fortificar: toca un territorio.', grave };
+      return {
+        titulo: `${plural(marcadas, 'tropa marcada', 'tropas marcadas')}: ${faltaOro(turno) ? 'no te queda oro para más' : 'ya no caben más'}.`,
+        detalle: aviso,
+        grave,
+      };
+    if (vacio) return { titulo: vacio, detalle: aviso ?? 'Pasa al ataque.', grave };
+    return {
+      titulo: 'Ya no caben más tropas nuevas en este turno.',
+      detalle: aviso ?? 'Aún puedes fortificar: toca un territorio.',
+      grave,
+    };
   }
 
   if (origen && destino) {
@@ -155,7 +172,7 @@ export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCo
 
 /** Por qué no sirve en este paso el territorio que se ha tocado, o null si sirve. */
 export function motivoDe(vista: VistaPartida, turno: Turno, id: TerritorioId): string | null {
-  const { paso, opciones, libres, borrador } = turno;
+  const { paso, opciones, libres, borrador, topes } = turno;
   const propias = opciones.get(id);
   if (paso === 'reclutar') {
     if (!propias) return 'Solo puedes reclutar en tus territorios.';
@@ -163,10 +180,9 @@ export function motivoDe(vista: VistaPartida, turno: Turno, id: TerritorioId): s
     if (propias.reclutar.motivo?.codigo === 'sinSuministro')
       return 'Aislado de tu capital: aquí no puedes reclutar.';
     if (propias.reclutar.motivo) return propias.reclutar.motivo.mensaje;
-    const lleno = (borrador.get(id) ?? 0) >= propias.reclutar.maximo;
-    return turno.oroLibre < BALANCE.reclutar.oroPorTropa || !lleno
-      ? 'No te queda oro para más tropas.'
-      : 'Aquí ya no caben más tropas nuevas.';
+    return (borrador.get(id) ?? 0) >= (topes.get(id) ?? 0)
+      ? 'Aquí ya no caben más: el tope es la mitad de su población.'
+      : 'No te queda oro para más tropas.';
   }
   if (paso === 'mover')
     return propias

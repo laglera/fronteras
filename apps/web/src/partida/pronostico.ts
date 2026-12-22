@@ -45,6 +45,14 @@ export function etiquetasDesde(
   );
 }
 
+/** Etiqueta de todo lo que se podría atacar desde un territorio con todas sus tropas libres. */
+export function objetivosDe(consultas: Consultas, vista: VistaPartida, origen: TerritorioId) {
+  const { atacar } = consultas.opcionesTerritorio(vista, vista.yo, origen);
+  if (atacar.motivo) return undefined;
+  const destinos = atacar.destinos.filter((d) => !d.motivo).map((d) => d.territorio);
+  return etiquetasDesde(consultas, vista, origen, atacar.maximo, destinos);
+}
+
 /** Lo que pasará si se confirma el ataque, en una frase. */
 export function fraseAtaque(p: VistaPreviaCombate, destino: TerritorioId): string {
   const { nombre } = MAPA[destino];

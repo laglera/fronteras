@@ -4,10 +4,11 @@ import { useSegundos } from '../ganchos';
 import { EtiquetaBot, jugadorDe, nombreSimbolo, Simbolo } from '../jugadores';
 import type { Sala } from '../red/tipos';
 import { conSigno, NOMBRE_PACTO, plural, reloj } from '../textos';
-import { IconoPacto } from './Iconos';
+import { IconoAviso, IconoPacto } from './Iconos';
 
 interface Props {
   ref: Ref<HTMLElement>;
+  /** Contando ya las tropas marcadas para reclutar. */
   vista: VistaPartida;
   sala: Sala | null;
   finTurnoMs: number | null;
@@ -61,7 +62,13 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
         {yo && !yo.eliminado && (
           <>
             <Dato nombre="Oro" valor={yo.oro} nota={conSigno(yo.prevision.oro)} previsto />
-            <Dato nombre="Comida" valor={yo.comida} nota={conSigno(yo.prevision.comida)} previsto />
+            <Dato
+              nombre="Comida"
+              valor={yo.comida}
+              nota={conSigno(yo.prevision.comida)}
+              previsto
+              malo={yo.prevision.comida < 0 || yo.prevision.hambre}
+            />
           </>
         )}
       </dl>
@@ -69,7 +76,14 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
   );
 }
 
-function Dato(p: { nombre: string; valor: number; nota: string; previsto?: boolean }) {
+function Dato(p: {
+  nombre: string;
+  valor: number;
+  nota: string;
+  previsto?: boolean;
+  /** Va a menos: se marca con algo más que el color. */
+  malo?: boolean;
+}) {
   return (
     <div
       className="flex items-baseline gap-1.5 estrecha:flex-col estrecha:gap-0"
@@ -79,7 +93,15 @@ function Dato(p: { nombre: string; valor: number; nota: string; previsto?: boole
         {p.nombre}
       </dt>
       <dd className="whitespace-nowrap">
-        <b>{p.valor}</b> <span className="ml-0.5">{p.nota}</span>
+        <b>{p.valor}</b>{' '}
+        <span
+          className={
+            p.malo ? 'rounded-[4px] bg-ocaso px-1 py-px font-bold text-noche' : 'ml-0.5'
+          }
+        >
+          {p.malo && <IconoAviso className="mr-0.5 -translate-y-px estrecha:w-3" />}
+          {p.nota}
+        </span>
         {p.previsto && <span className="sr-only"> en tu próximo turno</span>}
       </dd>
     </div>

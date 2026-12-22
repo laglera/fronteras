@@ -320,6 +320,7 @@
   top: -9px;
   left: -11px;
   width: 21px !important;
+  height: auto;
 }
 .rotulo .refuerzo {
   position: absolute;

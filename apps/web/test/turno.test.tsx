@@ -1,4 +1,4 @@
-import type { EstadoPartida, VistaPreviaCombate } from '@fronteras/shared';
+import { BALANCE, MAPA, type EstadoPartida, type VistaPreviaCombate } from '@fronteras/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ESCENARIOS, type Escenario } from '../src/demo/escenarios';
@@ -52,11 +52,12 @@ describe('reclutar', () => {
     for (let i = 0; i < 4; i++) await usuario.click(territorio('Países Nórdicos'));
     // Con 5 habitantes solo caben 2 tropas nuevas, aunque quede oro.
     expect(etiqueta('Países Nórdicos')).toContain('2 tropas marcadas');
-    expect(screen.getByText(/ya no caben más tropas nuevas/)).toBeTruthy();
+    expect(screen.getByText(/ya no caben más: el tope es la mitad/)).toBeTruthy();
+    expect(screen.getByText('+2 de 2 posibles')).toBeTruthy();
     for (let i = 0; i < 9; i++) await usuario.click(territorio('Canadá Oeste'));
     expect(etiqueta('Canadá Oeste')).toContain('5 tropas marcadas');
     expect(screen.getByText(/No te queda oro/)).toBeTruthy();
-    await frase('7 tropas marcadas: ya no caben más.');
+    await frase('7 tropas marcadas: no te queda oro para más.');
 
     await usuario.click(boton('Quitar una tropa de Canadá Oeste'));
     await frase('Puedes reclutar 1 tropa más.');
@@ -69,6 +70,80 @@ describe('reclutar', () => {
     await frase('Puedes reclutar 19 tropas. Toca tus territorios.');
   });
 
+  it('distingue el tope de cada territorio de la falta de oro también en el titular', async () => {
+    const { usuario } = mostrar(con(ESCENARIOS.miTurno, (p) => (p.jugadores[0]!.oro = 500)));
+    for (const n of ['Canadá Oeste', 'Canadá Este', 'Países Nórdicos', 'EE. UU. Oeste', 'EE. UU. Este'])
+      for (let i = 0; i < 8; i++) await usuario.click(territorio(n));
+    await frase('19 tropas marcadas: ya no caben más.');
+  });
+
+  it('enseña los objetivos del territorio tocado y los recalcula con cada toque', async () => {
+    const { usuario } = mostrar(
+      con(ESCENARIOS.miTurno, (p) => {
+        p.territorios['no-c'].tropas = 2;
+        p.territorios['no-c'].poblacion = 16;
+      }),
+    );
+    expect(etiqueta('Rusia')).not.toMatch(/falta|conquistas|%/);
+    const vistas: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      await usuario.click(territorio('Países Nórdicos'));
+      vistas.push(/te faltan? \d+ tropas?|probable|arriesgado|la conquistas/.exec(etiqueta('Rusia'))?.[0] ?? '');
+      // Informan, pero no se pueden tocar para atacar todavía.
+      expect(territorio('Rusia').dataset.activo).toBeUndefined();
+    }
+    expect(vistas[0]).toMatch(/^te faltan/);
+    expect(vistas[6]).toBe('la conquistas');
+    // Al deshacer desaparecen con lo marcado.
+    await usuario.click(boton('Deshacer todo'));
+    expect(etiqueta('Rusia')).not.toMatch(/falta|conquistas|%/);
+  });
+
+  it('no enseña como objetivo a un socio ni nada si no se puede atacar', async () => {
+    const { usuario } = mostrar(ESCENARIOS.socio);
+    await usuario.click(territorio('Países Nórdicos'));
+    expect(etiqueta('Rusia')).not.toMatch(/falta|conquistas|%/);
+    expect(etiqueta('Europa Occidental')).toMatch(/falta|conquistas|%/);
+    await usuario.click(territorio('Canadá Oeste'));
+    expect(document.querySelector('.etiqueta')).toBeNull();
+  });
+
+  it('el aviso de control, el oro y la comida cuentan lo marcado', async () => {
+    const { usuario } = mostrar(
+      con(ESCENARIOS.cerco, (p) => (p.territorios['no-b'].poblacion = 12)),
+    );
+    const recurso = (nombre: string) => screen.getByText(nombre).parentElement!.textContent;
+    expect(recurso('Oro')).toMatch(/^Oro14 /);
+    expect(etiqueta('Canadá Este')).toContain('faltan 2 tropas para controlarlo');
+    await usuario.click(territorio('Canadá Este'));
+    expect(etiqueta('Canadá Este')).toContain('falta 1 tropa para controlarlo');
+    expect(recurso('Oro')).toMatch(/^Oro12 /);
+    await usuario.click(territorio('Canadá Este'));
+    expect(etiqueta('Canadá Este')).not.toContain('para controlarlo');
+    expect(recurso('Oro')).toMatch(/^Oro10 /);
+    await usuario.click(boton('Quitar una tropa de Canadá Este'));
+    expect(etiqueta('Canadá Este')).toContain('falta 1 tropa para controlarlo');
+  });
+
+  it('avisa de que faltará comida en cuanto lo marcado lo provoca', async () => {
+    const HAMBRE = 'Te faltará comida: perderás tropas y lealtad.';
+    const { usuario } = mostrar(
+      con(ESCENARIOS.miTurno, (p) => {
+        p.jugadores[0]!.comida = 0;
+        // Lo que producen los cinco territorios da justo para estas tropas.
+        const mios = Object.values(p.territorios).filter((t) => t.dueno === 'j1');
+        const produce = mios.reduce((n, t) => n + BALANCE.terreno[MAPA[t.id].terreno].comida, 0);
+        mios.forEach((t) => (t.tropas = 4));
+        p.territorios['no-a'].tropas += 2 * produce - 20;
+      }),
+    );
+    expect(screen.queryByText(HAMBRE)).toBeNull();
+    await usuario.click(territorio('Canadá Este'));
+    expect(screen.getByText(HAMBRE)).toBeTruthy();
+    await usuario.click(boton('Quitar una tropa de Canadá Este'));
+    expect(screen.queryByText(HAMBRE)).toBeNull();
+  });
+
   it('fortifica con el oro que no está marcado y conserva lo marcado', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     for (let i = 0; i < 4; i++) await usuario.click(territorio('Canadá Este'));
@@ -78,7 +153,7 @@ describe('reclutar', () => {
     await usuario.click(boton('Quitar una tropa de Canadá Oeste'));
     await usuario.click(boton('Fortificar por 6 de oro'));
     expect(acciones).toHaveBeenLastCalledWith({ tipo: 'fortificar', territorio: 'no-a' });
-    await frase('4 tropas marcadas: ya no caben más.');
+    await frase('4 tropas marcadas: no te queda oro para más.');
     expect(boton('Reclutar 4 e ir a atacar')).toBeTruthy();
   });
 

@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { usePantallaEstrecha } from '../ganchos';
 import { colorDe, jugadorDe, Simbolo, sobreColorDe } from '../jugadores';
+import { IconoAviso } from '../partida/Iconos';
 import { plural, tropas } from '../textos';
 import {
   contorno,
@@ -222,17 +223,18 @@ export function Mapamundi(props: Props) {
   const { sitios, tapados } = useMemo(() => {
     const peticiones: Peticion[] = resultado
       ? [{ id: resultado.territorio, ...cajaResultado(resultado) }]
-      : [...(etiquetas ?? [])].map(([id, { texto }]) => ({
-          id,
-          ancho: anchoEtiqueta(texto),
-          alto: ALTO_ETIQUETA,
-        }));
+      : [...(etiquetas ?? [])]
+          // La de un territorio que no se ve parecería de otro.
+          .filter(([id]) => escena && chocan(escena.pastillas.get(id)!, escena.marco))
+          .map(([id, { texto }]) => ({ id, ancho: anchoEtiqueta(texto), alto: ALTO_ETIQUETA }));
     if (!peticiones.length || !escena) return { sitios: null, tapados: NINGUNO };
     const nombres = [...escena.nombres];
     const puestas = colocarEtiquetas(peticiones, {
       ...escena,
       nombres: new Map(
-        nombres.filter(([id]) => destaca(enfoque, id) || id === resultado?.territorio),
+        nombres.filter(
+          ([id]) => destaca(enfoque, id) || etiquetas?.has(id) || id === resultado?.territorio,
+        ),
       ),
     });
     const ocupado: Caja[] = peticiones.map((p) => cajaDe(p, puestas.get(p.id)!));
@@ -572,18 +574,7 @@ function Rotulo(p: PropsRotulo) {
       <span className="pastilla" style={color}>
         {dueno && <Simbolo asiento={dueno.asiento} tamano={12} plano />}
         {t.tropas}
-        {alerta && (
-          <svg viewBox="0 0 16 15" className="alerta">
-            <path
-              d="M8 1.5 15 13.5H1Z"
-              fill="#ffe14d"
-              stroke="#0a1a2c"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-            <path d="M8 5.5v4M8 11.3v.4" stroke="#0a1a2c" strokeWidth="1.9" strokeLinecap="round" />
-          </svg>
-        )}
+        {alerta && <IconoAviso className="alerta" />}
         {refuerzo > 0 && <span className="refuerzo">+{refuerzo}</span>}
       </span>
       <span className="nombre">

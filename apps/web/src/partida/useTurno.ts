@@ -10,7 +10,17 @@ import { jugadorDe } from '../jugadores';
 import { useConsultas } from '../motor/consultas';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { tropas } from '../textos';
-import { ajustar, costeDe, cupo, marcadas, poner, sumar, type Borrador } from './borrador';
+import {
+  ajustar,
+  conBorrador,
+  costeDe,
+  cupo,
+  marcadas,
+  poner,
+  sumar,
+  topesDe,
+  type Borrador,
+} from './borrador';
 import {
   avanzarA,
   destinosDe,
@@ -144,6 +154,11 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
   const libres = useMemo(
     () => cupo(opciones, borrador, oro - reservado),
     [opciones, borrador, oro, reservado],
+  );
+  const topes = useMemo(() => topesDe(consultas, vista), [consultas, vista]);
+  const prevista = useMemo(
+    () => conBorrador(consultas, vista, borrador),
+    [consultas, vista, borrador],
   );
   const nota = turno.nota ?? (envio ? null : notaDePerdidas(turno, marcadas(borrador)));
   const foco = focoPosible(turno.foco, opciones, paso);
@@ -298,6 +313,10 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     borrador,
     marcadas: marcadas(borrador),
     libres,
+    /** Lo que cabe en cada territorio, haya oro o no. */
+    topes,
+    /** La partida contando ya las tropas marcadas. */
+    prevista,
     /** Oro que queda descontando lo marcado. */
     oroLibre: oro - reservado - costeDe(borrador),
     cantidad,

@@ -82,7 +82,9 @@ describe('territorios', () => {
     expect(etiqueta('EE. UU. Oeste')).toContain('a punto de rebelarse');
     expect(etiqueta('Europa Occidental')).toContain('aislado de tu capital');
     expect(etiqueta('Canadá Oeste')).not.toMatch(/falta|rebelarse|aislado/);
-    await usuario.click(territorio('Canadá Este'));
-    expect(screen.getByText('Faltan 2 tropas para controlarlo.')).toBeTruthy();
+    await usuario.click(territorio('Europa Occidental'));
+    expect(screen.getByText('Aislado de tu capital: aquí no puedes reclutar.')).toBeTruthy();
+    await usuario.click(territorio('EE. UU. Oeste'));
+    expect(screen.getByText('A punto de rebelarse.')).toBeTruthy();
   });
 });

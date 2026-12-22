@@ -11,7 +11,7 @@ import { tropas } from '../textos';
 import { BarraInferior } from './BarraInferior';
 import { BotonSeguro } from './BotonSeguro';
 import { Cantidad } from './Cantidad';
-import { fraseDe, motivoDe, socioDe } from './guia';
+import { fraseDe, HAMBRE, motivoDe, socioDe } from './guia';
 import { IndicadorPasos } from './IndicadorPasos';
 import { motivoVacio } from './pasos';
 import { problemaDe } from './problemas';
@@ -22,19 +22,23 @@ interface PropsFicha {
   id: TerritorioId;
   /** Por qué no sirve para lo que se está haciendo. */
   motivo?: string | null;
-  /** Con su nombre en vez de su dueño, si el titular habla de otra cosa. */
-  conNombre?: boolean;
+  /** Mientras se recluta: el titular habla de otra cosa y aquí van su nombre y lo marcado. */
+  nuevas?: { marcadas: number; tope: number };
+  /** Algo más importante que sus problemas. */
+  aviso?: string | null;
 }
 
+const conPunto = (texto: string | null) => texto && `${texto}.`;
+
 /** Lo que conviene saber de un territorio a primera vista. */
-export function Ficha({ vista, id, motivo, conNombre }: PropsFicha) {
+export function Ficha({ vista, id, motivo, nuevas, aviso }: PropsFicha) {
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
-  const problema = problemaDe(vista, id);
+  const problema = aviso ?? (motivo ? null : conPunto(problemaDe(vista, id)));
   return (
     <>
       <p className="flex min-w-0 items-center gap-x-1.5">
-        {conNombre ? (
+        {nuevas ? (
           <b className="truncate text-white">{MAPA[id].nombre}</b>
         ) : (
           <>
@@ -46,11 +50,18 @@ export function Ficha({ vista, id, motivo, conNombre }: PropsFicha) {
           </>
         )}
         <span className="whitespace-nowrap">
-          · {tropas(t.tropas)} · {t.poblacion} de población
+          · {tropas(t.tropas)} ·{' '}
+          {nuevas?.marcadas ? (
+            <b className="text-white">
+              +{nuevas.marcadas} de {nuevas.tope} posibles
+            </b>
+          ) : (
+            `${t.poblacion} de población`
+          )}
         </span>
       </p>
       {/* Una sola línea: el resto está en «Más detalles». */}
-      {motivo ? <p>{motivo}</p> : problema && <b className="block text-ocaso">{problema}.</b>}
+      {problema ? <b className="block text-ocaso">{problema}</b> : motivo && <p>{motivo}</p>}
     </>
   );
 }
@@ -77,6 +88,9 @@ export function BarraTurno({ vista, turno, previa, ...p }: Props) {
   // Al reclutar manda la cuenta de tropas; la ficha del territorio tocado va con sus botones.
   const reclutando = paso === 'reclutar' && mirado && turno.opciones.has(mirado) ? mirado : null;
   const ajeno = mirado && !reclutando ? mirado : null;
+  const marcadasAqui = (reclutando && turno.borrador.get(reclutando)) || 0;
+  const motivoReclutando = reclutando && motivoDe(vista, turno, reclutando);
+  const pasaraHambre = jugadorDe(turno.prevista, vista.yo)?.prevision.hambre;
   const agotado = motivoVacio(vista, turno.opciones, paso) !== null;
 
   const principal = confirmando
@@ -107,7 +121,14 @@ export function BarraTurno({ vista, turno, previa, ...p }: Props) {
         ajeno ? (
           <Ficha vista={vista} id={ajeno} motivo={motivoDe(vista, turno, ajeno)} />
         ) : reclutando && !turno.nota ? (
-          <Ficha vista={vista} id={reclutando} motivo={motivoDe(vista, turno, reclutando)} conNombre />
+          <Ficha
+            vista={turno.prevista}
+            id={reclutando}
+            motivo={motivoReclutando}
+            nuevas={{ marcadas: marcadasAqui, tope: turno.topes.get(reclutando) ?? 0 }}
+            // Si el toque no ha servido de nada, lo primero es decir por qué.
+            aviso={pasaraHambre && (marcadasAqui || !motivoReclutando) ? HAMBRE : null}
+          />
         ) : (
           detalle && (
             <span className={grave ? 'text-ocaso' : ''}>

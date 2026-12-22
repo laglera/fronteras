@@ -32,3 +32,19 @@ export function IconoCerrar() {
     </svg>
   );
 }
+
+/** Triángulo de aviso. */
+export function IconoAviso({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 15" width="16" height="15" aria-hidden="true" className={`inline-block shrink-0 ${className}`}>
+      <path
+        d="M8 1.5 15 13.5H1Z"
+        fill="#ffe14d"
+        stroke="#0a1a2c"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path d="M8 5.5v4M8 11.3v.4" stroke="#0a1a2c" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}

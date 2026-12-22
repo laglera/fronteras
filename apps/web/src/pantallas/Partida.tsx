@@ -19,7 +19,7 @@ import { Marcador } from '../partida/Marcador';
 import { PanelLateral } from '../partida/PanelLateral';
 import { Pactos } from '../partida/Pactos';
 import { problemasPropios } from '../partida/problemas';
-import { etiquetasDesde } from '../partida/pronostico';
+import { etiquetasDesde, objetivosDe } from '../partida/pronostico';
 import { AVISOS, darPorVisto, repetirAvisos, useAvisoVisto } from '../partida/primeraVez';
 import { PropuestaRecibida } from '../partida/Propuestas';
 import { jugadaDe, ordenesAjenas, resultadoDe } from '../partida/seguimiento';
@@ -74,7 +74,7 @@ export function Partida({ cliente, estado, vista }: Props) {
 
   // ---------- Lo que se destaca en el mapa ----------
 
-  const { opciones, borrador, libres, maximo } = turno;
+  const { opciones, borrador, libres, maximo, prevista } = turno;
   const enfoque = useMemo(
     () => enfoqueDe({ mio, paso, opciones, borrador, libres, foco: { origen, destino, mirado } }),
     [mio, paso, opciones, borrador, libres, origen, destino, mirado],
@@ -95,15 +95,18 @@ export function Partida({ cliente, estado, vista }: Props) {
   const notas = useMemo<Notas>(
     () => ({
       refuerzos: borrador,
-      alertas: problemasPropios(vista),
+      alertas: problemasPropios(prevista),
       aviso: conAviso ? { ...AVISOS[paso], alCerrar: () => darPorVisto(paso) } : undefined,
       activo: significado({ paso, foco: { origen, destino, mirado } }),
       etiquetas:
         mio && paso === 'atacar' && origen && !destino
           ? etiquetasDesde(consultas, vista, origen, maximo, [...enfoque.activos])
-          : undefined,
+          : // Al reclutar ya se ve para qué servirán las tropas, contando las marcadas.
+            mio && paso === 'reclutar' && mirado && opciones.has(mirado)
+            ? objetivosDe(consultas, prevista, mirado)
+            : undefined,
     }),
-    [borrador, vista, mio, paso, origen, destino, mirado, consultas, maximo, enfoque, conAviso],
+    [borrador, prevista, opciones, vista, mio, paso, origen, destino, mirado, consultas, maximo, enfoque, conAviso],
   );
   const previa = useMemo(() => {
     if (paso !== 'atacar' || !origen || !destino) return null;
@@ -257,7 +260,7 @@ export function Partida({ cliente, estado, vista }: Props) {
     <main className="relative h-dvh overflow-hidden">
       <BarraSuperior
         ref={cabecera}
-        vista={vista}
+        vista={prevista}
         sala={estado.sala}
         finTurnoMs={estado.finTurnoMs}
         desfaseMs={estado.desfaseMs}
@@ -414,7 +417,7 @@ export function Partida({ cliente, estado, vista }: Props) {
             />
           )}
           {panelAbierto === 'detalles' && elegido && (
-            <Detalles vista={vista} id={elegido} previa={previa} />
+            <Detalles vista={prevista} id={elegido} previa={previa} />
           )}
         </PanelLateral>
       )}
