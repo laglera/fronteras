@@ -1,8 +1,9 @@
 import { motor } from '@fronteras/engine';
-import { TERRITORIO_IDS, type Accion } from '@fronteras/shared';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { Persona } from '../ayudas/persona';
+import { ataquesPosibles, frontera } from '../ayudas/pronostico';
+import { test } from '../ayudas/prueba';
 
 /** Doble clic con el ritmo de una persona, aunque el botón desaparezca con el primero. */
 async function dobleClic(p: Persona, boton: Locator, pausaMs: number): Promise<void> {
@@ -14,60 +15,65 @@ async function dobleClic(p: Persona, boton: Locator, pausaMs: number): Promise<v
   await p.page.mouse.click(x, y);
 }
 
-/** El ataque posible con más tropas desde el principio. */
-function primerAtaque(p: Persona): Extract<Accion, { tipo: 'atacar' }> {
-  const [mejor] = TERRITORIO_IDS.flatMap((origen) => {
-    const { atacar } = motor.opcionesTerritorio(p.vista, p.jugadorId!, origen);
-    const destino = atacar.destinos.find((d) => !d.motivo)?.territorio;
-    return atacar.motivo || !destino ? [] : [{ origen, destino, tropas: atacar.maximo }];
-  }).sort((a, b) => b.tropas - a.tropas);
-  return { tipo: 'atacar', ...mejor!, tropas: 1 };
-}
+const combates = (p: Persona) =>
+  p.eventos().filter((e) => e.tipo === 'combate' && e.informe.atacante === p.jugadorId);
 
-const combates = (p: Persona, desde: number) =>
-  p.eventos(desde).filter((e) => e.tipo === 'combate' && e.informe.atacante === p.jugadorId);
-
-for (const pausaMs of [0, 120]) {
-  test(`un doble clic con ${pausaMs} ms de pausa da la orden una vez`, async ({ browser }) => {
+// El botón principal cambia de función sin moverse: el segundo clic no debe hacer lo siguiente.
+for (const pausaMs of [0, 120, 350]) {
+  test(`un doble clic con ${pausaMs} ms de pausa hace una sola cosa`, async ({ browser }) => {
     const ana = await Persona.nueva(browser, 'Ana');
     await empezarPartida([ana], 3);
     await ana.esperarTurno();
+    const origen = frontera(ana);
+    const pulsarDosVeces = async (nombre: string, ordenes: number) => {
+      await ana.leerBoton();
+      const desde = ana.mensajes.length;
+      await dobleClic(ana, ana.boton(nombre), pausaMs);
+      if (ordenes) await ana.esperarAplicadas(desde, ordenes);
+      else ana.anotarCambio();
+    };
 
-    const ataque = primerAtaque(ana);
-    await ana.preparar(ataque);
-    let desde = ana.mensajes.length;
-    await dobleClic(ana, ana.botonConfirmar('atacar'), pausaMs);
-    await ana.esperar('el combate', () => combates(ana, desde).length > 0);
+    await test.step('Reclutar e ir a atacar no se salta el ataque', async () => {
+      await ana.marcar([{ territorio: origen, tropas: 2 }]);
+      await pulsarDosVeces('Reclutar 2 e ir a atacar', 1);
+      await ana.comprobarPaso('Atacar');
+    });
+
+    await test.step('Atacar ataca una vez y deja el resultado a la vista', async () => {
+      const ataque = ataquesPosibles(ana.vista).find((a) => a.accion.origen === origen)!.accion;
+      await ana.preparar(ataque);
+      await pulsarDosVeces('Atacar', 1);
+      await ana.foto(`doble-clic-en-atacar-${pausaMs}`);
+      await ana.comprobarResultado(ana.ultimoCombate(0));
+      await ana.comprobarPaso('Atacar');
+    });
+
+    await test.step('Ir a mover no termina el turno', async () => {
+      await pulsarDosVeces('Ir a mover', 0);
+      await ana.comprobarPaso('Mover');
+    });
+
+    await test.step('Mover tampoco', async () => {
+      const destino = motor.opcionesTerritorio(ana.vista, ana.jugadorId!, origen).mover.destinos[0]!;
+      await ana.preparar({ tipo: 'mover', origen, destino, tropas: 1 });
+      await pulsarDosVeces('Mover', 1);
+      await ana.comprobarPaso('Mover');
+      expect(ana.leToca).toBe(true);
+    });
 
     const turno = ana.vista.turno.numero;
-    const enviadosAntes = ana.enviados.length;
-    desde = ana.mensajes.length;
-    await dobleClic(ana, ana.barra.getByRole('button', { name: 'Terminar turno' }), pausaMs);
-    await ana.esperar('el fin del turno', () => ana.vista.turno.numero > turno);
+    await pulsarDosVeces('Terminar turno', 1);
     await ana.esperar('que juegue el siguiente', () => ana.vista.turno.numero > turno + 1, 70_000);
-    expect(ana.enviados.slice(enviadosAntes).map((m) => m.accion?.tipo)).toEqual(['terminarTurno']);
-    const mios = ana
-      .eventos(desde)
-      .filter((e) => e.tipo === 'turnoTerminado' && e.jugadorId === ana.jugadorId);
-    expect(mios).toHaveLength(1);
-    expect(ana.enviados.filter((m) => m.accion?.tipo === 'atacar')).toHaveLength(1);
-    expect(combates(ana, 0)).toHaveLength(1);
+    expect(ana.enviados.flatMap((m) => m.accion?.tipo ?? [])).toEqual([
+      'reclutar',
+      'atacar',
+      'mover',
+      'terminarTurno',
+    ]);
+    expect(combates(ana)).toHaveLength(1);
     comprobarLimpieza([ana]);
   });
 }
-
-// «Seguir» aparece justo donde estaba «Atacar»: el segundo clic no debe cerrar el informe.
-test('tras un doble clic en Atacar sigue a la vista el resultado', async ({ browser }) => {
-  const ana = await Persona.nueva(browser, 'Ana');
-  await empezarPartida([ana], 3);
-  await ana.esperarTurno();
-  await ana.preparar(primerAtaque(ana));
-  const desde = ana.mensajes.length;
-  await dobleClic(ana, ana.botonConfirmar('atacar'), 120);
-  await ana.esperar('el combate', () => combates(ana, desde).length > 0);
-  await ana.foto('doble-clic-en-atacar');
-  await expect(ana.titular).toHaveText(/^(Has ocupado|Ganas, pero|Tu ataque a)/, { timeout: 2_000 });
-});
 
 test('dos pestañas con el mismo jugador comparten sitio y no duplican órdenes', async ({
   browser,
@@ -91,7 +97,7 @@ test('dos pestañas con el mismo jugador comparten sitio y no duplican órdenes'
   await test.step('terminar el turno a la vez en las dos', async () => {
     const turno = ana.vista.turno.numero;
     const desde = pestanas.map((p) => p.mensajes.length);
-    const botones = pestanas.map((p) => p.barra.getByRole('button', { name: 'Terminar turno' }));
+    const botones = pestanas.map((p) => p.boton('Terminar turno'));
     for (const boton of botones) await expect(boton).toBeEnabled();
     // Con una cita a la misma hora: si no, la primera deja a la segunda sin botón que pulsar.
     const cita = Date.now() + 400;
@@ -115,7 +121,7 @@ test('dos pestañas con el mismo jugador comparten sitio y no duplican órdenes'
         .eventos(desde[i])
         .filter((e) => e.tipo === 'turnoTerminado' && e.jugadorId === ana.jugadorId);
       expect(mios).toHaveLength(1);
-      await expect(p.barra.getByRole('button', { name: 'Terminar turno' })).toHaveCount(0);
+      await expect(p.boton('Terminar turno')).toHaveCount(0);
     }
     // A la pestaña que llega tarde se le explica, si es que ha llegado a enviar la orden.
     const rechazos = pestanas.flatMap((p, i) => p.errores(desde[i]).map((e) => e.codigo));
