@@ -6,12 +6,14 @@ import {
   type Evento,
   type Jugador,
   type JugadorId,
+  type Prevision,
   type Tablero,
   type Territorio,
 } from '@fronteras/shared';
 import { comprobarFinal, perderCapital, terminarPorPuntos } from './final';
 import { vencerPactos } from './pactos';
 import {
+  clonarTablero,
   comidaPorTurno,
   guarnicion,
   jugadorDe,
@@ -78,16 +80,14 @@ function crecer(propios: readonly Territorio[], jugador: Jugador): void {
   }
 }
 
-/**
- * Los 7 pasos automáticos del inicio de turno, sobre la copia de trabajo. Devuelve el oro ganado
- * y la producción de comida menos el mantenimiento.
- */
-export function aplicarInicioDeTurno(
+/** Los 7 pasos automáticos del inicio de turno, sobre la copia de trabajo. */
+function aplicarInicioDeTurno(
   tablero: Tablero,
   jugadorId: JugadorId,
   eventos: Evento[],
-): { oro: number; comida: number } {
+): Prevision {
   const jugador = jugadorDe(tablero, jugadorId);
+  const comidaInicial = jugador.comida;
   for (const id of TERRITORIO_IDS) tablero.territorios[id].reclutadasEsteTurno = 0;
 
   trasladarCapital(tablero, jugador, eventos);
@@ -102,15 +102,20 @@ export function aplicarInicioDeTurno(
   jugador.oro += oro;
 
   const tropas = propios.reduce((suma, t) => suma + t.tropas, 0);
-  const comida =
+  const reservas =
+    jugador.comida +
     propios.reduce((suma, t) => suma + comidaPorTurno(t.id), 0) -
     Math.ceil(tropas / BALANCE.comida.divisorMantenimiento);
-  const reservas = jugador.comida + comida;
   jugador.comida = Math.max(0, reservas);
-  if (reservas < 0) pasarHambre(propios, jugadorId, eventos);
+  const hambre = reservas < 0;
+  if (hambre) pasarHambre(propios, jugadorId, eventos);
 
   crecer(propios, jugador);
-  return { oro, comida };
+  return { oro, comida: jugador.comida - comidaInicial, hambre };
+}
+
+export function prever(tablero: Tablero, jugadorId: JugadorId): Prevision {
+  return aplicarInicioDeTurno(clonarTablero(tablero), jugadorId, []);
 }
 
 /** Empieza el turno de `tablero.turno.jugadorId` y anuncia todo lo que ha pasado. */

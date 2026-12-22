@@ -8,7 +8,7 @@ import { createContext, useContext } from 'react';
  */
 export type Consultas = Pick<
   Motor,
-  'opcionesTerritorio' | 'vistaPreviaCombate' | 'comprobarDiplomacia'
+  'opcionesTerritorio' | 'vistaPreviaCombate' | 'comprobarDiplomacia' | 'prever'
 >;
 
 export const ContextoConsultas = createContext<Consultas>(motor);

@@ -136,13 +136,22 @@ export const esquemaTerritorioVista = esquemaTerritorio.extend({
 });
 export type TerritorioVista = z.infer<typeof esquemaTerritorioVista>;
 
+const esquemaPrevision = z.strictObject({
+  oro: natural,
+  /** Lo que cambiará su comida, contando la que gasta la población al crecer. */
+  comida: entero,
+  /** No habrá comida para todas sus tropas. */
+  hambre: z.boolean(),
+});
+export type Prevision = z.infer<typeof esquemaPrevision>;
+
 export const esquemaJugadorVista = esquemaJugador.extend({
   puntos: natural,
   numTerritorios: natural,
   numTropas: natural,
   poblacionTotal: natural,
-  /** Cambio previsto al empezar su próximo turno si nada cambia. La comida puede ser negativa. */
-  prevision: z.strictObject({ oro: natural, comida: entero }),
+  /** Lo que pasará al empezar su próximo turno si nada cambia. */
+  prevision: esquemaPrevision,
 });
 export type JugadorVista = z.infer<typeof esquemaJugadorVista>;
 

@@ -6,6 +6,7 @@ import { calcularVistaPrevia, condicionesCombate } from './combate';
 import { aplicarDiplomacia, comprobarDiplomacia } from './diplomacia';
 import { crearPartida } from './partida';
 import { opcionesTerritorio, validarAccion } from './validacion';
+import { prever } from './turno';
 import { eventosPara, vistaPara } from './vista';
 
 export const motor: Motor = {
@@ -23,6 +24,7 @@ export const motor: Motor = {
       previa: calcularVistaPrevia(condicionesCombate(tablero, jugadorId, ataque)),
     };
   },
+  prever,
   opcionesTerritorio,
   elegirAccionBot,
   elegirDiplomaciaBot,

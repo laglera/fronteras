@@ -1,6 +1,6 @@
 import type { Accion, OperacionDiplomatica } from './acciones';
 import type { ErrorMotor } from './errores';
-import type { EstadoPartida, JugadorId, Tablero, VistaPartida } from './estado';
+import type { EstadoPartida, JugadorId, Prevision, Tablero, VistaPartida } from './estado';
 import type { Evento } from './eventos';
 import type { TerritorioId } from './mapa';
 
@@ -100,6 +100,12 @@ export interface Motor {
 
   /** Quita los eventos privados que no son de este jugador. */
   eventosPara(eventos: readonly Evento[], jugadorId: JugadorId): Evento[];
+
+  /**
+   * Lo que pasará al empezar el próximo turno del jugador si el tablero sigue así. Acepta tableros
+   * hipotéticos, por ejemplo con tropas aún sin reclutar.
+   */
+  prever(tablero: Tablero, jugadorId: JugadorId): Prevision;
 
   /** Usa las mismas fórmulas que el combate real. */
   vistaPreviaCombate(

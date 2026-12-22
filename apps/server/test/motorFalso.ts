@@ -162,7 +162,7 @@ export const motorFalso: Motor = {
         numTerritorios: 0,
         numTropas: 0,
         poblacionTotal: 0,
-        prevision: { oro: 0, comida: 0 },
+        prevision: { oro: 0, comida: 0, hambre: false },
       })),
       territorios: porTerritorio((id) => ({
         ...publico.territorios[id],
@@ -182,6 +182,7 @@ export const motorFalso: Motor = {
   },
 
   comprobarDiplomacia: sinUsar,
+  prever: sinUsar,
   vistaPreviaCombate: sinUsar,
   opcionesTerritorio: sinUsar,
   // Cada prueba los cambia si necesita otra cosa.

@@ -48,7 +48,7 @@ export const esquemaEvento = z.discriminatedUnion('tipo', [
     jugadorId,
     ronda: z.number().int().min(1),
     oro: natural,
-    /** Producción menos mantenimiento; puede ser negativa. */
+    /** Lo que ha cambiado su comida, contando la que gasta la población al crecer. */
     comida: z.number().int(),
   }),
   z.strictObject({ tipo: z.literal('turnoTerminado'), jugadorId }),

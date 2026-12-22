@@ -9,7 +9,7 @@ import {
 } from '@fronteras/shared';
 import { territoriosConSuministro } from './suministro';
 import { clonarTablero, guarnicion, milicia, recuento } from './tablero';
-import { aplicarInicioDeTurno } from './turno';
+import { prever } from './turno';
 
 /** Lo que ve un jugador. Se construye campo a campo para no filtrar datos internos. */
 export function vistaPara(estado: EstadoPartida, jugadorId: JugadorId): VistaPartida {
@@ -33,8 +33,7 @@ export function vistaPara(estado: EstadoPartida, jugadorId: JugadorId): VistaPar
         numTerritorios: territorios,
         numTropas: tropas,
         poblacionTotal: poblacion,
-        // El mismo cálculo que hará el turno, sobre una copia desechable.
-        prevision: aplicarInicioDeTurno(clonarTablero(publico), jugador.id, []),
+        prevision: prever(publico, jugador.id),
       };
     }),
     territorios: Object.fromEntries(

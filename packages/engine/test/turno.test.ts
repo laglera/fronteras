@@ -62,11 +62,16 @@ describe('inicio del turno', () => {
     expect(estado.jugadores[1]!.oro).toBe(21);
   });
 
-  it('suma la producción y resta el mantenimiento redondeado hacia arriba', () => {
-    const { eventos } = terminar(
-      con(base(), { 'se-a': { tropas: 5 }, 'se-b': { tropas: 5 }, 'se-d': { tropas: 5 } }),
-    );
-    expect(evento(eventos, 'turnoIniciado')?.comida).toBe(4 + 4 + 3 - 8);
+  it('suma la producción, resta el mantenimiento redondeado hacia arriba y lo que se gasta en crecer', () => {
+    const inicial = con(base(), {
+      'se-a': { tropas: 5, poblacion: 16 },
+      'se-b': { tropas: 5, poblacion: 12 },
+      'se-d': { tropas: 5, poblacion: 10 },
+    });
+    const { estado, eventos } = terminar(inicial);
+    // Solo «se-d» puede crecer: las otras dos están al máximo.
+    expect(evento(eventos, 'turnoIniciado')?.comida).toBe(4 + 4 + 3 - 8 - 1);
+    expect(estado.jugadores[1]!.comida).toBe(inicial.jugadores[1]!.comida + 2);
   });
 });
 

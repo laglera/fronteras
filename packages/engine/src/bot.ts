@@ -171,7 +171,7 @@ function atacar(vista: VistaPartida): Accion | null {
 function reclutarEnFrontera(vista: VistaPartida): Accion | null {
   const yo = vista.jugadores.find((j) => j.id === vista.yo);
   // Con la despensa en números rojos, más tropas solo traen hambre.
-  if (!yo || yo.comida + yo.prevision.comida < 0) return null;
+  if (!yo || yo.prevision.hambre) return null;
 
   const frente = buscarFrente(vista);
   const candidatos: { puntos: number; valor: Accion }[] = [];
