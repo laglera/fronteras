@@ -117,13 +117,19 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
             </p>
           )}
         </div>
-        <button
-          type="button"
-          className="boton boton-acero h-13.5 w-full text-lg"
-          onClick={() => comprobarApodo() && navegar(RUTA_ALEATORIA)}
-        >
-          Partida aleatoria
-        </button>
+        <div>
+          <button
+            type="button"
+            aria-describedby="con-quien"
+            className="boton boton-acero h-13.5 w-full text-lg"
+            onClick={() => comprobarApodo() && navegar(RUTA_ALEATORIA)}
+          >
+            Partida aleatoria
+          </button>
+          <p id="con-quien" className="mt-1.5 text-niebla">
+            Con quien haya y, si no llega nadie, contra bots.
+          </p>
+        </div>
         <form onSubmit={unirse} noValidate>
           <label htmlFor="codigo" className="block text-[17px]">
             Tengo un código
