@@ -61,6 +61,8 @@ export function Partida({ cliente, estado, vista }: Props) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const alternar = (p: Panel) => setPanel(panel === p ? null : p);
 
+  /** Es mi turno, pero lo juega un bot. */
+  const relevado = !mio && vista.turno.jugadorId === vista.yo;
   const sinConexion = estado.conexion !== 'conectado';
   const negociar = {
     ocupado: sinConexion || estado.pendiente.diplomacia !== null,
@@ -99,6 +101,8 @@ export function Partida({ cliente, estado, vista }: Props) {
   const ultimoCombate = estado.cronica.findLast(
     ({ evento }) => evento.tipo === 'combate' && evento.informe.atacante === vista.yo,
   );
+  // De lo que hace el bot que juega por mí ya informa la barra.
+  if (relevado && ultimoCombate && ultimoCombate.id > visto) setVisto(ultimoCombate.id);
   const combateNuevo =
     mio && paso === 'atacar' && ultimoCombate && ultimoCombate.id > visto ? ultimoCombate : null;
   const resultado = useMemo(
@@ -328,19 +332,26 @@ export function Partida({ cliente, estado, vista }: Props) {
             mirado
               ? MAPA[mirado].nombre
               : ((ultimaAjena && textoEvento(ultimaAjena.evento, vista)) ??
-                `${activo?.apodo ?? 'Otra persona'} está pensando`)
+                (relevado ? 'Un bot juega tu turno' : `${activo?.apodo ?? 'Otra persona'} está pensando`))
           }
           detalle={
             mirado ? (
               <Ficha vista={vista} id={mirado} />
             ) : (
-              'Mientras tanto puedes mirar el mapa y negociar.'
+              <span className={turno.nota ? 'text-ocaso' : ''}>
+                {turno.nota ??
+                  (relevado
+                    ? 'Pulsa «Volver a jugar» para seguir tú.'
+                    : 'Mientras tanto puedes mirar el mapa y negociar.')}
+              </span>
             )
           }
           pasos={
             <p className="flex min-h-9 items-center gap-2 text-[17px] estrecha:min-h-11">
               {activo && <Simbolo asiento={activo.asiento} tamano={18} />}
-              <span className="truncate">Juega {activo?.apodo}</span>
+              <span className="truncate">
+                {relevado ? 'Juega un bot por ti' : `Juega ${activo?.apodo}`}
+              </span>
               {activo?.esBot && <EtiquetaBot />}
             </p>
           }

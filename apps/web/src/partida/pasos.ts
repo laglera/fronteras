@@ -82,6 +82,10 @@ export function motivoVacio(vista: VistaPartida, opciones: Opciones, paso: Paso)
   }
 }
 
+/** Si ya se ha atacado o movido en este turno: al empezarlo no queda ninguna tropa agotada. */
+export const haActuado = (vista: VistaPartida) =>
+  Object.values(vista.territorios).some((t) => t.dueno === vista.yo && t.agotadas > 0);
+
 /** Avanza hasta `paso` o, si no hay nada que hacer en él, hasta el siguiente que sirva de algo. */
 export function avanzarA(vista: VistaPartida, opciones: Opciones, paso: Paso) {
   const saltados: string[] = [];

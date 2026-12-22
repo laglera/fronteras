@@ -78,7 +78,7 @@ const AVANCE: Cambios = {
   'no-a': { tropas: 6, fortificacion: 1, poblacion: 14 },
   'no-b': { tropas: 5 },
   'no-c': { dueno: 'j1', tropas: 11, lealtad: 45 },
-  'no-d': { tropas: 4, agotadas: 2 },
+  'no-d': { tropas: 4 },
   'no-e': { tropas: 6 },
   'ne-c': { dueno: 'j2', tropas: 2, lealtad: 45 },
   'ne-b': { tropas: 5 },

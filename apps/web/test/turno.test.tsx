@@ -3,11 +3,14 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ESCENARIOS, type Escenario } from '../src/demo/escenarios';
 import { etiquetaAtaque, fraseAtaque } from '../src/partida/pronostico';
-import { mostrar, territorio } from './mostrar';
+import { mostrar as mostrarEscenario, territorio } from './mostrar';
 
 const boton = (name: string | RegExp) => screen.getByRole('button', { name });
 const frase = (name: string | RegExp) => screen.findByRole('heading', { name });
 const etiqueta = (nombre: string) => territorio(nombre).getAttribute('aria-label') ?? '';
+
+/** Con tiempo de sobra: al agotarse se recluta solo lo marcado. */
+const mostrar = (escenario: Escenario) => mostrarEscenario({ ...escenario, segundos: 86_400 });
 
 /** Una partida de muestra con algún cambio. */
 function con(escenario: Escenario, cambiar: (partida: EstadoPartida) => void): Escenario {
@@ -196,7 +199,6 @@ describe('atacar', () => {
 
   it('con dos pactos con la misma persona, avisa de que hay que romper los dos', async () => {
     const { usuario } = mostrar(ESCENARIOS.cargado);
-    await usuario.click(boton('Ir a atacar'));
     await usuario.click(territorio('Rusia'));
     expect(screen.getByText(/Tienes dos pactos con .*: para atacar, rompe los dos\./)).toBeTruthy();
   });
@@ -252,6 +254,13 @@ describe('atacar', () => {
 });
 
 describe('mover y cambiar de paso', () => {
+  it('quien vuelve a entrar después de atacar o mover sigue en el paso 2', async () => {
+    mostrar(con(ESCENARIOS.miTurno, (p) => (p.territorios['no-e'].agotadas = 3)));
+    await frase('Elige desde dónde atacas.');
+    expect(screen.getByText('Para reclutar más, vuelve al paso 1.')).toBeTruthy();
+    expect(boton('Volver al paso 1, Reclutar')).toBeTruthy();
+  });
+
   it('propone lo que sobra y avisa solo si el origen pierde el control', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(boton('Ir a atacar'));
@@ -309,7 +318,6 @@ describe('mover y cambiar de paso', () => {
           if (t.dueno === 'j1' && t.id !== 'no-c') t.agotadas = t.tropas;
       }),
     );
-    await usuario.click(boton('Ir a atacar'));
     await usuario.click(territorio('Rusia'));
     await usuario.click(boton('Atacar'));
     await frase('No tienes tropas libres para atacar.');

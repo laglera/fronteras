@@ -5,15 +5,17 @@ import {
   type TerritorioId,
   type VistaPartida,
 } from '@fronteras/shared';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { jugadorDe } from '../jugadores';
 import { useConsultas } from '../motor/consultas';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { tropas } from '../textos';
-import { ajustar, costeDe, cupo, marcadas, poner, type Borrador } from './borrador';
+import { ajustar, costeDe, cupo, marcadas, poner, sumar, type Borrador } from './borrador';
 import {
   avanzarA,
   destinosDe,
+  haActuado,
+  motivoVacio,
   opcionesPropias,
   origenesHacia,
   type Opciones,
@@ -30,16 +32,32 @@ export interface Foco {
 
 const SIN_FOCO: Foco = { origen: null, destino: null, mirado: null };
 
+/**
+ * Con tropas marcadas, se reclutan solas cuando queda este tiempo: lo que tarda cada compra, que
+ * espera a la respuesta de la anterior, y un colchón. En una red normal cada una tarda menos de
+ * 100 ms; con 800 ms de ida y vuelta, cuatro tardan 3,3 s de los 6,2 s reservados. En el colchón
+ * cabe además volver a entrar tras un corte, que tarda algo más de 1 s.
+ */
+export const MARGEN_ENVIO = { fijoMs: 3_000, porTerritorioMs: 800 } as const;
+/** Pausa tras el último toque, ya dentro del margen, para no comprar las tropas de una en una. */
+const PAUSA_ENVIO_MS = 600;
+
 /** Acción que se espera del servidor y lo que se hará después si la acepta. */
 interface Envio {
   accion: Accion;
+  /** Turno en el que se dio. */
+  numero: number;
   /** Acciones cumplidas antes de enviarla. */
   cumplidas: number;
-  luego: 'atacar' | 'terminar' | null;
+  luego: Luego | null;
 }
+
+/** «seguir» compra lo marcado sin cambiar de paso, porque se acaba el tiempo. */
+type Luego = 'atacar' | 'terminar' | 'seguir';
 
 interface EstadoTurno {
   numero: number;
+  mio: boolean;
   paso: Paso;
   foco: Foco;
   /** null: la cantidad propuesta. */
@@ -48,18 +66,27 @@ interface EstadoTurno {
   /** Aviso breve del paso: por qué se ha saltado otro o qué orden no se ha hecho. */
   nota: string | null;
   envio: Envio | null;
+  /** Lo que quedó marcado y sin comprar al acabar el turno. */
+  sinReclutar: Borrador;
 }
 
-function empezar(vista: VistaPartida, opciones: Opciones): EstadoTurno {
-  const { paso, saltado } = avanzarA(vista, opciones, 'reclutar');
+/** Al llegar el turno, al recargar la página en mitad de él o al relevar al bot que lo jugaba. */
+function empezar(vista: VistaPartida, opciones: Opciones, mio: boolean): EstadoTurno {
+  // Quien ya ha atacado o movido no vuelve al paso 1 sin pedirlo.
+  const retomado = haActuado(vista);
+  const { paso, saltado } = avanzarA(vista, opciones, retomado ? 'atacar' : 'reclutar');
+  const puedeReclutar = retomado && motivoVacio(vista, opciones, 'reclutar') === null;
+  const nota = puedeReclutar ? 'Para reclutar más, vuelve al paso 1.' : saltado;
   return {
     numero: vista.turno.numero,
+    mio,
     paso,
     foco: SIN_FOCO,
     cantidad: null,
     borrador: new Map(),
-    nota: saltado,
+    nota: mio ? nota : null,
     envio: null,
+    sinReclutar: new Map(),
   };
 }
 
@@ -81,21 +108,29 @@ export type Turno = ReturnType<typeof useTurno>;
 /** El turno propio, paso a paso: qué se ha elegido, qué está sin enviar y qué se espera. */
 export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: VistaPartida) {
   const consultas = useConsultas();
-  const mio = vista.turno.jugadorId === vista.yo;
+  const sustituido = estado.sala?.participantes.find((p) => p.id === vista.yo)?.sustituidoPorBot;
+  const mio = vista.turno.jugadorId === vista.yo && !sustituido;
   const opciones = useMemo(() => opcionesPropias(consultas, vista), [consultas, vista]);
 
-  const [guardado, setTurno] = useState(() => empezar(vista, opciones));
+  const [guardado, setTurno] = useState(() => empezar(vista, opciones, mio));
   let turno = guardado;
-  if (turno.numero !== vista.turno.numero) {
-    // Quien mira un territorio en el turno de otro no lo pierde porque pase al siguiente.
+  if (turno.numero !== vista.turno.numero || turno.mio !== mio) {
+    const { borrador, envio, sinReclutar, mio: era } = turno;
     const { mirado } = turno.foco;
-    turno = empezar(vista, opciones);
-    if (!mio) turno.foco = { ...SIN_FOCO, mirado };
+    turno = {
+      ...empezar(vista, opciones, mio),
+      // La última compra puede estar aún en camino: hasta su respuesta no se sabe qué ha faltado.
+      envio: envio?.accion.tipo === 'reclutar' ? envio : null,
+      sinReclutar: era ? sumar(sinReclutar, borrador) : mio ? new Map() : sinReclutar,
+    };
+    // Quien mira un territorio en el turno de otro no lo pierde porque pase al siguiente. Lo tocado
+    // al reclutar sí: taparía lo que hacen los demás y lo que haya quedado sin comprar.
+    if (!mio && !era) turno.foco = { ...SIN_FOCO, mirado };
     setTurno(turno);
   }
   const cambiar = (cambios: Partial<EstadoTurno>) => setTurno((t) => ({ ...t, ...cambios }));
 
-  const { paso, envio, nota } = turno;
+  const { paso, envio } = turno;
   const pendiente = estado.pendiente.accion !== null;
   const ocupado = estado.conexion !== 'conectado' || pendiente || envio !== null;
 
@@ -110,6 +145,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     () => cupo(opciones, borrador, oro - reservado),
     [opciones, borrador, oro, reservado],
   );
+  const nota = turno.nota ?? (envio ? null : notaDePerdidas(turno, marcadas(borrador)));
   const foco = focoPosible(turno.foco, opciones, paso);
   const { origen, destino } = foco;
 
@@ -126,32 +162,77 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
 
   const lanzar = (accion: Accion, luego: Envio['luego'] = null) => {
     const { cumplidas } = cliente.estado();
-    if (cliente.accion(accion)) cambiar({ envio: { accion, cumplidas, luego } });
+    const { numero } = turno;
+    if (cliente.accion(accion)) cambiar({ envio: { accion, numero, cumplidas, luego } });
     else cambiar({ envio: null, nota: notaDeFallo(accion, borrador) });
   };
   const ir = (nuevo: Paso) => {
     const { paso: siguiente, saltado } = avanzarA(vista, opciones, nuevo);
-    cambiar({ paso: siguiente, nota: saltado, foco: SIN_FOCO, cantidad: null, envio: null });
+    cambiar({
+      paso: siguiente,
+      nota: saltado,
+      foco: SIN_FOCO,
+      cantidad: null,
+      envio: null,
+      borrador: new Map(),
+      sinReclutar: new Map(),
+    });
   };
-  /** Envía el borrador, de territorio en territorio, y después hace `luego`. */
-  const vaciar = (pendientes: Borrador, luego: 'atacar' | 'terminar') => {
+  /**
+   * Envía el borrador, de territorio en territorio, y después hace `luego`. `caidas` es lo que ha
+   * dejado de caber por el camino.
+   */
+  const vaciar = (pendientes: Borrador, luego: Luego, caidas = 0) => {
     const [primero] = pendientes;
     if (primero) lanzar({ tipo: 'reclutar', territorio: primero[0], tropas: primero[1] }, luego);
     else if (luego === 'terminar') lanzar({ tipo: 'terminarTurno' });
-    else ir(luego);
+    else {
+      if (luego === 'seguir')
+        cambiar({ nota: 'Quedaba poco tiempo: se han reclutado solas las tropas marcadas.' });
+      else ir(luego);
+      if (caidas) cambiar({ nota: notaDeCaidas(caidas) });
+    }
   };
 
   useLayoutEffect(() => {
     if (!envio || pendiente) return;
     const { accion, luego } = envio;
-    if (estado.cumplidas === envio.cumplidas) {
-      cambiar({ envio: null, nota: notaDeFallo(accion, borrador) });
+    const cumplida = estado.cumplidas !== envio.cumplidas;
+    if (envio.numero !== turno.numero) {
+      const { sinReclutar } = turno;
+      const comprado = cumplida && accion.tipo === 'reclutar';
+      cambiar({
+        envio: null,
+        sinReclutar: comprado
+          ? poner(
+              sinReclutar,
+              accion.territorio,
+              (sinReclutar.get(accion.territorio) ?? 0) - accion.tropas,
+            )
+          : sinReclutar,
+      });
+      return;
+    }
+    if (!cumplida) {
+      cambiar({
+        envio: null,
+        nota: notaDeFallo(accion, borrador),
+        // Rechazada con el tiempo encima: insistir impediría comprar lo demás.
+        ...(luego === 'seguir' &&
+          accion.tipo === 'reclutar' && {
+            borrador: poner(borrador, accion.territorio, 0),
+            sinReclutar: sumar(turno.sinReclutar, new Map([[accion.territorio, accion.tropas]])),
+          }),
+      });
       return;
     }
     if (accion.tipo === 'reclutar') {
-      const resto = ajustar(poner(turno.borrador, accion.territorio, 0), opciones, oro);
-      cambiar({ borrador: resto, envio: null });
-      if (luego) vaciar(resto, luego);
+      const faltan = poner(turno.borrador, accion.territorio, 0);
+      const resto = ajustar(faltan, opciones, oro);
+      const caidas = new Map([...faltan].map(([id, n]) => [id, n - (resto.get(id) ?? 0)] as const));
+      const sinReclutar = sumar(turno.sinReclutar, caidas);
+      cambiar({ borrador: resto, sinReclutar, envio: null });
+      if (luego) vaciar(resto, luego, marcadas(sinReclutar));
       return;
     }
     const movio = accion.tipo === 'atacar' || accion.tipo === 'mover';
@@ -160,10 +241,34 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [envio, pendiente, estado.cumplidas]);
 
+  // Lo marcado se compra antes de que venza el tiempo.
+  const { finTurnoMs, desfaseMs } = estado;
+  useEffect(() => {
+    if (!mio || ocupado || !borrador.size || finTurnoMs === null) return;
+    const restante = finTurnoMs - desfaseMs - Date.now();
+    const margen = MARGEN_ENVIO.fijoMs + MARGEN_ENVIO.porTerritorioMs * borrador.size;
+    const pausa = Math.min(PAUSA_ENVIO_MS, Math.max(0, restante / 4));
+    const espera = setTimeout(() => {
+      vaciar(borrador, 'seguir');
+      cambiar({
+        nota: `Queda poco tiempo: se ${marcadas(borrador) === 1 ? 'recluta' : 'reclutan'} ya ${tropas(marcadas(borrador))}.`,
+      });
+    }, Math.max(restante - margen, pausa));
+    return () => clearTimeout(espera);
+    // Las funciones cambian en cada dibujo, pero solo dependen de esto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mio, ocupado, borrador, finTurnoMs, desfaseMs]);
+
   // ---------- Toques en el mapa ----------
 
   const enfocar = (nuevo: Partial<Foco>) =>
-    cambiar({ foco: { ...SIN_FOCO, ...nuevo }, cantidad: null, nota: null });
+    cambiar({
+      foco: { ...SIN_FOCO, ...nuevo },
+      cantidad: null,
+      nota: null,
+      borrador,
+      sinReclutar: new Map(),
+    });
 
   const elegir = (id: TerritorioId) => {
     if (envio) return;
@@ -222,6 +327,19 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     },
   };
 }
+
+/** Tropas marcadas que se han quedado fuera sin que nadie las quitara. */
+function notaDePerdidas({ borrador, sinReclutar }: EstadoTurno, caben: number): string | null {
+  const perdidas = marcadas(sinReclutar);
+  if (perdidas)
+    return `El turno acabó sin reclutar ${tropas(perdidas)} que tenías ${perdidas === 1 ? 'marcada' : 'marcadas'}.`;
+  // Se ha gastado en otra pestaña o el territorio ha cambiado.
+  const sobran = marcadas(borrador) - caben;
+  return sobran > 0 ? notaDeCaidas(sobran) : null;
+}
+
+const notaDeCaidas = (n: number) =>
+  `Ya no ${n === 1 ? 'cabe' : 'caben'} ${tropas(n)} de las que tenías marcadas.`;
 
 function notaDeFallo(accion: Accion, borrador: Borrador): string | null {
   if (accion.tipo !== 'reclutar') return null;
