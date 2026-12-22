@@ -104,6 +104,8 @@ export class Persona extends Buzon {
     await this.page.getByLabel('Tu apodo').fill(this.nombre);
     await this.pulsar(this.page.getByRole('button', { name: 'Jugar con amigos' }));
     await this.page.waitForURL(/\/p\/[A-Z0-9]{6}$/);
+    // Quien entra primero es el anfitrión.
+    await this.esperar('entrar en la sala', () => this.jugadorId !== null);
     return this.page.url().split('/').at(-1)!;
   }
 
@@ -349,6 +351,15 @@ export class Persona extends Buzon {
 
   // ---------- Consultas ----------
 
+  /** Espera a tener el turno. Las otras personas terminan el suyo sin hacer nada. */
+  async esperarTurno(otras: readonly Persona[] = []): Promise<void> {
+    while (!this.leToca) {
+      const otra = otras.find((p) => p.leToca);
+      if (otra) await otra.terminarTurno();
+      else await alguienPuedeSeguir([this, ...otras]);
+    }
+  }
+
   jugador(id: JugadorId) {
     return this.vista.jugadores.find((j) => j.id === id)!;
   }
@@ -389,4 +400,15 @@ export function comprobarPronostico(p: Pronostico, informe: InformeCombate): voi
     expect(supervivientes, caso).toBeGreaterThanOrEqual(Number(rango[1] ?? rango[3]));
     expect(supervivientes, caso).toBeLessThanOrEqual(Number(rango[2] ?? rango[3]));
   }
+}
+
+/** Espera a que le toque a alguna de estas personas; los mensajes no llegan a todas a la vez. */
+export async function alguienPuedeSeguir(personas: readonly Persona[]): Promise<void> {
+  await expect
+    .poll(() => personas.some((p) => p.leToca || p.terminada), {
+      timeout: 200_000,
+      intervals: [30],
+      message: 'ninguna persona ha recibido el turno',
+    })
+    .toBe(true);
 }
