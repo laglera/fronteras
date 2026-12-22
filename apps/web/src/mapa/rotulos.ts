@@ -9,14 +9,47 @@ const ALTO_TERRITORIO = 38;
 /** Tamaño aparente, en píxeles, desde el que un país merece rótulo. */
 const TAMANO_MINIMO = 17;
 
-interface Caja {
+export interface Caja {
   x1: number;
   y1: number;
   x2: number;
   y2: number;
 }
 
-const chocan = (a: Caja, b: Caja) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+export const chocan = (a: Caja, b: Caja) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+
+export type Nivel = 'lejos' | 'medio' | 'cerca';
+
+/** Lo que ocupan en pantalla la pastilla de un territorio, con su corona, y su nombre. */
+export function cajasDe(
+  id: TerritorioId,
+  nivel: Nivel,
+  [x, y]: Punto,
+  cifras = 1,
+  capital = false,
+): { pastilla: Caja; nombre: Caja | null } {
+  const { lineas } = TERRITORIOS[id];
+  const [mitadAncho, mitadAlto] = {
+    lejos: [12 + cifras * 4, 11],
+    medio: [16 + cifras * 5.5, 15],
+    cerca: [16 + cifras * 5.5, 19],
+  }[nivel] as [number, number];
+  const corona = capital ? (nivel === 'lejos' ? 11 : 18) : 0;
+  const pastilla = {
+    x1: x - mitadAncho,
+    x2: x + mitadAncho,
+    y1: y - mitadAlto - corona,
+    y2: y + mitadAlto,
+  };
+  if (nivel === 'lejos') return { pastilla, nombre: null };
+  if (nivel === 'cerca') {
+    const ancho = 34 + lineas.join(' ').length * ANCHO_LETRA_TERRITORIO;
+    return { pastilla, nombre: { x1: x, x2: x + ancho, y1: y - 18, y2: y + 18 } };
+  }
+  const mitad = Math.max(...lineas.map((l) => l.length)) * 3.7;
+  const nombre = { x1: x - mitad, x2: x + mitad, y1: y + 18, y2: y + 14 + lineas.length * 15 };
+  return { pastilla, nombre };
+}
 
 /**
  * Territorios cuyo nombre cabe bajo su pastilla sin pisar a otro. Los demás enseñan solo sus tropas.
@@ -28,16 +61,8 @@ export function nombresQueCaben(
 ): ReadonlySet<TerritorioId> {
   const cajas = orden.map((id) => {
     const [x, y] = etiquetaDe(id, false).map((n) => n * escala) as [number, number];
-    const { lineas } = TERRITORIOS[id];
-    const mitad = Math.max(...lineas.map((l) => l.length)) * 3.7;
-    const pastilla: Caja = { x1: x - 21, x2: x + 21, y1: y - 14, y2: y + 14 };
-    const nombre: Caja = {
-      x1: x - mitad,
-      x2: x + mitad,
-      y1: y + 18,
-      y2: y + 14 + lineas.length * 15,
-    };
-    return { id, pastilla, nombre };
+    const { pastilla, nombre } = cajasDe(id, 'medio', [x, y]);
+    return { id, pastilla, nombre: nombre! };
   });
   const puestos: typeof cajas = [];
   for (const c of cajas) {
