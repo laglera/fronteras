@@ -46,7 +46,8 @@ type MensajeDe<T extends MensajeCliente['t']> = Extract<MensajeCliente, { t: T }
 type SalaEmpezada = Sala & { estado: EstadoPartida };
 
 const IDS: readonly JugadorId[] = ['j1', 'j2', 'j3', 'j4'];
-const APODOS_BOT = ['Bot Ámbar', 'Bot Cobalto', 'Bot Jade', 'Bot Carmín'];
+/** Sin nombres de color, que se confundirían con el del asiento. */
+const APODOS_BOT = ['Bot Lince', 'Bot Búho', 'Bot Zorro', 'Bot Tejón'];
 
 /**
  * Antes de empezar, tiempo que se guarda el sitio de quien se desconecta. Después lo pierde solo
