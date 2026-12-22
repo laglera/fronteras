@@ -71,7 +71,7 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
               valor={yo.comida}
               nota={conSigno(yo.prevision.comida)}
               previsto
-              malo={yo.prevision.comida < 0 || yo.prevision.hambre}
+              malo={yo.prevision.hambre}
             />
           </>
         )}
@@ -85,7 +85,7 @@ function Dato(p: {
   valor: number;
   nota: string;
   previsto?: boolean;
-  /** Va a menos: se marca con algo más que el color. */
+  /** Trae consecuencias: se marca con algo más que el color. */
   malo?: boolean;
 }) {
   return (
