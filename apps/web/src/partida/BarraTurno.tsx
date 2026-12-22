@@ -208,7 +208,7 @@ function ControlesRecluta(p: { vista: VistaPartida; turno: Turno; id: Territorio
   const { turno, id } = p;
   const { oroPorNivel, nivelMaximo } = BALANCE.fortificar;
   const nivel = id ? p.vista.territorios[id].fortificacion : nivelMaximo;
-  const falta = oroPorNivel - turno.oroLibre;
+  const { quita, falta } = id ? turno.fortificacion(id) : { quita: 0, falta: 0 };
   return (
     <>
       {id && turno.borrador.has(id) && (
@@ -236,12 +236,13 @@ function ControlesRecluta(p: { vista: VistaPartida; turno: Turno; id: Territorio
         <BotonSeguro
           asunto={`${id}-${nivel}`}
           ocupado={turno.ocupado || falta > 0}
-          className="boton-orden estrecha:flex-[1.5]"
+          // Con las tropas que se quitan, el texto debe seguir cabiendo en dos líneas de un móvil.
+          className={`boton-orden ${quita ? 'text-balance estrecha:flex-[1.8] estrecha:px-1 estrecha:text-sm estrecha:leading-[17px]' : 'estrecha:flex-[1.5]'}`}
           alPulsar={() => turno.fortificar(id)}
         >
           {falta > 0
             ? `Fortificar: ${falta === 1 ? 'falta' : 'faltan'} ${falta} de oro`
-            : `Fortificar por ${oroPorNivel} de oro`}
+            : `Fortificar por ${oroPorNivel} de oro${quita ? ` (quita ${tropas(quita)})` : ''}`}
         </BotonSeguro>
       )}
     </>

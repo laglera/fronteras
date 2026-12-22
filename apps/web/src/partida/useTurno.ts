@@ -60,6 +60,8 @@ interface Envio {
   /** Acciones cumplidas antes de enviarla. */
   cumplidas: number;
   luego: Luego | null;
+  /** Lo marcado antes de darla, si para darla se ha quitado algo. */
+  devolver?: Borrador;
 }
 
 /** «seguir» compra lo marcado sin cambiar de paso, porque se acaba el tiempo. */
@@ -175,11 +177,21 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
 
   // ---------- Envíos ----------
 
-  const lanzar = (accion: Accion, luego: Envio['luego'] = null) => {
+  const lanzar = (accion: Accion, luego: Envio['luego'] = null): boolean => {
     const { cumplidas } = cliente.estado();
     const { numero } = turno;
-    if (cliente.accion(accion)) cambiar({ envio: { accion, numero, cumplidas, luego } });
+    const enviada = cliente.accion(accion);
+    if (enviada) cambiar({ envio: { accion, numero, cumplidas, luego } });
     else cambiar({ envio: null, nota: notaDeFallo(accion, borrador) });
+    return enviada;
+  };
+  /** Tropas de ese mismo territorio que hay que dejar de marcar para que llegue el oro. */
+  const fortificacion = (id: TerritorioId) => {
+    const falta = BALANCE.fortificar.oroPorNivel - (oro - reservado - costeDe(borrador));
+    const aqui = borrador.get(id) ?? 0;
+    const quita = Math.max(0, Math.ceil(falta / BALANCE.reclutar.oroPorTropa));
+    if (quita <= aqui) return { quita, falta: 0 };
+    return { quita: 0, falta: falta - aqui * BALANCE.reclutar.oroPorTropa };
   };
   const ir = (nuevo: Paso) => {
     const { paso: siguiente, saltado } = avanzarA(vista, opciones, nuevo);
@@ -232,6 +244,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
       cambiar({
         envio: null,
         nota: notaDeFallo(accion, borrador),
+        ...(envio.devolver && { borrador: envio.devolver }),
         // Rechazada con el tiempo encima: insistir impediría comprar lo demás.
         ...(luego === 'seguir' &&
           accion.tipo === 'reclutar' && {
@@ -327,7 +340,17 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     quitar: (id: TerritorioId) =>
       cambiar({ borrador: poner(borrador, id, (borrador.get(id) ?? 0) - 1), nota: null }),
     deshacer: () => cambiar({ borrador: new Map(), foco: SIN_FOCO, nota: null }),
-    fortificar: (territorio: TerritorioId) => lanzar({ tipo: 'fortificar', territorio }),
+    /** Qué cuesta fortificar un territorio, además del oro: tropas marcadas en él o nada. */
+    fortificacion,
+    fortificar: (territorio: TerritorioId) => {
+      const { quita } = fortificacion(territorio);
+      if (!lanzar({ tipo: 'fortificar', territorio }) || !quita) return;
+      setTurno((t) => ({
+        ...t,
+        borrador: poner(borrador, territorio, (borrador.get(territorio) ?? 0) - quita),
+        envio: t.envio && { ...t.envio, devolver: borrador },
+      }));
+    },
     /** Vuelve a un paso ya dado, aunque no quede nada que hacer en él. */
     volver: (anterior: Paso) =>
       cambiar({ paso: anterior, nota: null, foco: SIN_FOCO, cantidad: null }),

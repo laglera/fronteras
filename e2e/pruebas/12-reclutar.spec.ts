@@ -5,6 +5,7 @@ import {
   TERRITORIO_IDS,
   type Accion,
   type EstadoPartida,
+  type TerritorioId,
   type VistaPartida,
 } from '@fronteras/shared';
 import { expect } from '@playwright/test';
@@ -127,6 +128,42 @@ test('se fortifica desde el paso de reclutar y su oro cuenta', async ({ browser 
   // Con lo que queda se recluta lo que dice el motor, ni más ni menos.
   const { maximo } = motor.opcionesTerritorio(ana.vista, ana.jugadorId!, capital!).reclutar;
   await ana.reclutar([{ territorio: capital!, tropas: maximo }]);
+  comprobarLimpieza([ana]);
+});
+
+test('al fortificar sin oro libre se quitan solo las tropas necesarias de ese territorio', async ({
+  browser,
+}) => {
+  const ana = await Persona.nueva(browser, 'Ana', MOVIL);
+  await empezarPartida([ana], 3);
+  await ana.esperarTurno();
+  const yo = ana.jugador(ana.jugadorId!);
+  const capital = yo.capital!;
+  const { oroPorTropa } = BALANCE.reclutar;
+  const { oroPorNivel } = BALANCE.fortificar;
+  const maximoDe = (id: TerritorioId) =>
+    motor.opcionesTerritorio(ana.vista, yo.id, id).reclutar.maximo;
+  // Se llena la capital y se gasta en otros lo justo para que no llegue el oro.
+  const enCapital = maximoDe(capital);
+  const [otro] = misTerritorios(ana).filter((id) => id !== capital && maximoDe(id) > 1);
+  let enOtro = 1;
+  const libre = () => yo.oro - (enCapital + enOtro) * oroPorTropa;
+  while (libre() >= oroPorNivel) enOtro++;
+  expect(enOtro, 'cabe en un solo territorio').toBeLessThanOrEqual(maximoDe(otro!));
+  const quita = Math.ceil((oroPorNivel - libre()) / oroPorTropa);
+  const { height } = (await ana.barra.boundingBox())!;
+  await ana.marcar([
+    { territorio: otro!, tropas: enOtro },
+    { territorio: capital, tropas: enCapital },
+  ]);
+  await ana.foto('fortificar-quitando-tropas');
+  expect((await ana.barra.boundingBox())!.height, 'la barra no crece').toBe(height);
+  await ana.pulsarDeLaBarra(
+    `Fortificar por ${oroPorNivel} de oro (quita ${quita} ${quita === 1 ? 'tropa' : 'tropas'})`,
+  );
+  await expect.poll(() => ana.vista.territorios[capital].fortificacion).toBe(1);
+  await ana.comprobarMarcadas(capital, enCapital - quita);
+  await ana.comprobarMarcadas(otro!, enOtro);
   comprobarLimpieza([ana]);
 });
 

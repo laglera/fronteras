@@ -144,17 +144,43 @@ describe('reclutar', () => {
     expect(screen.queryByText(HAMBRE)).toBeNull();
   });
 
-  it('fortifica con el oro que no está marcado y conserva lo marcado', async () => {
+  it('al fortificar quita solo las tropas que hacen falta de ese territorio, y lo dice antes', async () => {
+    const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
+    for (let i = 0; i < 2; i++) await usuario.click(territorio('Canadá Este'));
+    await usuario.click(territorio('Canadá Oeste'));
+    // Quedan 8 de oro: no hay que quitar nada.
+    expect(boton('Fortificar por 6 de oro')).toBeTruthy();
+    for (let i = 0; i < 2; i++) await usuario.click(territorio('Canadá Oeste'));
+    await usuario.click(boton('Fortificar por 6 de oro (quita 1 tropa)'));
+    expect(acciones.mock.calls).toEqual([[{ tipo: 'fortificar', territorio: 'no-a' }]]);
+    await frase('4 tropas marcadas: sin oro para más.');
+    expect(etiqueta('Canadá Oeste')).toContain('2 tropas marcadas');
+    expect(etiqueta('Canadá Este')).toContain('2 tropas marcadas');
+    await waitFor(() => expect(boton('Reclutar 4 e ir a atacar').ariaDisabled).not.toBe('true'));
+  });
+
+  it('no fortifica con el oro de lo marcado en otros territorios', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     for (let i = 0; i < 4; i++) await usuario.click(territorio('Canadá Este'));
+    await usuario.click(territorio('EE. UU. Este'));
     await usuario.click(territorio('Canadá Oeste'));
-    await usuario.click(boton('Fortificar: faltan 2 de oro'));
+    // Quedan 2 de oro y otros 2 marcados aquí.
+    const fortificar = boton('Fortificar: faltan 2 de oro');
+    expect(fortificar.getAttribute('aria-disabled')).toBe('true');
+    await usuario.click(fortificar);
     expect(acciones).not.toHaveBeenCalled();
-    await usuario.click(boton('Quitar una tropa de Canadá Oeste'));
-    await usuario.click(boton('Fortificar por 6 de oro'));
-    expect(acciones).toHaveBeenLastCalledWith({ tipo: 'fortificar', territorio: 'no-a' });
-    await frase('4 tropas marcadas: sin oro para más.');
-    expect(boton('Reclutar 4 e ir a atacar')).toBeTruthy();
+    expect(etiqueta('Canadá Oeste')).toContain('1 tropa marcada');
+    expect(etiqueta('Canadá Este')).toContain('4 tropas marcadas');
+  });
+
+  it('si no se llega a fortificar, vuelve lo que se había quitado', async () => {
+    const { usuario, enviar, acciones } = mostrar(ESCENARIOS.miTurno);
+    for (let i = 0; i < 5; i++) await usuario.click(territorio('Canadá Oeste'));
+    // El servidor la rechaza: ese territorio no es de quien juega.
+    acciones.mockImplementationOnce(() => enviar({ tipo: 'fortificar', territorio: 'se-a' }));
+    await usuario.click(boton('Fortificar por 6 de oro (quita 1 tropa)'));
+    expect(etiqueta('Canadá Oeste')).toContain('4 tropas marcadas');
+    await waitFor(() => expect(etiqueta('Canadá Oeste')).toContain('5 tropas marcadas'));
   });
 
   it('si una compra falla, conserva el resto y dice cuál no se ha hecho', async () => {
