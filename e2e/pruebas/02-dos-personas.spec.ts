@@ -18,7 +18,7 @@ test('dos personas: sin pactos y hasta el final', async ({ browser }) => {
     expect(p.vista.jugadores.map((j) => j.esBot)).toEqual([false, false]);
     await p.abrirPactos();
     await expect(p.panel('Pactos')).toContainText(
-      'Quedáis dos jugadores, así que ya no hay pactos.',
+      'Con dos jugadores no hay pactos.',
     );
     await expect(p.panel('Pactos').getByRole('button', { name: /^Proponer/ })).toHaveCount(0);
     if (p === ana) await p.foto('dos-sin-pactos');

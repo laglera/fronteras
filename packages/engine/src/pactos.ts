@@ -82,7 +82,7 @@ export function errorDeFirma(
   tipo: TipoPacto,
 ): ErrorMotor | null {
   if (!hayPactos(tablero)) {
-    return error('pactosNoDisponibles', 'Quedáis dos jugadores, así que ya no hay pactos.');
+    return error('pactosNoDisponibles', 'Con dos jugadores no hay pactos.');
   }
   if (yo === otro) return error('jugadorDesconocido', 'No puedes firmar un pacto contigo.');
   const rival = buscarJugador(tablero, otro);

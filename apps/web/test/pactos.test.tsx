@@ -80,7 +80,7 @@ describe('pactos', () => {
     const dos: Escenario = ESCENARIOS.dos;
     const { usuario } = mostrar(dos);
     await usuario.click(screen.getByRole('button', { name: /^Pactos/ }));
-    expect(panel().getAllByText(/ya no hay pactos/)).toHaveLength(1);
+    expect(panel().getAllByText(/no hay pactos/)).toHaveLength(1);
     expect(panel().queryByRole('button', { name: /^Proponer/ })).toBeNull();
   });
 });
