@@ -1,3 +1,4 @@
+import { BALANCE } from '@fronteras/shared';
 import { useSyncExternalStore } from 'react';
 import { guardarAvisos, leerAvisos } from '../red/almacen';
 import type { Paso } from './pasos';
@@ -6,10 +7,20 @@ import type { Paso } from './pasos';
  * Avisos de la primera partida: uno por paso, hasta que se hace lo que dice o se cierra.
  */
 
-export const AVISOS: Record<Paso, { titulo: string; texto: string }> = {
+const { territoriosParaGanar, rondas } = BALANCE.partida;
+
+interface AvisoPaso {
+  /** Para qué se juega: solo en el primero. */
+  objetivo?: string;
+  titulo: string;
+  texto: string;
+}
+
+export const AVISOS: Record<Paso, AvisoPaso> = {
   reclutar: {
+    objetivo: `Ganas con ${territoriosParaGanar} territorios o con más puntos tras ${rondas} rondas.`,
     titulo: 'Toca uno de tus territorios',
-    texto: 'Cada toque suma una tropa. Con más tropas atacas y te defiendes mejor.',
+    texto: 'Cada toque suma una tropa.',
   },
   atacar: {
     titulo: 'Toca desde dónde atacas',

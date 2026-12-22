@@ -33,8 +33,12 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
       ref={ref}
       className="absolute inset-x-0 top-0 z-20 flex min-h-15 flex-wrap items-center justify-between gap-x-6 gap-y-1.5 bg-noche px-6 py-2 estrecha:gap-x-3 estrecha:px-3 baja:min-h-0 baja:flex-nowrap baja:py-1"
     >
-      <div className="flex min-w-0 items-baseline gap-3 estrecha:flex-1 estrecha:basis-0 estrecha:gap-2 baja:flex-none">
-        <p className="min-w-0 truncate text-xl font-bold estrecha:text-lg baja:max-w-36" aria-live="polite">
+      <div className="flex min-w-0 items-baseline gap-3 estrecha:min-h-10 estrecha:flex-1 estrecha:basis-0 estrecha:items-center estrecha:gap-2 baja:min-h-0 baja:flex-none">
+        <p
+          // En un móvil, el nombre baja a otra línea antes que cortarse.
+          className="min-w-0 truncate text-xl font-bold estrecha:line-clamp-2 estrecha:text-lg estrecha:leading-5 estrecha:whitespace-normal baja:block baja:max-w-36 baja:whitespace-nowrap"
+          aria-live="polite"
+        >
           {mio ? 'Tu turno' : `Turno de ${activo ? nombreCorto(activo) : '…'}`}
         </p>
         {segundos !== null && (
@@ -131,7 +135,8 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
   const descripcion = [
     `${nombreSimbolo(j.asiento)}: ${j.id === vista.yo ? 'Tú' : j.apodo}`,
     j.esBot && 'Bot',
-    plural(j.numTerritorios, 'territorio', 'territorios'),
+    plural(j.numTerritorios, 'territorio', 'territorios') +
+      (j.id === vista.yo ? ` de los ${BALANCE.partida.territoriosParaGanar} que dan la victoria` : ''),
     situacion,
     ...pactos.map((p) => NOMBRE_PACTO[p.tipo]),
   ];
@@ -150,23 +155,25 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
         >
           {j.id === vista.yo ? 'Tú' : nombreCorto(j)}
         </span>
-        <b>{j.numTerritorios}</b>
-        {(j.esBot || situacion || pactos.length > 0) && (
-          <span className="flex min-w-0 items-center gap-1.5 text-[15px] estrecha:w-full estrecha:gap-1 estrecha:text-[13px] baja:w-auto">
-            {j.esBot && <EtiquetaBot claro={turno} />}
-            {situacion && <span className="truncate">{situacion}</span>}
-            {pactos.map((p) => (
-              <span
-                key={p.id}
-                className="flex min-w-0 items-center gap-1"
-                title={NOMBRE_PACTO[p.tipo]}
-              >
-                <IconoPacto tipo={p.tipo} />
-                <span className="truncate max-xl:hidden">{NOMBRE_PACTO[p.tipo]}</span>
-              </span>
-            ))}
-          </span>
-        )}
+        {/* En un móvil, debajo: así cabe el nombre. */}
+        <span className="flex min-w-0 items-center gap-1.5 text-[15px] estrecha:w-full estrecha:gap-1 estrecha:text-[13px] baja:w-auto">
+          <b className="shrink-0 text-lg estrecha:text-[15px] estrecha:leading-5">
+            {j.numTerritorios}
+            {j.id === vista.yo && ` de ${BALANCE.partida.territoriosParaGanar}`}
+          </b>
+          {j.esBot && <EtiquetaBot claro={turno} />}
+          {situacion && <span className="truncate">{situacion}</span>}
+          {pactos.map((p) => (
+            <span
+              key={p.id}
+              className="flex min-w-0 items-center gap-1"
+              title={NOMBRE_PACTO[p.tipo]}
+            >
+              <IconoPacto tipo={p.tipo} />
+              <span className="truncate max-xl:hidden">{NOMBRE_PACTO[p.tipo]}</span>
+            </span>
+          ))}
+        </span>
       </button>
     </li>
   );

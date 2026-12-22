@@ -1,6 +1,6 @@
-import { TERRITORIO_IDS } from '@fronteras/shared';
+import { TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
-import { acercar, asegurar, encuadrar, limitar, verMundo, type Zona } from '../src/mapa/camara';
+import { acercar, asegurar, contorno, encuadrar, limitar, verMundo, type Zona } from '../src/mapa/camara';
 import { MUNDO, TERRITORIOS, type Punto } from '../src/mapa/datos';
 import { masCercano } from '../src/mapa/Mapamundi';
 
@@ -38,6 +38,35 @@ describe('cámara', () => {
     const australia = TERRITORIOS['se-a'].etiqueta;
     const d = asegurar(c, [australia], MOVIL, 40);
     expect(australia[0] * d.s + d.x).toBeLessThanOrEqual(350.5);
+  });
+});
+
+describe('lo que flota sobre el mapa de un móvil', () => {
+  // Con una propuesta y el resumen arriba, y el aviso de la primera partida y los botones abajo.
+  const ZONA: Zona = {
+    ancho: 390,
+    alto: 844,
+    arriba: 103,
+    abajo: 233,
+    aire: { arriba: 132, abajo: 168 },
+  };
+  const MARGEN = { x: 56, arriba: 48 + 76, abajo: 46 + 168 };
+
+  it('no tapa ningún territorio encuadrado, tampoco los del borde del mundo', () => {
+    for (const id of TERRITORIO_IDS)
+      for (const ids of [[id], [id, VECINOS[id][0]!], [id, ...VECINOS[id]]]) {
+        const puntos = ids.map((t) => TERRITORIOS[t].etiqueta);
+        const inicial = verMundo(ZONA);
+        for (const c of [
+          encuadrar(contorno(puntos), ZONA, MARGEN, 1.6),
+          asegurar({ ...inicial, s: 1.6 }, puntos, ZONA, MARGEN),
+        ])
+          for (const [, y] of puntos) {
+            const enPantalla = y * c.s + c.y;
+            expect([ids, enPantalla >= 103 + 76 + 20]).toEqual([ids, true]);
+            expect([ids, enPantalla <= 844 - 233 - 168 - 16]).toEqual([ids, true]);
+          }
+      }
   });
 });
 

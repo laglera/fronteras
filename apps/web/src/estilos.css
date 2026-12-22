@@ -216,6 +216,7 @@
   top: calc(50% - 32px);
   left: calc(50% - 13px);
   width: 26px;
+  height: auto;
 }
 .rotulo .nombre {
   position: absolute;
@@ -236,6 +237,16 @@
   box-shadow:
     0 0 0 1.5px var(--color-noche),
     0 0 0 5px #fff;
+}
+/* De donde sale lo que hace otro jugador. */
+.rotulo[data-origen] {
+  z-index: 1;
+}
+.rotulo[data-origen] .pastilla {
+  box-shadow:
+    0 0 0 1.5px var(--color-noche),
+    0 0 0 5px #fff,
+    0 0 0 7px var(--color-noche);
 }
 .rotulo:focus-visible {
   box-shadow: none;
@@ -351,6 +362,27 @@
   width: 0;
   height: 0;
   pointer-events: none;
+}
+.aviso-pie {
+  position: absolute;
+  right: 12px;
+  left: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-noche);
+  box-shadow: 0 0 0 2px var(--color-noche);
+  pointer-events: none;
+}
+.aviso-pie .boton {
+  flex-shrink: 0;
+  color: #fff;
+  pointer-events: auto;
 }
 .aviso-mapa .union {
   clip-path: inset(-2px -2px -2px 18px);

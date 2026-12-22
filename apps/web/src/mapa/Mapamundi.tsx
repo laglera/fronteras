@@ -15,9 +15,9 @@ import {
   type KeyboardEvent,
   type Ref,
 } from 'react';
-import { usePantallaEstrecha } from '../ganchos';
+import { usePantallaBaja, usePantallaEstrecha } from '../ganchos';
 import { colorDe, jugadorDe, Simbolo, sobreColorDe } from '../jugadores';
-import { IconoAviso } from '../partida/Iconos';
+import { IconoAviso, IconoCapital, IconoMiZona, IconoMundo } from '../partida/Iconos';
 import { plural, tropas } from '../textos';
 import {
   contorno,
@@ -27,6 +27,7 @@ import {
   useCamara,
   verMundo,
   type ControlMapa,
+  type Margen,
   type Zona,
 } from './camara';
 import {
@@ -86,16 +87,18 @@ export interface Notas {
   /** Territorios con problemas y cuáles son. */
   alertas?: ReadonlyMap<TerritorioId, string>;
   /** Explicación junto a lo que hay que tocar. */
-  aviso?: { titulo: string; texto: string; alCerrar: () => void };
+  aviso?: { objetivo?: string; titulo: string; texto: string; alCerrar: () => void };
   /** Qué significa que un territorio esté activo, para quien no ve el brillo. */
   activo?: string;
 }
 
 const SIN_NOTAS: Notas = {};
 const NINGUNO: ReadonlySet<TerritorioId> = new Set();
-const AVISO = { ancho: 284, alto: 132 };
+const AVISO = { ancho: 284, alto: 116 };
+/** Lo que crece el aviso que dice también cómo se gana. */
+const ALTO_OBJETIVO = 40;
 /** En un móvil en horizontal, con el botón al lado. */
-const AVISO_BAJO = { ancho: 400, alto: 84 };
+const AVISO_BAJO = { ancho: 400, alto: 66 };
 const ANCHO_RESULTADO = 250;
 const cajaResultado = ({ titulo }: ResultadoMapa) => ({
   ancho: ANCHO_RESULTADO,
@@ -114,39 +117,68 @@ interface Props {
   /** Píxeles que tapan las barras. */
   arriba?: number;
   abajo?: number;
+  /** Alto de lo que flota pegado a la barra de arriba, además de ella. */
+  sobre?: number;
   control?: Ref<ControlMapa>;
 }
 
 /** En una pantalla estrecha se empieza sobre los territorios propios. */
-function encuadrePropio(ids: readonly TerritorioId[]) {
-  return (zona: Zona) => {
-    const { x1, x2, y1, y2 } = contorno(ids.map((id) => TERRITORIOS[id].etiqueta));
-    const r = { x1: x1 - 50, x2: x2 + 50, y1: y1 - 45, y2: y2 + 55 };
-    return encuadrar(r, zona, 0, ESCALA_PROPIA);
-  };
-}
+const encuadrePropio = (ids: readonly TerritorioId[], margen: Margen) => (zona: Zona) =>
+  encuadrar(contorno(ids.map((id) => TERRITORIOS[id].etiqueta)), zona, margen, ESCALA_PROPIA);
+
+/** En un móvil, franja de botones que flotan sobre la barra de abajo, con su aire. */
+const FRANJA = 56;
+/** En un móvil en vertical, el aviso va encima de esa franja, a todo lo ancho. */
+const ALTO_AVISO_MOVIL = 112;
+/** Lo que más puede flotar sobre el mapa de un móvil: el resumen, una propuesta y el aviso. */
+const AIRE_VERTICAL = { arriba: 132, abajo: FRANJA + ALTO_AVISO_MOVIL };
+const AIRE_HORIZONTAL = { arriba: 0, abajo: FRANJA };
+/** Lo que necesitan alrededor de su centro la pastilla de un territorio y su nombre. */
+const AIRE_ROTULO = { x: 56, arriba: 48, abajo: 46 };
 
 export function Mapamundi(props: Props) {
   const { vista, alElegir, seleccion = null, enfoque = SIN_ENFOQUE, jugada = null } = props;
-  const { arriba = 0, abajo = 0, notas = SIN_NOTAS, resultado = null } = props;
+  const { arriba = 0, abajo = 0, sobre = 0, notas = SIN_NOTAS, resultado = null } = props;
   const marco = useRef<HTMLDivElement>(null);
   const capa = useRef<HTMLDivElement>(null);
   const imagen = useFondo('dia');
   const estrecha = usePantallaEstrecha();
+  const baja = usePantallaBaja();
 
   const propios = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo).join();
+  const avisando = notas.aviso !== undefined && !resultado;
+  /** El aviso ocupa el pie del mapa en vez de ponerse junto a un territorio. */
+  const avisoAbajo = estrecha && !baja;
+  const margen = useMemo<Margen>(
+    () =>
+      estrecha
+        ? {
+            x: AIRE_ROTULO.x,
+            // En horizontal, lo que flota arriba se va al primer toque: no hay alto que darle.
+            arriba: AIRE_ROTULO.arriba + (baja ? 0 : sobre),
+            abajo:
+              FRANJA +
+              // En un móvil en horizontal no hay alto para dejar libre también el nombre.
+              (baja ? 18 : AIRE_ROTULO.abajo) +
+              (avisoAbajo && avisando ? ALTO_AVISO_MOVIL : 0),
+          }
+        : { x: 56, arriba: 56, abajo: 56 },
+    [estrecha, baja, sobre, avisoAbajo, avisando],
+  );
   const encuadreInicial = useMemo(
     () =>
       estrecha && alElegir && propios
-        ? encuadrePropio(propios.split(',') as TerritorioId[])
+        ? encuadrePropio(propios.split(',') as TerritorioId[], margen)
         : verMundo,
     // Solo cuenta lo que se tiene al abrir la partida: ganar terreno no mueve el mapa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [estrecha, alElegir === undefined, propios === ''],
+    [estrecha, alElegir === undefined, propios === '', margen],
   );
   const { fija, zona, enMundo, gestos, control } = useCamara(marco, capa, {
     arriba,
     abajo,
+    margen,
+    aire: !estrecha || !alElegir ? undefined : baja ? AIRE_HORIZONTAL : AIRE_VERTICAL,
     encuadreInicial,
   });
   useEffect(() => {
@@ -191,19 +223,23 @@ export function Mapamundi(props: Props) {
     },
     [cerca, fija],
   );
-  const { etiquetas } = notas;
+  const { etiquetas, refuerzos } = notas;
   const { activos } = enfoque;
-  const avisando = notas.aviso !== undefined && !resultado;
-  const colocando = resultado !== null || !!etiquetas?.size || avisando;
+  const avisoJunto = avisando && !avisoAbajo;
+  const colocando = resultado !== null || !!etiquetas?.size || avisoJunto;
   const escena = useMemo<Escena | null>(() => {
     if (!colocando) return null;
     const cajas = TERRITORIO_IDS.map((id) => {
       const { tropas: n, dueno } = vista.territorios[id];
       const capital = jugadorDe(vista, dueno)?.capital === id;
-      return [id, cajasDe(id, nivel, enPantalla(id), String(n).length, capital)] as const;
+      const cajas = cajasDe(id, nivel, enPantalla(id), String(n).length, capital);
+      const refuerzo = refuerzos?.get(id);
+      if (refuerzo) cajas.pastilla.x2 += 24 + 9 * String(refuerzo).length;
+      return [id, cajas] as const;
     });
     const { ancho, alto } = zona;
     const lado = estrecha ? 16 : 24;
+    const mitad = ancho / 2;
     const suelo = alto - abajo - (estrecha ? 12 : 20);
     return {
       pastillas: new Map(cajas.map(([id, c]) => [id, c.pastilla])),
@@ -213,13 +249,21 @@ export function Mapamundi(props: Props) {
         ),
       ),
       botones: [
-        { x1: ancho - lado - 44, x2: ancho - lado, y1: suelo - 89, y2: suelo },
-        { x1: 0, x2: estrecha ? 240 : 510, y1: suelo - 44, y2: suelo },
-        { x1: 0, x2: lado + 180, y1: arriba, y2: arriba + (estrecha ? 60 : 72) },
+        ...(estrecha
+          ? [
+              { x1: 0, x2: 112, y1: suelo - 44, y2: suelo },
+              { x1: ancho - lado - 145, x2: ancho, y1: suelo - 44, y2: suelo },
+            ]
+          : [
+              { x1: 0, x2: 510, y1: suelo - 44, y2: suelo },
+              { x1: ancho - lado - 44, x2: ancho - lado, y1: suelo - 89, y2: suelo },
+              { x1: 0, x2: lado + 180, y1: arriba, y2: arriba + 72 },
+            ]),
+        ...(sobre ? [{ x1: mitad - 290, x2: mitad + 290, y1: arriba, y2: arriba + sobre }] : []),
       ],
       marco: { x1: 6, x2: ancho - 6, y1: arriba + 6, y2: alto - abajo - 6 },
     };
-  }, [colocando, vista, nivel, enPantalla, zona, estrecha, abajo, arriba, cerca, conNombre]);
+  }, [colocando, vista, refuerzos, nivel, enPantalla, zona, estrecha, abajo, arriba, sobre, cerca, conNombre]);
   const { sitios, tapados } = useMemo(() => {
     const peticiones: Peticion[] = resultado
       ? [{ id: resultado.territorio, ...cajaResultado(resultado) }]
@@ -251,13 +295,17 @@ export function Mapamundi(props: Props) {
       ),
     };
   }, [resultado, etiquetas, enfoque, escena, enPantalla]);
-  const cajaAviso = zona.alto <= 500 ? AVISO_BAJO : AVISO;
+  const conObjetivo = notas.aviso?.objetivo !== undefined;
+  const cajaAviso = useMemo(() => {
+    const { ancho, alto } = zona.alto <= 500 ? AVISO_BAJO : AVISO;
+    return { ancho, alto: alto + (conObjetivo ? ALTO_OBJETIVO : 16) };
+  }, [zona.alto, conObjetivo]);
   const sitioAviso = useMemo(() => {
-    const sitio = avisando && escena ? colocarAviso(cajaAviso, [...activos], escena) : null;
+    const sitio = avisoJunto && escena ? colocarAviso(cajaAviso, [...activos], escena) : null;
     if (!sitio) return null;
     const [cx, cy] = enPantalla(sitio.id);
     return { id: sitio.id, sitio: [sitio.centro[0] - cx, sitio.centro[1] - cy] as Punto };
-  }, [avisando, escena, activos, cajaAviso, enPantalla]);
+  }, [avisoJunto, escena, activos, cajaAviso, enPantalla]);
 
   // Las zonas del mapa no se redibujan cada vez que cambia la función.
   const elegirRef = useRef(alElegir);
@@ -287,7 +335,7 @@ export function Mapamundi(props: Props) {
     e.preventDefault();
   };
 
-  const margen = margenCapa(zona);
+  const sobrante = margenCapa(zona);
   const capital = jugadorDe(vista, vista.yo)?.capital;
   const { origen, destino } = enfoque;
   // El tabulador entra en el mapa por algo que se pueda tocar.
@@ -313,16 +361,16 @@ export function Mapamundi(props: Props) {
           ref={capa}
           className="absolute origin-top-left"
           style={{
-            left: -margen.x,
-            top: -margen.y,
-            width: zona.ancho + 2 * margen.x,
-            height: zona.alto + 2 * margen.y,
+            left: -sobrante.x,
+            top: -sobrante.y,
+            width: zona.ancho + 2 * sobrante.x,
+            height: zona.alto + 2 * sobrante.y,
           }}
         >
           <svg width="100%" height="100%" aria-hidden="true" className="block">
             <Definiciones />
             <g
-              transform={`translate(${fija.x + margen.x} ${fija.y + margen.y}) scale(${fija.s})`}
+              transform={`translate(${fija.x + sobrante.x} ${fija.y + sobrante.y}) scale(${fija.s})`}
               style={{ isolation: 'isolate' }}
             >
               <Fondo imagen={imagen} />
@@ -345,6 +393,7 @@ export function Mapamundi(props: Props) {
                     escala={fija.s}
                     enfoque={{
                       ...SIN_ENFOQUE,
+                      origen: jugada.origen,
                       mirado: jugada.origen ? null : jugada.destino,
                       destino: jugada.origen ? jugada.destino : null,
                     }}
@@ -355,6 +404,7 @@ export function Mapamundi(props: Props) {
                       destino={jugada.destino}
                       escala={fija.s}
                       color={colorDe(autor.asiento)}
+                      esquiva
                     />
                   )}
                 </g>
@@ -391,6 +441,7 @@ export function Mapamundi(props: Props) {
             cerca={cerca}
             callado={(!cerca && !conNombre.has(id)) || tapados.has(id)}
             elegido={id === seleccion}
+            deAhi={jugada?.origen === id}
             activo={activos.has(id)}
             atenuado={enfoque.atenuar && !destaca(enfoque, id)}
             notas={notas}
@@ -402,19 +453,18 @@ export function Mapamundi(props: Props) {
           />
         ))}
         <div role="status">
+          {notas.aviso && avisando && avisoAbajo && (
+            <div className="aviso-pie surgir" style={{ bottom: abajo + FRANJA + 8 }}>
+              <TextoAviso {...notas.aviso} />
+              <BotonEntendido alPulsar={notas.aviso.alCerrar} />
+            </div>
+          )}
           {notas.aviso && sitioAviso && (
             <div className="aviso-mapa surgir" style={posicion(etiquetaDe(sitioAviso.id, cerca))}>
               <Union sitio={sitioAviso.sitio} {...cajaAviso} />
               <div className="cuadro" style={junto(sitioAviso.sitio, cajaAviso.ancho, cajaAviso.alto)}>
-                <p>
-                  <b className="block text-[17px] leading-5">{notas.aviso.titulo}</b>
-                  <span className="mt-0.5 block text-[15px] leading-[18px]">
-                    {notas.aviso.texto}
-                  </span>
-                </p>
-                <button type="button" className="boton min-h-11 px-4 py-0" onClick={notas.aviso.alCerrar}>
-                  Entendido
-                </button>
+                <TextoAviso {...notas.aviso} />
+                <BotonEntendido alPulsar={notas.aviso.alCerrar} />
               </div>
             </div>
           )}
@@ -430,14 +480,23 @@ export function Mapamundi(props: Props) {
       {(!enMundo || encuadreInicial !== verMundo) && (
         <button
           type="button"
-          className="boton absolute left-4 z-10 bg-noche sm:left-6 baja:left-3"
-          style={{ top: arriba + (estrecha ? 12 : 24) }}
+          // En un móvil, con texto taparía territorios: va con los demás botones del mapa.
+          className="boton absolute z-10 bg-noche ancha:left-6 estrecha:right-[113px] estrecha:size-11 estrecha:px-0 estrecha:sm:right-[121px]"
+          style={estrecha ? { bottom: abajo + 12 } : { top: arriba + 24 }}
           onClick={enMundo ? control.verInicio : control.verMundo}
           aria-label={enMundo ? 'Ver mis territorios' : 'Ver todo el mundo'}
         >
-          <span className="baja:hidden">{enMundo ? 'Ver mis territorios' : 'Ver todo el mundo'}</span>
-          {/* Con tan poca altura, el texto entero taparía territorios. */}
-          <span className="hidden baja:inline">{enMundo ? 'Mi zona' : 'Mundo'}</span>
+          {estrecha ? (
+            enMundo ? (
+              <IconoMiZona />
+            ) : (
+              <IconoMundo />
+            )
+          ) : enMundo ? (
+            'Ver mis territorios'
+          ) : (
+            'Ver todo el mundo'
+          )}
         </button>
       )}
       {/* El mapa del final, en un móvil, es solo una franja. */}
@@ -445,7 +504,7 @@ export function Mapamundi(props: Props) {
         <div
           role="group"
           aria-label="Zoom del mapa"
-          className="absolute right-4 z-10 grid gap-px overflow-hidden rounded-[6px] sm:right-6"
+          className="absolute right-4 z-10 grid gap-px overflow-hidden rounded-[6px] sm:right-6 estrecha:grid-flow-col"
           style={{ bottom: abajo + (estrecha ? 12 : 20) }}
         >
           <BotonZoom nombre="Acercar" signo="+" alPulsar={() => control.acercar(PASO_ZOOM)} />
@@ -458,6 +517,24 @@ export function Mapamundi(props: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+function TextoAviso({ objetivo, titulo, texto }: NonNullable<Notas['aviso']>) {
+  return (
+    <p className="min-w-0 text-[15px] leading-[18px]">
+      {objetivo && <span className="mb-1 block">{objetivo}</span>}
+      <b className="block text-[17px] leading-5">{titulo}</b>
+      <span className="mt-0.5 block">{texto}</span>
+    </p>
+  );
+}
+
+function BotonEntendido({ alPulsar }: { alPulsar: () => void }) {
+  return (
+    <button type="button" className="boton min-h-11 px-4 py-0" onClick={alPulsar}>
+      Entendido
+    </button>
   );
 }
 
@@ -529,6 +606,8 @@ interface PropsRotulo {
   /** Su nombre no cabe: solo se enseña al elegirlo. */
   callado: boolean;
   elegido: boolean;
+  /** De él sale la orden que se está señalando. */
+  deAhi: boolean;
   activo: boolean;
   atenuado: boolean;
   notas: Notas;
@@ -559,18 +638,7 @@ function Rotulo(p: PropsRotulo) {
   const contenido = (
     <>
       {sitio && caja && <Union sitio={sitio} {...caja} />}
-      {capital && (
-        <svg viewBox="0 0 26 16" className="corona" aria-hidden="true">
-          <path
-            d="M2 3.5l5.5 4.5L13 1.5l5.5 6.5L24 3.5 22 14H4Z"
-            fill="#fff"
-            stroke="#0a1a2c"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-            paintOrder="stroke"
-          />
-        </svg>
-      )}
+      {capital && <IconoCapital className="corona" />}
       <span className="pastilla" style={color}>
         {dueno && <Simbolo asiento={dueno.asiento} tamano={12} plano />}
         {t.tropas}
@@ -613,6 +681,7 @@ function Rotulo(p: PropsRotulo) {
   const comun = {
     className: 'rotulo',
     'data-elegido': p.elegido || undefined,
+    'data-origen': p.deAhi || undefined,
     'data-callado': p.callado || undefined,
     'data-activo': p.activo || undefined,
     'data-atenuado': p.atenuado || undefined,

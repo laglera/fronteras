@@ -259,24 +259,62 @@ interface PropsFlecha {
   color?: string;
   /** Más delgada: una de varias posibles. */
   fina?: boolean;
+  /** Se curva por donde pase bajo menos números de tropas. */
+  esquiva?: boolean;
+}
+
+/** Curvaturas posibles, de la preferida a la peor. */
+const ARCOS = [0.42, -0.42, 0.22, -0.22] as const;
+/** Más cerca que esto de su centro, la flecha queda debajo de un número de tropas. */
+const RADIO_PASTILLA = 22;
+
+const ALTO_NOMBRE = 22;
+/** Si un punto de la flecha cae bajo una pastilla o bajo el nombre que lleva debajo. */
+const pisa = ([x, y]: Punto, [px, py]: Punto) =>
+  Math.hypot(x - px, y - Math.min(Math.max(y, py), py + ALTO_NOMBRE)) < RADIO_PASTILLA;
+
+/** Punto de control de la curva entre dos puntos. */
+const control = ([x1, y1]: Punto, [x2, y2]: Punto, arco: number): Punto => [
+  (x1 + x2) / 2 - (y2 - y1) * arco,
+  (y1 + y2) / 2 + (x2 - x1) * arco,
+];
+
+/** La curvatura que pasa por debajo de menos pastillas ajenas. */
+function arcoLibre(origen: Punto, destino: Punto, ajenas: readonly Punto[], lado: number): number {
+  const tapada = (arco: number) => {
+    const [cx, cy] = control(origen, destino, arco * lado);
+    const puntos = Array.from({ length: 13 }, (_, i): Punto => {
+      const t = (i + 1) / 14;
+      const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+      return [a * origen[0] + b * cx + c * destino[0], a * origen[1] + b * cy + c * destino[1]];
+    });
+    return ajenas.filter((ajena) => puntos.some((p) => pisa(p, ajena))).length;
+  };
+  return ARCOS.reduce((mejor, arco) => (tapada(arco) < tapada(mejor) ? arco : mejor));
 }
 
 /** Flecha curva del origen al destino, del mismo tamaño a cualquier escala. */
-export function Flecha({ origen, destino, escala, color = '#fff', fina }: PropsFlecha) {
+export function Flecha({ origen, destino, escala, color = '#fff', fina, esquiva }: PropsFlecha) {
   const [x1, y1] = TERRITORIOS[origen].etiqueta.map((n) => n * escala) as [number, number];
   const [x2, y2] = TERRITORIOS[destino].etiqueta.map((n) => n * escala) as [number, number];
   const largo = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
   // Se arquea hacia el oeste, para no pasar por encima de los nombres.
   const lado = y2 >= y1 ? 1 : -1;
-  const cx = (x1 + x2) / 2 - lado * (y2 - y1) * 0.42;
-  const cy = (y1 + y2) / 2 + lado * (x2 - x1) * 0.42;
+  const ajenas = esquiva
+    ? TERRITORIO_IDS.filter((id) => id !== origen && id !== destino).map((id): Punto => {
+        const [x, y] = TERRITORIOS[id].etiqueta;
+        return [x * escala, y * escala];
+      })
+    : [];
+  const arco = lado * arcoLibre([x1, y1], [x2, y2], ajenas, lado);
+  const [cx, cy] = control([x1, y1], [x2, y2], arco);
   const hacia = (x: number, y: number, dx: number, dy: number, d: number): [number, number] => {
     const l = Math.max(1, Math.hypot(dx - x, dy - y));
     return [x + ((dx - x) * d) / l, y + ((dy - y) * d) / l];
   };
   const aire = Math.min(22, largo * 0.22);
   const punta = Math.min(32, 8 + largo * 0.12) * (fina ? 0.62 : 1);
-  const [ax, ay] = hacia(x1, y1, cx, cy, largo * 0.22);
+  const [ax, ay] = hacia(x1, y1, cx, cy, aire);
   const [bx, by] = hacia(x2, y2, cx, cy, aire);
   const [qx, qy] = hacia(bx, by, cx, cy, punta);
   const l = Math.max(1, Math.hypot(bx - qx, by - qy));

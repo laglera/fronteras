@@ -1,18 +1,30 @@
-import { useLayoutEffect, useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 
 const CONSULTA_ESTRECHA = '(max-width: 760px), (max-height: 500px)';
+const CONSULTA_BAJA = '(min-width: 600px) and (max-height: 500px)';
 
-function suscribirAncho(alCambiar: () => void) {
-  const consulta = window.matchMedia?.(CONSULTA_ESTRECHA);
-  consulta?.addEventListener('change', alCambiar);
-  return () => consulta?.removeEventListener('change', alCambiar);
+function useCondicion(condicion: string): boolean {
+  const suscribir = useCallback(
+    (alCambiar: () => void) => {
+      const consulta = window.matchMedia?.(condicion);
+      consulta?.addEventListener('change', alCambiar);
+      return () => consulta?.removeEventListener('change', alCambiar);
+    },
+    [condicion],
+  );
+  return useSyncExternalStore(suscribir, () => window.matchMedia?.(condicion).matches ?? false);
 }
 
-export const usePantallaEstrecha = () =>
-  useSyncExternalStore(
-    suscribirAncho,
-    () => window.matchMedia?.(CONSULTA_ESTRECHA).matches ?? false,
-  );
+export const usePantallaEstrecha = () => useCondicion(CONSULTA_ESTRECHA);
+/** Un móvil en horizontal. */
+export const usePantallaBaja = () => useCondicion(CONSULTA_BAJA);
 
 /** Alto en píxeles de un elemento, al día aunque cambie su contenido. */
 export function useAlto(ref: RefObject<HTMLElement | null>, inicial: number): number {

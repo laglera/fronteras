@@ -23,6 +23,11 @@ export interface Zona {
   alto: number;
   arriba: number;
   abajo: number;
+  /**
+   * Cuánto puede separarse el mundo de esos bordes. Sin ello, lo del extremo norte o sur quedaría
+   * sin remedio debajo de lo que flota sobre el mapa.
+   */
+  aire?: { arriba: number; abajo: number };
 }
 
 export interface Rectangulo {
@@ -31,6 +36,16 @@ export interface Rectangulo {
   x2: number;
   y2: number;
 }
+
+/** Lo que debe quedar entre lo encuadrado y cada borde del hueco. */
+export interface Margen {
+  x: number;
+  arriba: number;
+  abajo: number;
+}
+
+const igualPorLados = (m: number | Margen): Margen =>
+  typeof m === 'number' ? { x: m, arriba: m, abajo: m } : m;
 
 const ESCALA_MAXIMA = 9;
 /** Hasta dónde se acerca el mapa por su cuenta para enseñar los territorios propios. */
@@ -58,15 +73,25 @@ function centrar(s: number, x: number, y: number, z: Zona): Camara {
 /** Mantiene la escala dentro de sus límites y el mundo dentro del hueco. */
 export function limitar(c: Camara, z: Zona): Camara {
   const s = acotar(c.s, escalaMundo(z), ESCALA_MAXIMA);
-  const eje = (valor: number, min: number, max: number, desde: number, hasta: number) => {
-    const holgura = hasta - desde - (max - min) * s;
-    if (holgura >= 0) return desde + holgura / 2 - min * s;
-    return acotar(valor, hasta - max * s, desde - min * s);
+  const { arriba, abajo } = z.aire ?? { arriba: 0, abajo: 0 };
+  const eje = (
+    valor: number,
+    [min, max]: Punto,
+    [desde, hasta]: Punto,
+    [antes, despues]: Punto = [0, 0],
+  ) => {
+    const primero = desde - min * s;
+    const ultimo = hasta - max * s;
+    // Si cabe entero, va en el centro.
+    const centro = (primero + ultimo) / 2;
+    return ultimo > primero
+      ? acotar(valor, centro - despues, centro + antes)
+      : acotar(valor, ultimo - despues, primero + antes);
   };
   return {
     s,
-    x: eje(c.x, MUNDO.x1, MUNDO.x2, 0, z.ancho),
-    y: eje(c.y, MUNDO.y1, MUNDO.y2, z.arriba, z.arriba + altoUtil(z)),
+    x: eje(c.x, [MUNDO.x1, MUNDO.x2], [0, z.ancho]),
+    y: eje(c.y, [MUNDO.y1, MUNDO.y2], [z.arriba, z.arriba + altoUtil(z)], [arriba, abajo]),
   };
 }
 
@@ -80,13 +105,20 @@ export function acercar(c: Camara, factor: number, px: number, py: number, z: Zo
   return limitar({ s, x: px - (px - c.x) * r, y: py - (py - c.y) * r }, z);
 }
 
-export function encuadrar(r: Rectangulo, z: Zona, margen: number, maximo = ESCALA_MAXIMA): Camara {
+export function encuadrar(
+  r: Rectangulo,
+  z: Zona,
+  margen: number | Margen,
+  maximo = ESCALA_MAXIMA,
+): Camara {
+  const { x, arriba, abajo } = igualPorLados(margen);
   const s = Math.min(
-    (z.ancho - 2 * margen) / Math.max(1, r.x2 - r.x1),
-    (altoUtil(z) - 2 * margen) / Math.max(1, r.y2 - r.y1),
+    (z.ancho - 2 * x) / Math.max(1, r.x2 - r.x1),
+    Math.max(40, altoUtil(z) - arriba - abajo) / Math.max(1, r.y2 - r.y1),
     maximo,
   );
-  return limitar(centrar(s, (r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2, z), z);
+  const c = centrar(s, (r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2, z);
+  return limitar({ ...c, y: c.y + (arriba - abajo) / 2 }, z);
 }
 
 export function contorno(puntos: readonly Punto[]): Rectangulo {
@@ -96,16 +128,22 @@ export function contorno(puntos: readonly Punto[]): Rectangulo {
 }
 
 /** Desplaza lo justo para que los puntos queden a la vista; si no caben, los encuadra. */
-export function asegurar(c: Camara, puntos: readonly Punto[], z: Zona, margen: number): Camara {
+export function asegurar(
+  c: Camara,
+  puntos: readonly Punto[],
+  z: Zona,
+  margen: number | Margen,
+): Camara {
   if (!puntos.length) return c;
+  const { x, arriba, abajo } = igualPorLados(margen);
   const r = contorno(puntos);
-  if ((r.x2 - r.x1) * c.s > z.ancho - 2 * margen || (r.y2 - r.y1) * c.s > altoUtil(z) - 2 * margen)
+  if ((r.x2 - r.x1) * c.s > z.ancho - 2 * x || (r.y2 - r.y1) * c.s > altoUtil(z) - arriba - abajo)
     return encuadrar(r, z, margen);
-  const dx = Math.max(0, margen - (r.x1 * c.s + c.x)) || Math.min(0, z.ancho - margen - (r.x2 * c.s + c.x));
+  const dx = Math.max(0, x - (r.x1 * c.s + c.x)) || Math.min(0, z.ancho - x - (r.x2 * c.s + c.x));
   const fondo = z.arriba + altoUtil(z);
   const dy =
-    Math.max(0, z.arriba + margen - (r.y1 * c.s + c.y)) ||
-    Math.min(0, fondo - margen - (r.y2 * c.s + c.y));
+    Math.max(0, z.arriba + arriba - (r.y1 * c.s + c.y)) ||
+    Math.min(0, fondo - abajo - (r.y2 * c.s + c.y));
   return dx || dy ? limitar({ ...c, x: c.x + dx, y: c.y + dy }, z) : c;
 }
 
@@ -140,6 +178,9 @@ export interface ControlMapa {
 interface Opciones {
   arriba: number;
   abajo: number;
+  /** Hueco que se deja al encuadrar, para lo que flota sobre el mapa. */
+  margen: Margen;
+  aire?: Zona['aire'];
   /** Encuadre de partida; por defecto, todo el mundo. */
   encuadreInicial?: (zona: Zona) => Camara;
 }
@@ -151,15 +192,19 @@ interface Opciones {
 export function useCamara(
   marco: RefObject<HTMLDivElement | null>,
   capa: RefObject<HTMLDivElement | null>,
-  { arriba, abajo, encuadreInicial = verMundo }: Opciones,
+  { arriba, abajo, margen, aire, encuadreInicial = verMundo }: Opciones,
 ) {
   const [tamano, setTamano] = useState(TAMANO_POR_DEFECTO);
-  const zona = useMemo<Zona>(() => ({ ...tamano, arriba, abajo }), [tamano, arriba, abajo]);
+  const zona = useMemo<Zona>(
+    () => ({ ...tamano, arriba, abajo, aire }),
+    [tamano, arriba, abajo, aire],
+  );
   const [fija, setFija] = useState<Camara>(() => encuadreInicial(zona));
 
   const actual = useRef(fija);
   const fijaRef = useRef(fija);
   const zonaRef = useRef(zona);
+  const margenRef = useRef(margen);
   const inicial = useRef(encuadreInicial);
   const alInicio = useRef(true);
   const gesto = useRef(-Infinity);
@@ -168,6 +213,7 @@ export function useCamara(
 
   useLayoutEffect(() => {
     zonaRef.current = zona;
+    margenRef.current = margen;
     inicial.current = encuadreInicial;
   });
 
@@ -397,7 +443,7 @@ export function useCamara(
         alInicio.current = true;
       },
       asegurar: (puntos) => {
-        const destino = asegurar(actual.current, puntos, zonaRef.current, 56);
+        const destino = asegurar(actual.current, puntos, zonaRef.current, margenRef.current);
         if (iguales(destino, actual.current)) return;
         alInicio.current = false;
         volar(destino);
@@ -405,15 +451,16 @@ export function useCamara(
       acercarse: (puntos) => {
         const z = zonaRef.current;
         const c = actual.current;
-        const cerca = encuadrar(contorno(puntos), z, 56, ESCALA_PROPIA);
-        const destino = cerca.s > c.s * 1.15 ? cerca : asegurar(c, puntos, z, 56);
+        const cerca = encuadrar(contorno(puntos), z, margenRef.current, ESCALA_PROPIA);
+        const destino =
+          cerca.s > c.s * 1.15 ? cerca : asegurar(c, puntos, z, margenRef.current);
         if (iguales(destino, c)) return;
         alInicio.current = false;
         volar(destino);
       },
       centrar: (puntos) => {
         alInicio.current = false;
-        volar(encuadrar(contorno(puntos), zonaRef.current, 56, ESCALA_PROPIA));
+        volar(encuadrar(contorno(puntos), zonaRef.current, margenRef.current, ESCALA_PROPIA));
       },
       ultimoGesto: () => gesto.current,
     }),

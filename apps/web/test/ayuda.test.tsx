@@ -40,6 +40,15 @@ describe('avisos de la primera partida', () => {
     expect(screen.queryByText(MOVER)).toBeNull();
   });
 
+  it('el primero dice también cómo se gana', async () => {
+    const OBJETIVO = 'Ganas con 15 territorios o con más puntos tras 10 rondas.';
+    const { usuario } = conTiempo('miTurno');
+    expect(screen.getByText(OBJETIVO)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^triángulo: Tú/ }).textContent).toContain('5 de 15');
+    await usuario.click(boton('Ir a atacar'));
+    expect(screen.queryByText(OBJETIVO)).toBeNull();
+  });
+
   it('no salen a quien ya los ha visto', () => {
     localStorage.setItem('fronteras:avisos', 'reclutar,atacar,mover');
     conTiempo('miTurno');
