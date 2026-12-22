@@ -156,8 +156,8 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
       if (i.resultado === 'conquista')
         return `${inicio} y ${pronombre(i.destino)} ${i.atacante === vista.yo ? 'has' : 'ha'} ocupado con ${i.supervivientes}.`;
       if (i.resultado === 'victoriaSinOcupacion')
-        return `${inicio}. Victoria sin ocupación: ${plural(i.supervivientes, 'superviviente', 'supervivientes')} de ${i.guarnicionNecesaria} necesarios.`;
-      return `${inicio} y ${i.atacante === vista.yo ? 'has' : 'ha'} sido rechazado. Bajas: ${i.bajasAtacante} del atacante y ${i.bajasDefensor} del defensor.`;
+        return `${inicio} y ${i.atacante === vista.yo ? 'has' : 'ha'} vencido, pero sin tropas para ocupar${pronombre(i.destino)}.`;
+      return `${inicio}, sin éxito. Bajas: ${i.bajasAtacante} del atacante y ${i.bajasDefensor} del defensor.`;
     }
     case 'jugadorEliminado':
       return `${ha(evento.jugadorId)} quedado sin territorios.`;
