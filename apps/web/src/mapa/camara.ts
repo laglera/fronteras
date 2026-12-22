@@ -368,6 +368,13 @@ export function useCamara(
 
   // ---------- Arrastrar y pellizcar ----------
 
+  const enHueco = useCallback(
+    (e: { clientX: number; clientY: number }): Punto => {
+      const caja = marco.current?.getBoundingClientRect();
+      return [e.clientX - (caja?.left ?? 0), e.clientY - (caja?.top ?? 0)];
+    },
+    [marco],
+  );
   const dedos = useRef(new Map<number, Punto>());
   const arrastre = useRef({ inicio: [0, 0] as Punto, activo: false, anular: false });
 
@@ -377,22 +384,18 @@ export function useCamara(
     if (!b) return { x: a[0], y: a[1], d: 0 };
     return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) };
   };
-  const puntoDe = (e: PointerEvent): Punto => {
-    const caja = marco.current?.getBoundingClientRect();
-    return [e.clientX - (caja?.left ?? 0), e.clientY - (caja?.top ?? 0)];
-  };
 
   const gestos = {
     onPointerDown: (e: PointerEvent) => {
       if (e.button > 0 || dedos.current.size === 2) return;
-      dedos.current.set(e.pointerId, puntoDe(e));
+      dedos.current.set(e.pointerId, enHueco(e));
       if (dedos.current.size === 1)
-        arrastre.current = { inicio: puntoDe(e), activo: false, anular: false };
+        arrastre.current = { inicio: enHueco(e), activo: false, anular: false };
       cancelarVuelo();
     },
     onPointerMove: (e: PointerEvent) => {
       if (!dedos.current.has(e.pointerId)) return;
-      const punto = puntoDe(e);
+      const punto = enHueco(e);
       const a = arrastre.current;
       if (!a.activo) {
         const lejos = Math.hypot(punto[0] - a.inicio[0], punto[1] - a.inicio[1]) > UMBRAL_ARRASTRE;
@@ -467,7 +470,21 @@ export function useCamara(
     [mover, volar],
   );
 
-  return { fija, zona, enMundo: iguales(fija, verMundo(zona)), gestos, control };
+  /** De un punto del lienzo a uno del hueco, tal como está ahora el mapa. */
+  const proyectar = useCallback(([x, y]: Punto): Punto => {
+    const c = actual.current;
+    return [x * c.s + c.x, y * c.s + c.y];
+  }, []);
+
+  return {
+    fija,
+    zona,
+    enMundo: iguales(fija, verMundo(zona)),
+    gestos,
+    control,
+    enHueco,
+    proyectar,
+  };
 }
 
 export const margenCapa = (z: Zona) => ({ x: z.ancho * SOBRANTE, y: z.alto * SOBRANTE });

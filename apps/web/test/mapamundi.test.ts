@@ -8,6 +8,7 @@ import {
   RUTAS_MARITIMAS,
   TERRITORIOS,
 } from '../src/mapa/datos';
+import { masJunto } from '../src/mapa/Mapamundi';
 import { colocarPaises, nombresQueCaben } from '../src/mapa/rotulos';
 
 const visible = ([x, y]: readonly [number, number]) =>
@@ -39,6 +40,20 @@ describe('datos del mapamundi', () => {
     const lejos = nombresQueCaben([...TERRITORIO_IDS].reverse(), 0.8);
     expect(lejos.size).toBeLessThan(24);
     expect(lejos.has(TERRITORIO_IDS.at(-1)!)).toBe(true);
+  });
+
+  it('con el mundo entero en un móvil, cada pastilla recibe los toques que caen en ella', () => {
+    const escala = 390 / (MUNDO.x2 - MUNDO.x1);
+    const centro = (id: (typeof TERRITORIO_IDS)[number]): [number, number] => {
+      const [x, y] = etiquetaDe(id, false);
+      return [x * escala, y * escala];
+    };
+    for (const id of TERRITORIO_IDS) {
+      const [x, y] = centro(id);
+      expect(masJunto([x, y], centro)).toBe(id);
+      expect(masJunto([x + 3, y - 3], centro)).toBe(id);
+    }
+    expect(masJunto([-40, -40], centro)).toBeNull();
   });
 
   it('rotula los países de todo el mundo, más cuanto más cerca y sin que se pisen', async () => {

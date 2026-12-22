@@ -13,6 +13,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type Ref,
 } from 'react';
 import { usePantallaBaja, usePantallaEstrecha } from '../ganchos';
@@ -174,7 +175,7 @@ export function Mapamundi(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [estrecha, alElegir === undefined, propios === '', margen],
   );
-  const { fija, zona, enMundo, gestos, control } = useCamara(marco, capa, {
+  const { fija, zona, enMundo, gestos, control, enHueco, proyectar } = useCamara(marco, capa, {
     arriba,
     abajo,
     margen,
@@ -312,7 +313,14 @@ export function Mapamundi(props: Props) {
   useEffect(() => {
     elegirRef.current = alElegir;
   });
-  const elegir = useCallback((id: TerritorioId) => elegirRef.current?.(id), []);
+  const elegir = useCallback(
+    (id: TerritorioId, e: MouseEvent) =>
+      elegirRef.current?.(
+        // Con el teclado no hay punto que valga: es el que tiene el foco.
+        e.detail ? masJunto(enHueco(e), (otro) => proyectar(etiquetaDe(otro, cerca))) ?? id : id,
+      ),
+    [cerca, enHueco, proyectar],
+  );
 
   const alPulsarTecla = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -448,7 +456,7 @@ export function Mapamundi(props: Props) {
             resultado={resultado?.territorio === id ? resultado : null}
             sitio={sitios?.get(id)}
             tabulable={id === entrada}
-            alElegir={alElegir}
+            alElegir={alElegir && elegir}
             alEnfocar={() => control.asegurar([etiquetaDe(id, cerca)])}
           />
         ))}
@@ -559,6 +567,29 @@ const DIRECCIONES = {
   ArrowUp: [0, -1],
 } as const;
 
+/** Medio dedo: a menos de esto del centro de una pastilla, se quería tocar esa pastilla. */
+const ALCANCE_TOQUE = 22;
+
+/**
+ * Territorio cuya pastilla está más cerca de un toque, si hay alguna a su alcance. Con el mundo
+ * entero en un móvil las pastillas distan menos de un dedo y las zonas de toque se pisan.
+ */
+export function masJunto(
+  [x, y]: Punto,
+  centro: (id: TerritorioId) => Punto,
+): TerritorioId | null {
+  let mejor: TerritorioId | null = null;
+  let menor = ALCANCE_TOQUE;
+  for (const id of TERRITORIO_IDS) {
+    const [u, v] = centro(id);
+    const distancia = Math.hypot(u - x, v - y);
+    if (distancia >= menor) continue;
+    menor = distancia;
+    mejor = id;
+  }
+  return mejor;
+}
+
 /** Territorio más próximo en una dirección, según se ve en el mapa. */
 export function masCercano(desde: TerritorioId, [dx, dy]: Punto): TerritorioId | null {
   const [x, y] = TERRITORIOS[desde].etiqueta;
@@ -615,7 +646,7 @@ interface PropsRotulo {
   /** Centro de su etiqueta o de su resultado, respecto al de la pastilla. */
   sitio: Punto | undefined;
   tabulable: boolean;
-  alElegir?: (id: TerritorioId) => void;
+  alElegir?: (id: TerritorioId, e: MouseEvent) => void;
   alEnfocar: () => void;
 }
 
@@ -712,7 +743,7 @@ function Rotulo(p: PropsRotulo) {
       aria-label={descripcion.filter(Boolean).join(', ')}
       aria-pressed={p.elegido}
       tabIndex={p.tabulable ? 0 : -1}
-      onClick={() => p.alElegir?.(id)}
+      onClick={(e) => p.alElegir?.(id, e)}
       onFocus={(e) => e.target.matches(':focus-visible') && p.alEnfocar()}
     >
       {contenido}

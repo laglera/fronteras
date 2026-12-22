@@ -1,5 +1,5 @@
 import { TERRITORIO_IDS, type TerritorioId, type VistaPartida } from '@fronteras/shared';
-import { memo } from 'react';
+import { memo, type MouseEvent } from 'react';
 import { colorDe, jugadorDe } from '../jugadores';
 import {
   FRONTERAS_CERRADAS,
@@ -342,11 +342,15 @@ export function Flecha({ origen, destino, escala, color = '#fff', fina, esquiva 
 }
 
 /** Zonas que responden al puntero. El teclado y los lectores usan los rótulos. */
-export const Zonas = memo(function Zonas({ alElegir }: { alElegir: (id: TerritorioId) => void }) {
+export const Zonas = memo(function Zonas({
+  alElegir,
+}: {
+  alElegir: (id: TerritorioId, e: MouseEvent) => void;
+}) {
   return (
     <g fill="transparent" className="zonas">
       {TERRITORIO_IDS.map((id) => (
-        <use key={id} href={`#tierra-${id}`} data-territorio={id} onClick={() => alElegir(id)} />
+        <use key={id} href={`#tierra-${id}`} data-territorio={id} onClick={(e) => alElegir(id, e)} />
       ))}
     </g>
   );

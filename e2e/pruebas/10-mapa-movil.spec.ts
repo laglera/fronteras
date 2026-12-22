@@ -78,9 +78,8 @@ test('en el móvil los botones de cada paso miden al menos 44 px de alto', async
   }
 });
 
-// Fallo del juego: los territorios quedan a menos de un dedo y sus zonas de toque se pisan. Tocar el
-// centro de Indonesia marca una tropa en Indochina, y el de Indochina, en la India.
-test.fail('en el móvil, con todo el mundo a la vista, cada toque va a su territorio', async ({
+// Los territorios quedan a menos de un dedo y sus zonas de toque se pisan: gana la más cercana.
+test('en el móvil, con todo el mundo a la vista, cada toque va a su territorio', async ({
   browser,
 }) => {
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
