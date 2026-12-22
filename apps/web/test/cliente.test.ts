@@ -59,6 +59,16 @@ describe('entrada', () => {
     for (const espia of consola) expect(espia).not.toHaveBeenCalled();
   });
 
+  it('nota al momento que no hay red y vuelve a entrar cuando la hay', () => {
+    SocketFalso.ultimo.entrar();
+    window.dispatchEvent(new Event('offline'));
+    expect(cliente.estado().conexion).toBe('reconectando');
+    expect(cliente.accion(terminar)).toBe(false);
+    window.dispatchEvent(new Event('online'));
+    SocketFalso.ultimo.entrar();
+    expect(cliente.estado().conexion).toBe('conectado');
+  });
+
   it('funciona aunque localStorage no esté disponible', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('bloqueado');

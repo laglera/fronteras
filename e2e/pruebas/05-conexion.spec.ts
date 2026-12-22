@@ -35,21 +35,7 @@ test('perder la conexión en pleno turno no hace perder el sitio', async ({ brow
   const aviso = ana.page.getByText('Sin conexión. Volviendo a entrar…');
 
   await ana.page.context().setOffline(true);
-  const inicio = Date.now();
-  // Una orden dada antes de que se note el corte no se queda bloqueada ni se da por hecha.
-  const orden = motor.elegirAccionBot(ana.vista);
-  if (orden.tipo !== 'reclutar') throw new Error('Al empezar, lo primero es reclutar.');
-  const { tropas } = ana.vista.territorios[orden.territorio];
-  await ana.preparar(orden);
-  await ana.botonConfirmar('reclutar').click();
-  await expect(ana.page.getByText(/^El servidor no ha contestado\./)).toBeVisible({
-    timeout: 10_000,
-  });
-  expect(ana.vista.territorios[orden.territorio].tropas).toBe(tropas);
-
-  // Sin red no llega el cierre: se descubre cuando un latido se queda sin respuesta.
-  await expect(aviso).toBeVisible({ timeout: 35_000 });
-  console.log(`  el corte se ha notado a los ${Math.round((Date.now() - inicio) / 1000)} s`);
+  await expect(aviso).toBeVisible({ timeout: 2_000 });
   await ana.foto('sin-conexion');
   await expect(ana.barra.getByRole('button', { name: 'Terminar turno' })).toBeDisabled();
 
@@ -59,9 +45,6 @@ test('perder la conexión en pleno turno no hace perder el sitio', async ({ brow
   await expect(aviso).toHaveCount(0);
   expect(ana.jugadorId).toBe(yo);
   expect(ana.vista.turno.numero).toBe(turno);
-  const reclutadas = ana.vista.territorios[orden.territorio].tropas - tropas;
-  console.log(`  tropas reclutadas por la orden dada sin conexión: ${reclutadas}`);
-  expect([0, orden.tropas]).toContain(reclutadas);
   await ana.ordenar(motor.elegirAccionBot(ana.vista));
   await ana.terminarTurno();
   await leo.esperar('su turno', () => leo.leToca);

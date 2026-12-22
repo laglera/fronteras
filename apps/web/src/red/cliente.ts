@@ -96,6 +96,7 @@ export class ClienteWebSocket implements ClientePartida {
     if (!this.#detenido) return;
     this.#detenido = false;
     window.addEventListener('online', this.#reintentarYa);
+    window.addEventListener('offline', this.#alQuedarSinRed);
     document.addEventListener('visibilitychange', this.#alVolver);
     this.#conectar();
   }
@@ -103,6 +104,7 @@ export class ClienteWebSocket implements ClientePartida {
   detener(): void {
     this.#detenido = true;
     window.removeEventListener('online', this.#reintentarYa);
+    window.removeEventListener('offline', this.#alQuedarSinRed);
     document.removeEventListener('visibilitychange', this.#alVolver);
     clearTimeout(this.#reintento);
     this.#soltarSocket();
@@ -238,6 +240,11 @@ export class ClienteWebSocket implements ClientePartida {
 
   #reintentarYa = (): void => {
     if (!this.#detenido && this.#estado.conexion === 'reconectando') this.#conectar();
+  };
+
+  /** Un corte de red no cierra el WebSocket: sin esto se tardaría un latido entero en notarlo. */
+  #alQuedarSinRed = (): void => {
+    if (this.#estado.conexion !== 'reconectando') this.#perderConexion();
   };
 
   #alVolver = (): void => {
