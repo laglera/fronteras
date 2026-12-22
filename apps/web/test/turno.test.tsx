@@ -213,6 +213,21 @@ describe('atacar', () => {
     expect(screen.getByText('No tienes ningún territorio conectado con él.')).toBeTruthy();
   });
 
+  it('si no se pueden enviar todas, dice cuántas ya han actuado', async () => {
+    const { usuario } = mostrar(
+      con(ESCENARIOS.miTurno, (p) => (p.territorios['no-c'].agotadas = 9)),
+    );
+    await usuario.click(territorio('Países Nórdicos'));
+    expect(
+      screen.getByText('Puedes enviar hasta 2 tropas. Las otras 9 ya han actuado.'),
+    ).toBeTruthy();
+    await usuario.click(territorio('Rusia'));
+    expect(screen.getByText(/Las otras 9 ya han actuado/)).toBeTruthy();
+    await usuario.click(boton('Cancelar'));
+    await usuario.click(territorio('EE. UU. Este'));
+    expect(screen.getByText('Puedes enviar hasta 5 tropas. Siempre debe quedarse 1.')).toBeTruthy();
+  });
+
   it('Escape retrocede de uno en uno', async () => {
     const { usuario } = await alAtaque(ESCENARIOS.miTurno);
     await usuario.click(territorio('Países Nórdicos'));
@@ -320,7 +335,7 @@ describe('mover y cambiar de paso', () => {
     );
     await usuario.click(territorio('Rusia'));
     await usuario.click(boton('Atacar'));
-    await frase('No tienes tropas libres para atacar.');
+    await frase('Tus tropas junto a enemigos ya han actuado o son muy pocas.');
     expect(boton('Ir a mover')).toBeTruthy();
   });
 

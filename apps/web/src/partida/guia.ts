@@ -8,8 +8,15 @@ import {
 } from '@fronteras/shared';
 import type { Enfoque } from '../mapa/Capas';
 import { jugadorDe } from '../jugadores';
-import { plural, seQuedara, tropas } from '../textos';
-import { fortificables, motivoVacio, origenesDe, origenesHacia, destinosDe } from './pasos';
+import { plural, pronombre, seQuedara, tropas } from '../textos';
+import {
+  destinosDe,
+  fortificables,
+  motivoPactos,
+  motivoVacio,
+  origenesDe,
+  origenesHacia,
+} from './pasos';
 import { fraseAtaque } from './pronostico';
 import type { Turno } from './useTurno';
 
@@ -61,6 +68,19 @@ export interface Frase {
   grave?: boolean;
 }
 
+/** Cuántas tropas pueden salir de un territorio y por qué no todas. */
+function cuantasSalen(
+  vista: VistaPartida,
+  { maximo }: Turno,
+  origen: TerritorioId,
+  verbo: 'enviar' | 'mover',
+): string {
+  const { agotadas } = vista.territorios[origen];
+  const salen = `Puedes ${verbo} ${maximo === 1 ? '1 tropa' : `hasta ${maximo} tropas`}.`;
+  if (agotadas === 0) return `${salen} Siempre debe quedarse 1.`;
+  return `${salen} ${agotadas === 1 ? 'La otra ya ha actuado' : `Las otras ${agotadas} ya han actuado`}.`;
+}
+
 export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCombate | null): Frase {
   const { paso, foco, opciones, nota, marcadas, libres, cantidad } = turno;
   const { origen, destino, mirado } = foco;
@@ -98,7 +118,7 @@ export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCo
     if (paso === 'atacar')
       return {
         titulo: previa ? fraseAtaque(previa, destino) : 'Este ataque ya no es posible.',
-        detalle: null,
+        detalle: t.agotadas > 0 ? cuantasSalen(vista, turno, origen, 'enviar') : null,
         ...aviso,
       };
     return {
@@ -113,7 +133,7 @@ export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCo
     if (origen)
       return {
         titulo: `Elige a quién atacas desde ${nombre(origen)}.`,
-        detalle: `Puedes enviar ${turno.maximo === 1 ? '1 tropa' : `hasta ${turno.maximo} tropas`}.`,
+        detalle: cuantasSalen(vista, turno, origen, 'enviar'),
       };
     if (destino)
       return { titulo: `Elige desde dónde atacas ${nombre(destino)}.`, detalle: 'Brillan los territorios que llegan.' };
@@ -123,7 +143,7 @@ export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCo
   if (origen)
     return {
       titulo: `Elige adónde van las tropas de ${nombre(origen)}.`,
-      detalle: `Puedes mover ${turno.maximo === 1 ? '1 tropa' : `hasta ${turno.maximo} tropas`}.`,
+      detalle: cuantasSalen(vista, turno, origen, 'mover'),
     };
   if (vacio) return { titulo: vacio, detalle: nota ?? 'Ya puedes terminar el turno.', grave };
   return {
@@ -152,11 +172,7 @@ export function motivoDe(vista: VistaPartida, turno: Turno, id: TerritorioId): s
     return propias
       ? (propias.mover.motivo?.mensaje ?? null)
       : 'Solo puedes mover tropas entre tus territorios.';
-  if (propias)
-    return (
-      propias.atacar.motivo?.mensaje ??
-      'Todos sus vecinos son de tus socios de pacto.'
-    );
+  if (propias) return propias.atacar.motivo?.mensaje ?? motivoPactos(opciones, id);
   const socio = socioDe(vista, id);
   if (socio)
     return socio.pactos > 1
@@ -166,5 +182,5 @@ export function motivoDe(vista: VistaPartida, turno: Turno, id: TerritorioId): s
   if (!cerca.length) return 'No tienes ningún territorio conectado con él.';
   const { motivo } = opciones.get(cerca[0]!)!.atacar;
   if (motivo && motivo.codigo !== 'tropasInsuficientes') return motivo.mensaje;
-  return `${cerca.map(nombre).join(' y ')} ${cerca.length === 1 ? 'está' : 'están'} al lado, pero sin tropas libres para atacarlo.`;
+  return `${cerca.map(nombre).join(' y ')} ${cerca.length === 1 ? 'está' : 'están'} al lado, pero sin tropas libres para atacar${pronombre(id)}.`;
 }
