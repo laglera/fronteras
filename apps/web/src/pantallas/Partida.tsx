@@ -1,5 +1,6 @@
 import {
   MAPA,
+  TERRITORIO_IDS,
   type Accion,
   type OperacionDiplomatica,
   type TerritorioId,
@@ -141,6 +142,22 @@ export function Partida({ cliente, estado, vista }: Props) {
       [jugada.destino, jugada.origen ?? jugada.destino].map((id) => TERRITORIOS[id].etiqueta),
     );
   }, [jugada]);
+
+  // En un móvil no cabe el mundo: al llegar mi turno, el mapa vuelve a mis territorios.
+  const vistaRef = useRef(vista);
+  useEffect(() => {
+    vistaRef.current = vista;
+  });
+  const estabaEnMiTurno = useRef(mio);
+  useEffect(() => {
+    if (estabaEnMiTurno.current === mio) return;
+    estabaEnMiTurno.current = mio;
+    if (!estrecha || !mio || !mapa.current) return;
+    if (Date.now() - mapa.current.ultimoGesto() < RESPETO_GESTO_MS) return;
+    const { territorios, yo: jugadorId } = vistaRef.current;
+    const mios = TERRITORIO_IDS.filter((id) => territorios[id].dueno === jugadorId);
+    if (mios.length) mapa.current.centrar(mios.map((id) => TERRITORIOS[id].etiqueta));
+  }, [mio, estrecha]);
 
   // En un móvil, la hoja puede tapar lo que se acaba de elegir.
   useEffect(() => {

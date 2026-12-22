@@ -33,6 +33,8 @@ export interface Rectangulo {
 }
 
 const ESCALA_MAXIMA = 9;
+/** Hasta dónde se acerca el mapa por su cuenta para enseñar los territorios propios. */
+export const ESCALA_PROPIA = 1.6;
 /** Cuánto se puede recortar el mundo para que llene el hueco sin dejar franjas vacías. */
 const RECORTE_ADMITIDO = 1.25;
 const MUNDO_ANCHO = MUNDO.x2 - MUNDO.x1;
@@ -87,12 +89,16 @@ export function encuadrar(r: Rectangulo, z: Zona, margen: number, maximo = ESCAL
   return limitar(centrar(s, (r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2, z), z);
 }
 
+export function contorno(puntos: readonly Punto[]): Rectangulo {
+  const xs = puntos.map((p) => p[0]);
+  const ys = puntos.map((p) => p[1]);
+  return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
+}
+
 /** Desplaza lo justo para que los puntos queden a la vista; si no caben, los encuadra. */
 export function asegurar(c: Camara, puntos: readonly Punto[], z: Zona, margen: number): Camara {
   if (!puntos.length) return c;
-  const xs = puntos.map((p) => p[0]);
-  const ys = puntos.map((p) => p[1]);
-  const r = { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
+  const r = contorno(puntos);
   if ((r.x2 - r.x1) * c.s > z.ancho - 2 * margen || (r.y2 - r.y1) * c.s > altoUtil(z) - 2 * margen)
     return encuadrar(r, z, margen);
   const dx = Math.max(0, margen - (r.x1 * c.s + c.x)) || Math.min(0, z.ancho - margen - (r.x2 * c.s + c.x));
@@ -123,6 +129,8 @@ export interface ControlMapa {
   /** Vuelve al encuadre con el que empieza. */
   verInicio: () => void;
   asegurar: (puntos: readonly Punto[]) => void;
+  /** Encuadra los puntos, aunque ya se vean. */
+  centrar: (puntos: readonly Punto[]) => void;
   /** Hora del último gesto de la persona, para no moverle el mapa mientras lo usa. */
   ultimoGesto: () => number;
 }
@@ -391,6 +399,10 @@ export function useCamara(
         if (iguales(destino, actual.current)) return;
         alInicio.current = false;
         volar(destino);
+      },
+      centrar: (puntos) => {
+        alInicio.current = false;
+        volar(encuadrar(contorno(puntos), zonaRef.current, 56, ESCALA_PROPIA));
       },
       ultimoGesto: () => gesto.current,
     }),

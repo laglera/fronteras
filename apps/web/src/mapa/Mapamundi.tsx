@@ -19,7 +19,9 @@ import { usePantallaEstrecha } from '../ganchos';
 import { colorDe, jugadorDe, Simbolo, sobreColorDe } from '../jugadores';
 import { plural, tropas } from '../textos';
 import {
+  contorno,
   encuadrar,
+  ESCALA_PROPIA,
   margenCapa,
   useCamara,
   verMundo,
@@ -72,20 +74,9 @@ interface Props {
 /** En una pantalla estrecha se empieza sobre los territorios propios. */
 function encuadrePropio(ids: readonly TerritorioId[]) {
   return (zona: Zona) => {
-    const puntos = ids.map((id) => TERRITORIOS[id].etiqueta);
-    const xs = puntos.map((p) => p[0]);
-    const ys = puntos.map((p) => p[1]);
-    return encuadrar(
-      {
-        x1: Math.min(...xs) - 50,
-        x2: Math.max(...xs) + 50,
-        y1: Math.min(...ys) - 45,
-        y2: Math.max(...ys) + 55,
-      },
-      zona,
-      0,
-      1.6,
-    );
+    const { x1, x2, y1, y2 } = contorno(ids.map((id) => TERRITORIOS[id].etiqueta));
+    const r = { x1: x1 - 50, x2: x2 + 50, y1: y1 - 45, y2: y2 + 55 };
+    return encuadrar(r, zona, 0, ESCALA_PROPIA);
   };
 }
 
