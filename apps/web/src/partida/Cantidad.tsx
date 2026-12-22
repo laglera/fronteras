@@ -30,9 +30,9 @@ export function Cantidad({ etiqueta, valor, maximo, alCambiar }: Props) {
     cambiar(n);
   };
   return (
-    <div role="group" aria-label={etiqueta} className="flex shrink-0 items-center gap-4 estrecha:-order-1 estrecha:gap-3">
+    <div role="group" aria-label={etiqueta} className="flex shrink-0 items-center gap-3 estrecha:gap-1.5">
       <Boton nombre="Una menos" signo="−" inactivo={valor <= 1} alPulsar={() => cambiar(valor - 1)} />
-      <div className="w-19 text-center">
+      <div className="w-21 text-center estrecha:w-19">
         <input
           role="spinbutton"
           inputMode="numeric"
@@ -49,9 +49,9 @@ export function Cantidad({ etiqueta, valor, maximo, alCambiar }: Props) {
           }}
           onBlur={() => setTexto(null)}
           onKeyDown={alPulsar}
-          className="block w-full rounded-[4px] bg-transparent text-center text-[56px] leading-[54px] font-bold estrecha:text-5xl estrecha:leading-11"
+          className="block w-full rounded-[4px] bg-transparent text-center text-5xl leading-11 font-bold estrecha:h-7 estrecha:text-[32px] estrecha:leading-7"
         />
-        <p className="text-[17px] leading-tight whitespace-nowrap estrecha:text-[15px]">
+        <p className="text-base leading-tight whitespace-nowrap estrecha:text-[14px] estrecha:leading-4">
           de {maximo} {maximo === 1 ? 'tropa' : 'tropas'}
         </p>
       </div>
@@ -68,7 +68,7 @@ function Boton(p: { nombre: string; signo: string; inactivo: boolean; alPulsar: 
       aria-label={p.nombre}
       aria-disabled={p.inactivo}
       onClick={() => !p.inactivo && p.alPulsar()}
-      className="boton size-12 px-0 text-2xl aria-disabled:cursor-default aria-disabled:text-humo aria-disabled:hover:bg-noche-2"
+      className="boton size-12 px-0 text-2xl estrecha:size-11"
     >
       {p.signo}
     </button>

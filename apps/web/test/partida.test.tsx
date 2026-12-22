@@ -1,6 +1,6 @@
 import { motor } from '@fronteras/engine';
 import { esquemaMensajeServidor, esquemaVista } from '@fronteras/shared';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ESCENARIOS, type Escenario } from '../src/demo/escenarios';
 import { mostrar, territorio } from './mostrar';
@@ -23,14 +23,16 @@ describe('situación', () => {
     for (const dato of ['Ronda', 'Oro', 'Comida']) expect(screen.getByText(dato)).toBeTruthy();
     const jugadores = within(screen.getByRole('list', { name: 'Jugadores' }));
     expect(jugadores.getByRole('button', { name: /^triángulo: Tú, 5 territorios/ })).toBeTruthy();
-    expect(jugadores.getByRole('button', { name: /^cruz: Bruno, Bot, 4 territorios/ })).toBeTruthy();
+    expect(
+      jugadores.getByRole('button', { name: /^cruz: Bruno, Bot, 4 territorios/ }),
+    ).toBeTruthy();
   });
 
   it('en el turno de un bot cuenta lo que hace', () => {
     mostrar(ESCENARIOS.bot);
     expect(screen.getByText('Turno de Bruno')).toBeTruthy();
     expect(screen.getByRole('heading', { name: /^Bruno ha atacado Egipto y Arabia/ })).toBeTruthy();
-    expect(screen.getByText('2 órdenes en este turno')).toBeTruthy();
+    expect(screen.getByText('Juega Bruno')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Terminar/ })).toBeNull();
   });
 
@@ -48,113 +50,39 @@ describe('situación', () => {
   });
 });
 
-describe('territorios y órdenes', () => {
+describe('territorios', () => {
   it('se recorren con las flechas y se eligen con Intro', async () => {
-    const { usuario } = mostrar(ESCENARIOS.miTurno);
+    const { usuario } = mostrar(ESCENARIOS.turnoAjeno);
     act(() => territorio('Canadá Oeste').focus());
     await usuario.keyboard('{ArrowRight}{ArrowDown}{Enter}');
     expect(document.activeElement).toBe(territorio('EE. UU. Este'));
     expect(screen.getByRole('heading', { name: 'EE. UU. Este' })).toBeTruthy();
   });
 
-  it('enseña las variables, las órdenes posibles y por qué no se puede con las demás', async () => {
-    const { usuario } = mostrar(ESCENARIOS.miTurno);
+  it('en el turno ajeno se miran, con lo demás en «Más detalles»', async () => {
+    const { usuario, acciones } = mostrar(ESCENARIOS.turnoAjeno);
     await usuario.click(territorio('Canadá Oeste'));
+    expect(screen.getByText(/6 tropas · 14 de población/)).toBeTruthy();
+    expect(screen.queryByText('Guarnición')).toBeNull();
+    await usuario.click(screen.getByRole('button', { name: 'Más detalles' }));
+    const panel = within(screen.getByRole('complementary', { name: 'Canadá Oeste' }));
     for (const dato of ['Tropas', 'Guarnición', 'Población', 'Lealtad', 'Milicia'])
-      expect(screen.getByText(dato)).toBeTruthy();
+      expect(panel.getByText(dato)).toBeTruthy();
     for (const dato of ['Suministro', 'Terreno', 'Fortificación'])
-      expect(screen.getByText(dato)).toBeTruthy();
-    const ordenes = within(screen.getByRole('list', { name: 'Órdenes' }));
-    expect(ordenes.getByRole('button', { name: /^Mover/ })).toBeTruthy();
-    expect(ordenes.queryByRole('button', { name: /^Atacar/ })).toBeNull();
-    expect(ordenes.getByText(/no tiene al lado a quién atacar/)).toBeTruthy();
+      expect(panel.getByText(dato)).toBeTruthy();
+    await usuario.keyboard('{Escape}{Escape}');
+    expect(screen.queryByRole('heading', { name: 'Canadá Oeste' })).toBeNull();
+    expect(acciones).not.toHaveBeenCalled();
   });
 
-  it('en el turno ajeno se consultan los territorios y se explica por qué no hay órdenes', async () => {
-    const { usuario } = mostrar(ESCENARIOS.turnoAjeno);
-    await usuario.click(territorio('Canadá Oeste'));
-    expect(screen.getByText(/No es tu turno/)).toBeTruthy();
-    expect(screen.queryByRole('list', { name: 'Órdenes' })).toBeNull();
-  });
-
-  it('distingue ganar de ocupar y ataca eligiendo en el mapa', async () => {
-    const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
-    await usuario.click(territorio('Países Nórdicos'));
-    await usuario.click(screen.getByRole('button', { name: /^Atacar/ }));
-    await usuario.click(territorio('Europa Occidental'));
-    const cantidad = screen.getByRole('spinbutton');
-    fireEvent.change(cantidad, { target: { value: '5' } });
-
-    expect(screen.getByRole('heading', { name: /pero no puedes quedártela$/ })).toBeTruthy();
-    expect(screen.getByText(/exige 3 tropas y te quedarían menos/)).toBeTruthy();
-    const ocupar = screen.getByText('Ocupar').parentElement!;
-    expect(ocupar.textContent).toBe('Ocupar0 %');
-
-    await usuario.click(screen.getByRole('button', { name: /^Enviar \d+ para asegurarla$/ }));
-    expect(screen.getByRole('heading', { name: 'Ganas y te la quedas' })).toBeTruthy();
-    expect(ocupar.textContent).toBe('Ocupar100 %');
-
-    const enviadas = Number((cantidad as HTMLInputElement).value);
-    await usuario.click(screen.getByRole('button', { name: 'Atacar' }));
-    expect(acciones).toHaveBeenCalledWith({
-      tipo: 'atacar',
-      origen: 'no-c',
-      destino: 'no-f',
-      tropas: enviadas,
-    });
-    expect(await screen.findByRole('heading', { name: 'Has ocupado Europa Occidental' })).toBeTruthy();
-    expect(territorio('Europa Occidental').getAttribute('aria-label')).toContain('tuyo');
-  });
-
-  it('prepara un ataque desde la ficha del territorio enemigo', async () => {
-    const { usuario } = mostrar(ESCENARIOS.miTurno);
-    await usuario.click(territorio('Rusia'));
-    await usuario.click(screen.getByRole('button', { name: /^Atacar desde Países Nórdicos/ }));
-    expect(screen.getByRole('spinbutton').getAttribute('aria-valuemax')).toBe('10');
-    await usuario.click(screen.getByRole('button', { name: 'Ver el cálculo' }));
-    expect(screen.getByRole('complementary', { name: 'Cálculo del ataque' })).toBeTruthy();
-  });
-
-  it('recluta, fortifica y mueve', async () => {
-    const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
+  it('avisa de los propios que tienen problemas', async () => {
+    const { usuario } = mostrar(ESCENARIOS.cerco);
+    const etiqueta = (nombre: string) => territorio(nombre).getAttribute('aria-label');
+    expect(etiqueta('Canadá Este')).toContain('faltan 2 tropas para controlarlo');
+    expect(etiqueta('EE. UU. Oeste')).toContain('a punto de rebelarse');
+    expect(etiqueta('Europa Occidental')).toContain('aislado de tu capital');
+    expect(etiqueta('Canadá Oeste')).not.toMatch(/falta|rebelarse|aislado/);
     await usuario.click(territorio('Canadá Este'));
-    await usuario.click(screen.getByRole('button', { name: /^Reclutar/ }));
-    await usuario.click(screen.getByRole('button', { name: 'Una más' }));
-    await usuario.click(screen.getByRole('button', { name: 'Reclutar' }));
-    expect(acciones).toHaveBeenLastCalledWith({ tipo: 'reclutar', territorio: 'no-b', tropas: 2 });
-    await usuario.click(await screen.findByRole('button', { name: /^Fortificar/ }));
-    await usuario.click(screen.getByRole('button', { name: 'Fortificar' }));
-    expect(acciones).toHaveBeenLastCalledWith({ tipo: 'fortificar', territorio: 'no-b' });
-    await usuario.click(await screen.findByRole('button', { name: /^Mover/ }));
-    await usuario.click(territorio('Canadá Oeste'));
-    await usuario.click(screen.getByRole('button', { name: 'Mover' }));
-    expect(acciones).toHaveBeenLastCalledWith({
-      tipo: 'mover',
-      origen: 'no-b',
-      destino: 'no-a',
-      tropas: 6,
-    });
-  });
-
-  it('Escape deshace los pasos de uno en uno', async () => {
-    const { usuario } = mostrar(ESCENARIOS.miTurno);
-    await usuario.click(territorio('Canadá Este'));
-    await usuario.click(screen.getByRole('button', { name: /^Reclutar/ }));
-    await usuario.keyboard('{Escape}');
-    expect(screen.getByRole('heading', { name: 'Canadá Este' })).toBeTruthy();
-    await usuario.keyboard('{Escape}');
-    expect(screen.getByRole('heading', { name: 'Elige un territorio' })).toBeTruthy();
-  });
-
-  it('termina el turno, y sin conexión no deja enviar órdenes', async () => {
-    const { usuario, cliente, acciones } = mostrar(ESCENARIOS.miTurno);
-    act(() => cliente.alternarConexion());
-    expect(screen.getByText(/Sin conexión/)).toBeTruthy();
-    const terminar = screen.getByRole<HTMLButtonElement>('button', { name: 'Terminar turno' });
-    expect(terminar.disabled).toBe(true);
-    act(() => cliente.alternarConexion());
-    await usuario.click(terminar);
-    expect(acciones).toHaveBeenCalledWith({ tipo: 'terminarTurno' });
-    await waitFor(() => expect(screen.getByText('Turno de Leo')).toBeTruthy());
+    expect(screen.getByText('Faltan 2 tropas para controlarlo.')).toBeTruthy();
   });
 });

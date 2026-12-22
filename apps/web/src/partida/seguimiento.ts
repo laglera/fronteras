@@ -1,6 +1,7 @@
-import type { Evento, VistaPartida } from '@fronteras/shared';
-import type { Jugada } from '../mapa/Mapamundi';
+import type { Evento, InformeCombate, VistaPartida } from '@fronteras/shared';
+import type { Jugada, ResultadoMapa } from '../mapa/Mapamundi';
 import type { EntradaCronica } from '../red/tipos';
+import { pronombre, pronombreInicial, tropas } from '../textos';
 
 /** Órdenes del turno en curso, si lo juega otra persona o un bot. La última, al final. */
 export function ordenesAjenas(
@@ -30,4 +31,25 @@ export function jugadaDe(evento: Evento): Jugada | null {
     default:
       return null;
   }
+}
+
+/** Resultado de un ataque propio, para enseñarlo junto al territorio. */
+export function resultadoDe(i: InformeCombate): ResultadoMapa {
+  const lo = pronombre(i.destino);
+  const faltaron = i.guarnicionNecesaria - i.supervivientes;
+  const { titulo, texto } = {
+    conquista: {
+      titulo: `¡${pronombreInicial(i.destino)} conquistas!`,
+      texto: `Pierdes ${tropas(i.bajasAtacante)}. ${i.supervivientes === 1 ? 'Queda' : 'Quedan'} ${i.supervivientes} allí.`,
+    },
+    victoriaSinOcupacion: {
+      titulo: `Vences sin quedárte${lo}`,
+      texto: `${faltaron === 1 ? 'Te faltó 1 tropa' : `Te faltaron ${faltaron} tropas`} para controlar${lo}.`,
+    },
+    derrota: {
+      titulo: 'Te rechazan',
+      texto: `Pierdes ${tropas(i.bajasAtacante)} y el defensor, ${i.bajasDefensor}.`,
+    },
+  }[i.resultado];
+  return { territorio: i.destino, titulo, texto, bueno: i.resultado === 'conquista' };
 }

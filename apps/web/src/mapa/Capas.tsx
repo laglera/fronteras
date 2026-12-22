@@ -179,41 +179,72 @@ export interface EtiquetaMapa {
   tono: 'bueno' | 'medio' | 'malo';
 }
 
-export interface Resaltado {
+/** Lo que el mapa destaca mientras se da una orden. */
+export interface Enfoque {
+  /** Lo que se puede tocar ahora. */
+  activos: ReadonlySet<TerritorioId>;
+  /** Oscurece lo que no está activo ni elegido. */
+  atenuar: boolean;
   origen: TerritorioId | null;
   destino: TerritorioId | null;
-  /** Dónde se puede llevar la orden que se está preparando. */
-  posibles: ReadonlySet<TerritorioId>;
+  /** Territorio que solo se mira: se ve claro, sin flechas. */
+  mirado: TerritorioId | null;
 }
 
-export function Seleccion({ resaltado, escala }: { resaltado: Resaltado; escala: number }) {
-  const px = 1 / escala;
-  const { origen, destino, posibles } = resaltado;
+const VACIO: ReadonlySet<TerritorioId> = new Set();
+export const SIN_ENFOQUE: Enfoque = {
+  activos: VACIO,
+  atenuar: false,
+  origen: null,
+  destino: null,
+  mirado: null,
+};
+
+export const destaca = (e: Enfoque, id: TerritorioId) =>
+  e.activos.has(id) || id === e.origen || id === e.destino || id === e.mirado;
+
+const usar = (id: TerritorioId) => <use key={id} href={`#tierra-${id}`} />;
+
+/** Lo activo brilla y lleva contorno; lo demás se oscurece sin perder el color de su dueño. */
+export function Destacados({ enfoque, escala }: { enfoque: Enfoque; escala: number }) {
+  // De lejos, un trazo grueso se comería las islas.
+  const px = Math.min(1, 0.25 + escala * 0.75) / escala;
+  const { destino, activos, atenuar } = enfoque;
+  const elegido = enfoque.origen ?? enfoque.mirado;
   const trazo = { fill: 'none', stroke: '#fff', strokeLinejoin: 'round' } as const;
+  const brillan = TERRITORIO_IDS.filter((id) => activos.has(id) && id !== destino);
   return (
     <>
-      {[...posibles].map(
-        (id) =>
-          id !== destino && (
-            <use
-              key={id}
-              href={`#tierra-${id}`}
-              {...trazo}
-              fill="#fff"
-              fillOpacity="0.08"
-              strokeWidth={2 * px}
-              strokeDasharray={`${3 * px} ${5 * px}`}
-            />
-          ),
+      {atenuar && (
+        <g fill="#0a1a2c" fillOpacity="0.5">
+          {TERRITORIO_IDS.filter((id) => !destaca(enfoque, id)).map(usar)}
+        </g>
       )}
-      {origen && <use href={`#tierra-${origen}`} {...trazo} strokeWidth={2.8 * px} />}
+      <g {...trazo} className="halo" strokeOpacity="0.4" strokeWidth={11 * px}>
+        {brillan.map(usar)}
+      </g>
+      <g {...trazo} stroke="#0a1a2c" strokeWidth={5 * px}>
+        {brillan.map(usar)}
+      </g>
+      <g {...trazo} fill="#fff" fillOpacity="0.1" strokeWidth={2.8 * px}>
+        {brillan.map(usar)}
+      </g>
+      {elegido && (
+        <use
+          href={`#tierra-${elegido}`}
+          {...trazo}
+          fill="#fff"
+          fillOpacity="0.22"
+          strokeWidth={3.4 * px}
+        />
+      )}
       {destino && (
         <use
           href={`#tierra-${destino}`}
           {...trazo}
           fill="#fff"
           fillOpacity="0.22"
-          strokeWidth={3.2 * px}
+          strokeWidth={3.4 * px}
           strokeDasharray={`${9 * px} ${5 * px}`}
         />
       )}
@@ -226,10 +257,12 @@ interface PropsFlecha {
   destino: TerritorioId;
   escala: number;
   color?: string;
+  /** Más delgada: una de varias posibles. */
+  fina?: boolean;
 }
 
 /** Flecha curva del origen al destino, del mismo tamaño a cualquier escala. */
-export function Flecha({ origen, destino, escala, color = '#fff' }: PropsFlecha) {
+export function Flecha({ origen, destino, escala, color = '#fff', fina }: PropsFlecha) {
   const [x1, y1] = TERRITORIOS[origen].etiqueta.map((n) => n * escala) as [number, number];
   const [x2, y2] = TERRITORIOS[destino].etiqueta.map((n) => n * escala) as [number, number];
   const largo = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
@@ -242,7 +275,7 @@ export function Flecha({ origen, destino, escala, color = '#fff' }: PropsFlecha)
     return [x + ((dx - x) * d) / l, y + ((dy - y) * d) / l];
   };
   const aire = Math.min(22, largo * 0.22);
-  const punta = Math.min(32, 8 + largo * 0.12);
+  const punta = Math.min(32, 8 + largo * 0.12) * (fina ? 0.62 : 1);
   const [ax, ay] = hacia(x1, y1, cx, cy, largo * 0.22);
   const [bx, by] = hacia(x2, y2, cx, cy, aire);
   const [qx, qy] = hacia(bx, by, cx, cy, punta);

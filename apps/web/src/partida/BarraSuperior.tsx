@@ -27,7 +27,7 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
   return (
     <header
       ref={ref}
-      className="absolute inset-x-0 top-0 z-20 flex min-h-15 flex-wrap items-center justify-between gap-x-6 gap-y-1.5 bg-noche px-6 py-2 estrecha:gap-x-3 estrecha:px-3"
+      className="absolute inset-x-0 top-0 z-20 flex min-h-15 flex-wrap items-center justify-between gap-x-6 gap-y-1.5 bg-noche px-6 py-2 estrecha:gap-x-3 estrecha:px-3 baja:min-h-0 baja:flex-nowrap baja:py-1"
     >
       <div className="flex min-w-0 items-baseline gap-3 estrecha:gap-2">
         <p className="min-w-0 truncate text-xl font-bold estrecha:text-lg" aria-live="polite">
@@ -46,7 +46,7 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
 
       <ul
         aria-label="Jugadores"
-        className="flex min-w-0 flex-wrap items-center justify-center gap-x-1 estrecha:order-last estrecha:grid estrecha:w-full estrecha:auto-cols-fr estrecha:grid-flow-col"
+        className="flex min-w-0 flex-wrap items-center justify-center gap-x-1 estrecha:order-last estrecha:grid estrecha:w-full estrecha:auto-cols-fr estrecha:grid-flow-col baja:order-none baja:flex baja:w-auto baja:flex-nowrap"
       >
         {vista.jugadores.map((j) => (
           <Ficha key={j.id} vista={vista} jugador={j} sala={sala} alAbrir={alAbrirMarcador} />
@@ -117,7 +117,7 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
         aria-label={descripcion.filter(Boolean).join(', ')}
         aria-current={turno ? 'true' : undefined}
         onClick={alAbrir}
-        className="flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-3.5 text-lg hover:bg-noche-2 aria-current:bg-white aria-current:text-noche estrecha:w-full estrecha:flex-wrap estrecha:content-center estrecha:gap-x-1 estrecha:gap-y-0 estrecha:px-1.5 estrecha:text-[15px]"
+        className="flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-3.5 text-lg hover:bg-noche-2 aria-current:bg-white aria-current:text-noche estrecha:w-full estrecha:flex-wrap estrecha:content-center estrecha:gap-x-1 estrecha:gap-y-0 estrecha:px-1.5 estrecha:text-[15px] baja:w-auto baja:flex-nowrap"
       >
         <Simbolo asiento={j.asiento} />
         <span
@@ -128,7 +128,7 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
         </span>
         <b>{j.numTerritorios}</b>
         {(j.esBot || situacion || pactos.length > 0) && (
-          <span className="flex min-w-0 items-center gap-1.5 text-[15px] estrecha:w-full estrecha:gap-1 estrecha:text-[13px]">
+          <span className="flex min-w-0 items-center gap-1.5 text-[15px] estrecha:w-full estrecha:gap-1 estrecha:text-[13px] baja:w-auto">
             {j.esBot && <EtiquetaBot claro={turno} />}
             {situacion && <span className="truncate">{situacion}</span>}
             {pactos.map((p) => (
