@@ -16,8 +16,8 @@ for (const [aparato, opciones] of [
     await ana.esperarTurno();
     const { capital } = ana.jugador(ana.jugadorId!);
     const entendido = ana.page.getByRole('button', { name: 'Entendido' });
-    /** El cuadro que rodea al texto y al botón. */
-    const aviso = ana.mapa.locator('.cuadro').filter({ has: entendido });
+    /** El cuadro que rodea al texto y al botón: junto a un territorio o, en el móvil, al pie. */
+    const aviso = ana.page.locator('.cuadro, .aviso-pie').filter({ has: entendido });
     const textos: string[] = [];
 
     /** Está entero en la pantalla y no tapa ningún territorio de los que hay que tocar. */
