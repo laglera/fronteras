@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type PointerEvent,
   type RefObject,
 } from 'react';
@@ -210,6 +211,7 @@ export function useCamara(
   const gesto = useRef(-Infinity);
   const reposo = useRef<ReturnType<typeof setTimeout>>(undefined);
   const vuelo = useRef(0);
+  const volando = useRef(false);
 
   useLayoutEffect(() => {
     zonaRef.current = zona;
@@ -271,7 +273,10 @@ export function useCamara(
     pintar();
   }, [fija, zona, pintar]);
 
-  const cancelarVuelo = () => cancelAnimationFrame(vuelo.current);
+  const cancelarVuelo = () => {
+    cancelAnimationFrame(vuelo.current);
+    volando.current = false;
+  };
   const volar = useCallback(
     (destino: Camara) => {
       cancelarVuelo();
@@ -291,7 +296,9 @@ export function useCamara(
           y: origen.y + (destino.y - origen.y) * p,
         });
         if (t < 1) vuelo.current = requestAnimationFrame(paso);
+        else volando.current = false;
       };
+      volando.current = true;
       vuelo.current = requestAnimationFrame(paso);
     },
     [poner],
@@ -390,7 +397,12 @@ export function useCamara(
       if (e.button > 0 || dedos.current.size === 2) return;
       dedos.current.set(e.pointerId, enHueco(e));
       if (dedos.current.size === 1)
-        arrastre.current = { inicio: enHueco(e), activo: false, anular: false };
+        arrastre.current = {
+          inicio: enHueco(e),
+          activo: false,
+          // Con el mapa en marcha, lo que hay bajo el dedo ya no es lo que se quería tocar.
+          anular: volando.current && (e.target as Element).closest('[data-territorio]') !== null,
+        };
       cancelarVuelo();
     },
     onPointerMove: (e: PointerEvent) => {
@@ -413,9 +425,9 @@ export function useCamara(
     },
     onPointerUp: (e: PointerEvent) => soltar(e),
     onPointerCancel: (e: PointerEvent) => soltar(e),
-    /** Arrastrar no cuenta como elegir un territorio. */
-    onClickCapture: (e: { stopPropagation: () => void; preventDefault: () => void }) => {
-      if (!arrastre.current.anular) return;
+    /** Ni arrastrar ni parar el mapa cuentan como elegir un territorio. El teclado no lo anula. */
+    onClickCapture: (e: MouseEvent) => {
+      if (!arrastre.current.anular || !e.detail) return;
       arrastre.current.anular = false;
       e.stopPropagation();
       e.preventDefault();

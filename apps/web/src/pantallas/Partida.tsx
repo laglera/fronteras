@@ -34,8 +34,6 @@ type Panel = 'pactos' | 'marcador' | 'cronica' | 'detalles' | 'ayuda';
 const RESPETO_GESTO_MS = 6_000;
 /** Cuánto se enseña el resultado de un ataque si no se toca nada. */
 const RESULTADO_MS = 7_000;
-/** Lo que tarda el mapa en volver a los demás territorios: menos, se movería bajo el dedo. */
-const PAUSA_MAPA_MS = 400;
 /** El toque que cierra el resultado no puede ser el final de un doble clic en «Atacar». */
 const RESULTADO_MINIMO_MS = 600;
 
@@ -209,23 +207,13 @@ export function Partida({ cliente, estado, vista }: Props) {
     ];
   });
   const ordenando = origen !== null || destino !== null;
+  // Se mueve en el acto, junto con el cambio que lo pide: más tarde se movería bajo el dedo.
   useEffect(() => {
-    const encuadrar = () => {
-      const puntos = aLaVista.current.map((id) => TERRITORIOS[id].etiqueta);
-      if (!puntos.length || !mapa.current) return;
-      const tranquilo = Date.now() - mapa.current.ultimoGesto() > RESPETO_GESTO_MS;
-      if (estrecha && ordenando && tranquilo) mapa.current.acercarse(puntos);
-      else if (elegido || tranquilo) mapa.current.asegurar(puntos);
-    };
-    if (elegido) return encuadrar();
-    const espera = setTimeout(encuadrar, PAUSA_MAPA_MS);
-    // Quien ya está tocando ha elegido con el mapa como está.
-    const dejar = () => clearTimeout(espera);
-    window.addEventListener('pointerdown', dejar);
-    return () => {
-      dejar();
-      window.removeEventListener('pointerdown', dejar);
-    };
+    const puntos = aLaVista.current.map((id) => TERRITORIOS[id].etiqueta);
+    if (!puntos.length || !mapa.current) return;
+    const tranquilo = Date.now() - mapa.current.ultimoGesto() > RESPETO_GESTO_MS;
+    if (estrecha && ordenando && tranquilo) mapa.current.acercarse(puntos);
+    else if (elegido || tranquilo) mapa.current.asegurar(puntos);
     // Que se vaya el resultado de un ataque, o que cambie la barra, no mueve el mapa.
   }, [momento, elegido, ordenando, estrecha]);
 

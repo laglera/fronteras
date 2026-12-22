@@ -105,9 +105,9 @@ test('en el móvil, con todo el mundo a la vista, cada toque va a su territorio'
   expect(recibido).toEqual(juntos.map((id) => MAPA[id].nombre));
 });
 
-// Fallo del juego: al cambiar de paso o dar una orden, el mapa se recoloca solo a los 400 ms. Quien
-// toca justo entonces lo que está viendo da en otro territorio o en el mar.
-test.fail('en el móvil, el mapa no se mueve bajo el dedo al cambiar de paso', async ({ browser }) => {
+// Al cambiar de paso el mapa se recoloca en el acto. Mientras se mueve, un toque lo para y no elige
+// nada; una vez quieto, ya no se mueve solo.
+test('en el móvil, el mapa no se mueve bajo el dedo al cambiar de paso', async ({ browser }) => {
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
   await empezarPartida([leo], 3);
   await leo.esperarTurno();
@@ -125,20 +125,60 @@ test.fail('en el móvil, el mapa no se mueve bajo el dedo al cambiar de paso', a
   }
   // El juego respeta durante 6 s el mapa que alguien acaba de mover.
   await page.waitForTimeout(6_300);
-  await leo.pulsar(leo.boton('Ir a atacar'));
-  await leo.comprobarPaso('Atacar');
-  // Todo de una vez, dentro de la página: lo que se ve al cambiar de paso y lo que hay ahí después.
-  const movidos = await leo.mapa.evaluate(async (mapa) => {
+  // Todo de una vez, dentro de la página, para no perder ni un cuadro.
+  const recorrido = await leo.mapa.evaluate(async (mapa) => {
     const botones = [...mapa.querySelectorAll<HTMLElement>('button[data-territorio]')];
-    const debajo = (x: number, y: number) =>
-      document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-territorio]')?.dataset.territorio;
-    const vistos = botones.flatMap((b) => {
-      const { x, y, width, height } = b.getBoundingClientRect();
-      const punto = { id: b.dataset.territorio, x: x + width / 2, y: y + height / 2 };
-      return debajo(punto.x, punto.y) === punto.id ? [punto] : [];
-    });
-    await new Promise((listo) => setTimeout(listo, 700));
-    return vistos.filter(({ id, x, y }) => debajo(x, y) !== id).map(({ id }) => id);
+    const sitios = () =>
+      botones.map((b) => {
+        const { x, y } = b.getBoundingClientRect();
+        return `${Math.round(x)},${Math.round(y)}`;
+      });
+    const pulsar = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Ir a atacar',
+    )!;
+    let antes = sitios().join();
+    pulsar.click();
+    const comienzo = performance.now();
+    let ultimo = 0;
+    while (performance.now() - comienzo < 1_200) {
+      await new Promise(requestAnimationFrame);
+      const ahora = sitios().join();
+      if (ahora !== antes) ultimo = performance.now() - comienzo;
+      antes = ahora;
+    }
+    return ultimo;
   });
-  expect(movidos).toEqual([]);
+  await leo.comprobarPaso('Atacar');
+  console.log(`  El mapa deja de moverse ${Math.round(recorrido)} ms después de cambiar de paso`);
+  expect(recorrido).toBeLessThan(600);
+});
+
+test('en el móvil, tocar el mapa mientras se mueve lo para y no elige nada', async ({ browser }) => {
+  const leo = await Persona.nueva(browser, 'Leo', MOVIL);
+  await empezarPartida([leo], 3);
+  await leo.esperarTurno();
+  const { capital } = leo.jugador(leo.jugadorId!);
+  await leo.puntoDe(capital!);
+  // Dentro de la página: el vuelo dura menos de lo que tarda en llegar un toque desde fuera.
+  const tocar = (id: string, enMarcha: boolean) =>
+    leo.mapa.evaluate(
+      async (mapa, [id, enMarcha]) => {
+        if (enMarcha) {
+          document.querySelector<HTMLElement>('button[aria-label="Ver todo el mundo"]')!.click();
+          await new Promise((listo) => setTimeout(listo, 80));
+        }
+        const boton = mapa.querySelector<HTMLElement>(`button[data-territorio="${id}"]`)!;
+        const { x, y, width, height } = boton.getBoundingClientRect();
+        const punto = { clientX: x + width / 2, clientY: y + height / 2, bubbles: true };
+        boton.dispatchEvent(new PointerEvent('pointerdown', { ...punto, pointerId: 7 }));
+        boton.dispatchEvent(new PointerEvent('pointerup', { ...punto, pointerId: 7 }));
+        boton.dispatchEvent(new MouseEvent('click', { ...punto, detail: 1, cancelable: true }));
+      },
+      [id, enMarcha] as const,
+    );
+  await tocar(capital!, true);
+  await leo.puntoDe(capital!);
+  await expect(leo.elegido).toHaveCount(0);
+  await tocar(capital!, false);
+  await expect(leo.elegido).toHaveCount(1);
 });
