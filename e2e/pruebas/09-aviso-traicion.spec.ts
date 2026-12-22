@@ -36,11 +36,11 @@ test('en escritorio se lee el aviso de una traición', async ({ browser }) => {
   await leo.foto('aviso-traicion-escritorio');
 });
 
-// La última línea de la crónica se oculta en pantallas estrechas y no hay ningún otro aviso.
-test.fail('en el móvil se lee el aviso de una traición', async ({ browser }) => {
+test('en el móvil se lee el aviso de una traición', async ({ browser }) => {
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
   await traicionar(leo);
-  await leo.page.waitForTimeout(500);
+  await expect.poll(() => avisosLegibles(leo), { timeout: 1_000 }).toBeGreaterThan(0);
   await leo.foto('aviso-traicion-movil');
-  expect(await avisosLegibles(leo)).toBeGreaterThan(0);
+  await leo.page.getByRole('button', { name: 'Cerrar el aviso de traición' }).click();
+  await expect.poll(() => avisosLegibles(leo)).toBe(0);
 });

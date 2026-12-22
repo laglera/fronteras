@@ -13,7 +13,7 @@ import type { Resaltado } from '../mapa/Capas';
 import { TERRITORIOS } from '../mapa/datos';
 import { Mapamundi } from '../mapa/Mapamundi';
 import { useConsultas } from '../motor/consultas';
-import { Ausencia, Aviso, SinConexion } from '../partida/Avisos';
+import { Ausencia, Aviso, AvisoTraicion, SinConexion } from '../partida/Avisos';
 import { BarraInferior } from '../partida/BarraInferior';
 import { BarraSuperior } from '../partida/BarraSuperior';
 import { Calculo } from '../partida/Calculo';
@@ -219,6 +219,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           <SinConexion estado={estado} />
           {!yo?.eliminado && <Ausencia estado={estado} cliente={cliente} />}
           <Aviso estado={estado} cliente={cliente} />
+          <AvisoTraicion cronica={estado.cronica} vista={vista} />
           {yo?.eliminado && (
             <p className="rounded-[6px] bg-noche px-4 py-2.5 text-center">
               <b>Te has quedado sin territorios.</b> Puedes seguir mirando la partida.

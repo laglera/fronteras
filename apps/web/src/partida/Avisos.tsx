@@ -1,5 +1,7 @@
-import { useEffect } from 'react';
-import type { ClientePartida, EstadoCliente } from '../red/tipos';
+import { BALANCE, type VistaPartida } from '@fronteras/shared';
+import { useEffect, useState } from 'react';
+import type { ClientePartida, EntradaCronica, EstadoCliente } from '../red/tipos';
+import { textoEvento } from '../textos';
 import { IconoCerrar } from './Iconos';
 
 const FALLOS_PARA_AYUDAR = 3;
@@ -68,6 +70,39 @@ export function Aviso({ estado, cliente }: { estado: EstadoCliente; cliente: Cli
             className="boton boton-claro size-11 shrink-0 px-0"
             aria-label="Cerrar el aviso"
             onClick={() => cliente.descartarAviso()}
+          >
+            <IconoCerrar />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Una traición ajena se anuncia sobre el mapa, y no solo en la crónica, hasta que se cierra. */
+export function AvisoTraicion(p: { cronica: readonly EntradaCronica[]; vista: VistaPartida }) {
+  const { cronica, vista } = p;
+  const [cerrada, setCerrada] = useState(() => cronica.at(-1)?.id ?? 0);
+  const ultima = cronica.findLast(
+    ({ id, evento }) =>
+      id > cerrada && evento.tipo === 'pactoTraicionado' && evento.por !== vista.yo,
+  );
+  return (
+    <div aria-live="polite">
+      {ultima && (
+        <div
+          key={ultima.id}
+          className="surgir pointer-events-auto flex items-center gap-3 rounded-[8px] bg-white py-2 pr-2 pl-4 text-noche"
+        >
+          <p className="flex-1 leading-snug">
+            <b className="block text-lg leading-6">{textoEvento(ultima.evento, vista)}</b>
+            Pierde {BALANCE.pactos.lealtadPerdidaPorTraicion} de lealtad en todos sus territorios.
+          </p>
+          <button
+            type="button"
+            className="boton boton-claro size-11 shrink-0 px-0"
+            aria-label="Cerrar el aviso de traición"
+            onClick={() => setCerrada(ultima.id)}
           >
             <IconoCerrar />
           </button>
