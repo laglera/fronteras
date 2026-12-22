@@ -11,7 +11,7 @@ export const BALANCE = {
   },
 
   turno: {
-    duracionMs: 60_000,
+    duracionMs: 90_000,
     /** Turnos seguidos sin actuar tras los que juega un bot por la persona. */
     turnosAusenteHastaBot: 2,
   },
