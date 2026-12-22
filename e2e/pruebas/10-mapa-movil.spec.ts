@@ -181,3 +181,37 @@ test('en el móvil, tocar el mapa mientras se mueve lo para y no elige nada', as
   await tocar(capital!, false);
   await expect(leo.elegido).toHaveCount(1);
 });
+
+test('en el móvil, al volver al paso 1 se ven otra vez todos mis territorios', async ({ browser }) => {
+  const leo = await Persona.nueva(browser, 'Leo', MOVIL);
+  await empezarPartida([leo], 3);
+  await leo.esperarTurno();
+  const { capital } = leo.jugador(leo.jugadorId!);
+  await leo.puntoDe(capital!);
+  const mios = TERRITORIO_IDS.filter((id) => leo.vista.territorios[id].dueno === leo.jugadorId);
+  const fuera = async () => {
+    const cabecera = (await leo.page.locator('header').boundingBox())!;
+    const barra = (await leo.barra.boundingBox())!;
+    const ids: string[] = [];
+    for (const id of mios) {
+      const caja = (await leo.territorio(id).boundingBox())!;
+      const [x, y] = [caja.x + caja.width / 2, caja.y + caja.height / 2];
+      const dentro =
+        x > 0 && x < MOVIL.viewport.width && y > cabecera.y + cabecera.height && y < barra.y;
+      if (!dentro) ids.push(id);
+    }
+    return ids;
+  };
+  await leo.irAlPaso('Atacar');
+  for (let i = 0; i < 4; i++) await leo.pulsar(leo.page.getByRole('button', { name: 'Acercar' }));
+  await expect.poll(fuera).not.toEqual([]);
+  await leo.irAlPaso('Reclutar');
+  await expect.poll(fuera, { timeout: 2_000 }).toEqual([]);
+
+  // Con todos a la vista, ir y volver no mueve el mapa.
+  await leo.pulsar(leo.page.getByRole('button', { name: 'Alejar' }));
+  const antes = await leo.puntoDe(capital!);
+  await leo.irAlPaso('Atacar');
+  await leo.irAlPaso('Reclutar');
+  expect(await leo.puntoDe(capital!)).toEqual(antes);
+});

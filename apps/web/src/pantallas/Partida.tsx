@@ -178,21 +178,25 @@ export function Partida({ cliente, estado, vista }: Props) {
     );
   }, [jugada]);
 
-  // En un móvil no cabe el mundo: al llegar mi turno, el mapa vuelve a mis territorios.
+  // En un móvil no cabe el mundo: al llegar mi turno, o al volver al primer paso, el mapa vuelve a
+  // mis territorios.
   const vistaRef = useRef(vista);
   useEffect(() => {
     vistaRef.current = vista;
   });
-  const estabaEnMiTurno = useRef(mio);
+  const estaba = useRef({ mio, paso });
   useEffect(() => {
-    if (estabaEnMiTurno.current === mio) return;
-    estabaEnMiTurno.current = mio;
+    const previo = estaba.current;
+    estaba.current = { mio, paso };
     if (!estrecha || !mio || !mapa.current) return;
-    if (Date.now() - mapa.current.ultimoGesto() < RESPETO_GESTO_MS) return;
+    const vuelve = previo.mio && previo.paso !== 'reclutar' && paso === 'reclutar';
+    if (previo.mio && !vuelve) return;
+    if (!vuelve && Date.now() - mapa.current.ultimoGesto() < RESPETO_GESTO_MS) return;
     const { territorios, yo: jugadorId } = vistaRef.current;
     const mios = TERRITORIO_IDS.filter((id) => territorios[id].dueno === jugadorId);
-    if (mios.length) mapa.current.centrar(mios.map((id) => TERRITORIOS[id].etiqueta));
-  }, [mio, estrecha]);
+    const puntos = mios.map((id) => TERRITORIOS[id].etiqueta);
+    if (puntos.length && !(vuelve && mapa.current.seVen(puntos))) mapa.current.centrar(puntos);
+  }, [mio, paso, estrecha]);
 
   // Lo que hay que mirar para seguir debe estar a la vista. Solo se comprueba al cambiar lo
   // elegido, para no llevarse el mapa de las manos de quien lo está moviendo.
