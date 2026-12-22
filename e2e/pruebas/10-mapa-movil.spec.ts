@@ -28,8 +28,7 @@ test('en el móvil, al llegar mi turno se ven todos mis territorios', async ({ b
   await leo.foto('mapa-movil-en-mi-turno');
 });
 
-// Fallo del juego: le faltan 2 px. La cabecera mide 106 y la barra 233, y quedan 505 de 844.
-test.fail('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige', async ({
+test('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige', async ({
   browser,
 }) => {
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
