@@ -54,6 +54,13 @@ const PLURALES: ReadonlySet<TerritorioId> = new Set<TerritorioId>(['no-c', 'so-a
 export const pronombre = (id: TerritorioId) =>
   FEMENINOS.has(id) ? 'la' : PLURALES.has(id) ? 'los' : 'lo';
 
+/** «Lo conquistas», «La conquistas»… */
+export const pronombreInicial = (id: TerritorioId) => ({ la: 'La', lo: 'Lo', los: 'Los' })[pronombre(id)];
+export const seQuedara = (id: TerritorioId) =>
+  `${lugar(id)} se ${PLURALES.has(id) ? 'quedarán' : 'quedará'}`;
+
+export const faltanTropas = (n: number) => (n === 1 ? 'Te falta 1 tropa' : `Te faltan ${n} tropas`);
+
 export const entre = ({ min, max }: { min: number; max: number }) =>
   min === max ? `${min}` : `entre ${min} y ${max}`;
 

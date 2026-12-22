@@ -174,6 +174,11 @@ export const Rutas = memo(function Rutas({ escala }: { escala: number }) {
   );
 });
 
+export interface EtiquetaMapa {
+  texto: string;
+  tono: 'bueno' | 'medio' | 'malo';
+}
+
 export interface Resaltado {
   origen: TerritorioId | null;
   destino: TerritorioId | null;
