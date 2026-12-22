@@ -238,7 +238,9 @@ export function Partida({ cliente, estado, vista }: Props) {
       >
         {ordenVigente && seleccion && (
           <div className="pointer-events-auto flex shrink-0 items-center rounded-t-[6px] bg-noche pl-4 font-bold estrecha:hidden">
-            {TITULO_ORDEN[ordenVigente.tipo]}: {MAPA[seleccion].nombre}
+            {/* Con destino, la flecha y el botón ya dicen qué orden es: así no tapa Sudamérica. */}
+            {!destino && `${TITULO_ORDEN[ordenVigente.tipo]}: `}
+            {MAPA[seleccion].nombre}
             {destino && ` → ${MAPA[destino].nombre}`}
             <BotonCancelar alPulsar={() => setOrden(null)} />
           </div>
@@ -247,7 +249,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           <button
             type="button"
             onClick={() => setPanel(panel === 'cronica' ? null : 'cronica')}
-            className="pointer-events-auto mb-3 flex min-h-11 min-w-0 items-center gap-2.5 rounded-[6px] bg-noche px-4 text-left hover:bg-noche-2"
+            className={`pointer-events-auto mb-3 flex min-h-11 min-w-0 items-center gap-2.5 rounded-[6px] bg-noche px-4 text-left hover:bg-noche-2 ${ordenVigente ? 'ancha:ml-auto' : ''}`}
           >
             <b className="shrink-0">Crónica</b>
             <span aria-live="polite" className="max-w-62 truncate text-niebla estrecha:sr-only">
