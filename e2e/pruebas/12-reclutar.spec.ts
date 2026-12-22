@@ -10,6 +10,7 @@ import {
 import { expect } from '@playwright/test';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { MOVIL, Persona } from '../ayudas/persona';
+import { ataquesPosibles, etiquetaEsperada, frontera } from '../ayudas/pronostico';
 import { test } from '../ayudas/prueba';
 import { TEXTOS } from '../ayudas/textos';
 
@@ -79,6 +80,37 @@ test('lo marcado se recluta con una sola orden por territorio', async ({ browser
   expect(ana.vista.jugadores).toEqual(debida.jugadores);
   expect(ana.vista.territorios).toEqual(debida.territorios);
   expect(ana.jugador(ana.jugadorId!).oro).toBe(oro - 5 * BALANCE.reclutar.oroPorTropa);
+  comprobarLimpieza([ana]);
+});
+
+test('al reclutar se ve lo que las tropas marcadas permitirán atacar', async ({ browser }) => {
+  const ana = await Persona.nueva(browser, 'Ana');
+  await empezarPartida([ana], 3);
+  await ana.esperarTurno();
+  const origen = frontera(ana);
+  const { maximo } = motor.opcionesTerritorio(ana.vista, ana.jugadorId!, origen).reclutar;
+  const antes = ana.vista;
+
+  for (const tropas of [1, 2, 3, 4]) {
+    await ana.tocarTerritorio(origen);
+    await ana.comprobarMarcadas(origen, tropas);
+    await expect(ana.barra).toContainText(TEXTOS.marcadasDe(tropas, maximo));
+    const despues = segunElMotor(antes, [{ tipo: 'reclutar', territorio: origen, tropas }]);
+    // El oro de arriba ya descuenta lo marcado.
+    const { oro } = despues.jugadores.find((j) => j.id === despues.yo)!;
+    await expect(ana.page.locator('header')).toContainText(new RegExp(`Oro\\s*${oro}\\b`));
+    const objetivos = ataquesPosibles(despues).filter(
+      ({ accion, maximo }) => accion.origen === origen && accion.tropas === maximo,
+    );
+    expect(objetivos.length).toBeGreaterThan(0);
+    for (const { accion, previa } of objetivos) {
+      await expect(
+        ana.territorio(accion.destino).getByText(etiquetaEsperada(previa)),
+        `${MAPA[accion.destino].nombre} con ${tropas} marcadas`,
+      ).toBeVisible();
+    }
+  }
+  await ana.foto('objetivos-al-reclutar');
   comprobarLimpieza([ana]);
 });
 
