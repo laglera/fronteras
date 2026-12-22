@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   comprobarFinales,
   comprobarLimpieza,
@@ -6,6 +6,7 @@ import {
   jugarHastaElFinal,
 } from '../ayudas/partida';
 import { Persona } from '../ayudas/persona';
+import { test } from '../ayudas/prueba';
 
 test('tres personas: un bot ocupa el cuarto puesto', async ({ browser }) => {
   test.setTimeout(560_000);

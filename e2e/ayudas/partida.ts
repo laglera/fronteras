@@ -139,7 +139,7 @@ export function comprobarLimpieza(personas: readonly Persona[]): void {
         `${resultados.victoriaSinOcupacion?.length ?? 0} victorias sin ocupar, ` +
         `${resultados.derrota?.length ?? 0} derrotas); territorios elegidos ` +
         `${p.toques} veces tocando y ${p.porTeclado} con el teclado, ` +
-        `con ${p.alejamientos} alejamientos del mapa; ` +
+        `con ${p.encuadres} cambios de encuadre del mapa; ` +
         `${new Set(p.avisosConsola).size} avisos distintos en la consola`,
     );
     for (const aviso of new Set(p.avisosConsola)) console.log(`    aviso: ${aviso.slice(0, 200)}`);

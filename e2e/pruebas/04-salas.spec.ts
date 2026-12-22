@@ -1,8 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { comprobarPrivacidad } from '../ayudas/buzon';
 import { Conexion } from '../ayudas/conexion';
 import { comprobarLimpieza, empezarPartida, jugarTurno } from '../ayudas/partida';
 import { alguienPuedeSeguir, MOVIL, Persona } from '../ayudas/persona';
+import { test } from '../ayudas/prueba';
 
 test('se entra en una partida privada con el enlace y sin registro', async ({ browser }) => {
   const ana = await Persona.nueva(browser, 'Ana');

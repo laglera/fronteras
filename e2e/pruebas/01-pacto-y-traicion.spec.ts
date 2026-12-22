@@ -1,6 +1,6 @@
 import { motor } from '@fronteras/engine';
-import { MAPA } from '@fronteras/shared';
-import { expect, test } from '@playwright/test';
+import { MAPA, TERRITORIO_IDS } from '@fronteras/shared';
+import { expect } from '@playwright/test';
 import { Conexion } from '../ayudas/conexion';
 import {
   comprobarFinales,
@@ -10,6 +10,8 @@ import {
   jugarHastaElFinal,
 } from '../ayudas/partida';
 import { MOVIL, Persona } from '../ayudas/persona';
+import { test } from '../ayudas/prueba';
+import { TEXTOS } from '../ayudas/textos';
 
 /** Los asientos se sortean: con esta cantidad de salas es casi seguro que alguna sirva. */
 const SALAS_MAXIMAS = 15;
@@ -64,12 +66,19 @@ test('cuatro participantes: pacto, traición y final', async ({ browser }) => {
   const atacarAlSocio = () =>
     test.step('atacar al socio está impedido', async () => {
       const { origen, destino } = fronteras(ana.vista, ana.jugadorId!, leo.jugadorId!)[0]!;
-      const motivo = 'Tienes un pacto de no agresión con Leo. Para atacar, antes tienes que romper';
+      await ana.irAlPaso('Atacar');
+      const suyos = TERRITORIO_IDS.filter((t) => ana.vista.territorios[t].dueno === leo.jugadorId);
+      // Ni al empezar ni con el origen elegido brilla nada de Leo.
+      expect((await ana.activos()).filter((t) => suyos.includes(t))).toEqual([]);
+      if ((await ana.activos()).includes(origen)) {
+        await ana.elegir(origen);
+        expect((await ana.activos()).filter((t) => suyos.includes(t))).toEqual([]);
+      }
       await ana.elegir(destino);
-      await expect(ana.barra).toContainText(motivo);
-      await expect(ana.barra.getByRole('button', { name: /^Atacar/ })).toHaveCount(0);
+      await expect(ana.titular).toHaveText(MAPA[destino].nombre);
+      await expect(ana.barra).toContainText(TEXTOS.socio('Leo'));
+      await expect(ana.boton('Atacar')).toHaveCount(0);
       await ana.foto('ataque-al-socio-impedido');
-      await ana.page.keyboard.press('Escape');
 
       // Tampoco vale saltarse la interfaz.
       const token = [...ana.tokens].at(-1)!;
@@ -86,8 +95,9 @@ test('cuatro participantes: pacto, traición y final', async ({ browser }) => {
     });
 
   const traicionar = () =>
-    test.step('Ana traiciona a Leo y paga las consecuencias', async () => {
-      await ana.abrirPactos();
+    test.step('Ana traiciona a Leo desde ahí y paga las consecuencias', async () => {
+      await ana.pulsar(ana.boton('Romper el pacto…'));
+      await ana.panel('Pactos').waitFor();
       const dialogo = ana.page.getByRole('dialog');
       await ana.rival('Leo').getByRole('button', { name: 'Traicionar…' }).click();
       await expect(dialogo).toContainText('¿Traicionar a Leo?');
@@ -144,6 +154,8 @@ test('cuatro participantes: pacto, traición y final', async ({ browser }) => {
       await expect(leo.panel('Crónica')).toContainText('¡Traición! Ana ha roto el pacto contigo.');
       await leo.foto('traicion-aviso-movil');
       await leo.cerrarPanel('Crónica');
+      // En el móvil, el aviso tapa parte del mapa hasta que se cierra.
+      await leo.pulsar(leo.page.getByRole('button', { name: 'Cerrar el aviso de traición' }));
     });
 
   const antesVersion = (desde: number, p: Persona) =>
@@ -158,12 +170,16 @@ test('cuatro participantes: pacto, traición y final', async ({ browser }) => {
       });
       const ataque = posibles.sort((a, b) => b.tropas - a.tropas)[0];
       expect(ataque, 'Ana tiene tropas en la frontera con Leo').toBeDefined();
+      await ana.elegir(ataque!.origen);
+      expect(await ana.activos()).toContain(ataque!.destino);
       await ana.ordenar({ tipo: 'atacar', ...ataque! });
       await ana.foto('ataque-tras-la-traicion');
       expect(ana.ataques.at(-1)!.informe.defensor).toBe(leo.jugadorId);
     });
 
   await jugarHastaElFinal(personas, {
+    // La partida entera debe caber en el tiempo de la prueba, y en el móvil se tarda más.
+    ordenesDespues: 2,
     alTurno: async (p) => {
       if (p !== ana) {
         if (p.vista.ronda === 2) await p.foto('partida-movil');

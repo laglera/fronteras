@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { Conexion } from '../ayudas/conexion';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
+import { test } from '../ayudas/prueba';
 
 /** Ana, sin página, firma un pacto con Leo y lo traiciona. */
 async function traicionar(leo: Persona): Promise<void> {

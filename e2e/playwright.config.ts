@@ -25,6 +25,7 @@ export default defineConfig({
     baseURL: URL_WEB,
     browserName: 'chromium',
     headless: true,
+    screenshot: 'only-on-failure',
     actionTimeout: 8_000,
     navigationTimeout: 20_000,
     // Permite usar un Chromium ya instalado en lugar del que descarga Playwright.
