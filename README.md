@@ -1,3 +1,5 @@
+![Fronteras: el nombre del juego en letras partidas en varios colores sobre un mapa del mundo, con peones y dos tanques enfrentados](docs/imagenes/readme-cabecera.jpg)
+
 # Fronteras
 
 Juego de estrategia por turnos para el navegador, de 2 a 4 jugadores.
@@ -7,6 +9,8 @@ Para conquistar un territorio no basta con ganar la batalla: hay que conservar t
 - Partidas privadas con amigos mediante un enlace
 - Partidas aleatorias
 - 24 territorios y 10 rondas
+
+![Una partida en el ordenador y en el móvil: el mapa del mundo repartido entre cuatro jugadores en el paso de atacar, con flechas hacia los territorios que se pueden conquistar](docs/imagenes/readme-partida.png)
 
 **Estado:** en desarrollo.
 
