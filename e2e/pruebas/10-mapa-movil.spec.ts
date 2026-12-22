@@ -28,7 +28,8 @@ test('en el móvil, al llegar mi turno se ven todos mis territorios', async ({ b
   await leo.foto('mapa-movil-en-mi-turno');
 });
 
-test('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige', async ({
+// Fallo del juego: le faltan 2 px. La cabecera mide 106 y la barra 233, y quedan 505 de 844.
+test.fail('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige', async ({
   browser,
 }) => {
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
@@ -50,14 +51,30 @@ test('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige
       await leo.foto(`mapa-movil-${paso.toLowerCase()}`);
       await leo.pulsar(leo.boton('Cancelar'));
     }
-    for (const boton of await leo.barra.getByRole('button').all()) {
-      const caja = (await boton.boundingBox())!;
-      expect(Math.round(caja.height), await boton.innerText()).toBeGreaterThanOrEqual(44);
-    }
   }
   console.log(`  ${Object.entries(partes).map(([p, n]) => `${p}: ${Math.round(n * 100)} %`).join('; ')}`);
   for (const [paso, parte] of Object.entries(partes)) {
     expect(parte, paso).toBeGreaterThanOrEqual(0.6);
+  }
+});
+
+test('en el móvil los botones de cada paso miden al menos 44 px de alto', async ({ browser }) => {
+  const leo = await Persona.nueva(browser, 'Leo', MOVIL);
+  await empezarPartida([leo], 3);
+  await leo.esperarTurno();
+  const comprobar = async () => {
+    for (const boton of await leo.barra.getByRole('button').all()) {
+      const caja = (await boton.boundingBox())!;
+      expect(Math.round(caja.height), await boton.innerText()).toBeGreaterThanOrEqual(44);
+    }
+  };
+  for (const paso of PASOS) {
+    await leo.irAlPaso(paso);
+    await comprobar();
+    if (paso === 'Reclutar') continue;
+    await leo.elegir((await leo.activos())[0]!);
+    await comprobar();
+    await leo.pulsar(leo.boton('Cancelar'));
   }
 });
 
@@ -87,4 +104,42 @@ test.fail('en el móvil, con todo el mundo a la vista, cada toque va a su territ
     await expect(leo.elegido).toHaveCount(0);
   }
   expect(recibido).toEqual(juntos.map((id) => MAPA[id].nombre));
+});
+
+// Fallo del juego: al cambiar de paso o dar una orden, el mapa se recoloca solo a los 400 ms. Quien
+// toca justo entonces lo que está viendo da en otro territorio o en el mar.
+test.fail('en el móvil, el mapa no se mueve bajo el dedo al cambiar de paso', async ({ browser }) => {
+  const leo = await Persona.nueva(browser, 'Leo', MOVIL);
+  await empezarPartida([leo], 3);
+  await leo.esperarTurno();
+  const { page } = leo;
+  const { capital } = leo.jugador(leo.jugadorId!);
+  await leo.puntoDe(capital!);
+  for (const [dx, dy] of [
+    [0, -100],
+    [-90, 0],
+  ] as const) {
+    await page.mouse.move(200, 330);
+    await page.mouse.down();
+    await page.mouse.move(200 + dx, 330 + dy, { steps: 5 });
+    await page.mouse.up();
+  }
+  // El juego respeta durante 6 s el mapa que alguien acaba de mover.
+  await page.waitForTimeout(6_300);
+  await leo.pulsar(leo.boton('Ir a atacar'));
+  await leo.comprobarPaso('Atacar');
+  // Todo de una vez, dentro de la página: lo que se ve al cambiar de paso y lo que hay ahí después.
+  const movidos = await leo.mapa.evaluate(async (mapa) => {
+    const botones = [...mapa.querySelectorAll<HTMLElement>('button[data-territorio]')];
+    const debajo = (x: number, y: number) =>
+      document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-territorio]')?.dataset.territorio;
+    const vistos = botones.flatMap((b) => {
+      const { x, y, width, height } = b.getBoundingClientRect();
+      const punto = { id: b.dataset.territorio, x: x + width / 2, y: y + height / 2 };
+      return debajo(punto.x, punto.y) === punto.id ? [punto] : [];
+    });
+    await new Promise((listo) => setTimeout(listo, 700));
+    return vistos.filter(({ id, x, y }) => debajo(x, y) !== id).map(({ id }) => id);
+  });
+  expect(movidos).toEqual([]);
 });
