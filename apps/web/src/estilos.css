@@ -38,8 +38,9 @@
   --color-j3: #f2b417;
 }
 
-/* Un móvil, en vertical o en horizontal. Igual que `usePantallaEstrecha`. */
-@custom-variant estrecha (@media (max-width: 760px), (max-height: 500px));
+/* Un móvil, en vertical o en horizontal. Igual que `usePantallaEstrecha`, pero sin coma:
+   Tailwind separaría las dos condiciones y se perdería la segunda. */
+@custom-variant estrecha (@media not all and (min-width: 761px) and (min-height: 501px));
 @custom-variant ancha (@media (min-width: 761px) and (min-height: 501px));
 
 @layer base {
