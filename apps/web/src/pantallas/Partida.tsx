@@ -99,7 +99,8 @@ export function Partida({ cliente, estado, vista }: Props) {
   const ultimoCombate = estado.cronica.findLast(
     ({ evento }) => evento.tipo === 'combate' && evento.informe.atacante === vista.yo,
   );
-  const combateNuevo = mio && ultimoCombate && ultimoCombate.id > visto ? ultimoCombate : null;
+  const combateNuevo =
+    mio && paso === 'atacar' && ultimoCombate && ultimoCombate.id > visto ? ultimoCombate : null;
   const resultado = useMemo(
     () =>
       combateNuevo?.evento.tipo === 'combate' ? resultadoDe(combateNuevo.evento.informe) : null,
@@ -123,7 +124,7 @@ export function Partida({ cliente, estado, vista }: Props) {
 
   // ---------- Lo que hacen los demás ----------
 
-  const ajenas = ordenesAjenas(estado.cronica, vista);
+  const ajenas = ordenesAjenas(estado.cronica, vista, mio);
   const ultimaAjena = ajenas.at(-1);
   const jugada = useMemo(() => (ultimaAjena ? jugadaDe(ultimaAjena.evento) : null), [ultimaAjena]);
   useEffect(() => {

@@ -24,9 +24,12 @@ export const ALTO_ETIQUETA = 26;
 export const anchoEtiqueta = (texto: string) => Math.round(texto.length * 7.6 + 20);
 
 const AIRE = 5;
-const LEJOS = 22;
+/** Distancias añadidas si no cabe pegada: entonces la une una línea a su pastilla. */
+const LEJOS = [22, 46] as const;
 /** Más cerca que esto de otra pastilla, no se sabe de cuál es la etiqueta. */
 const VECINDAD = 10;
+/** Dos etiquetas más juntas que esto parecen una sola de dos líneas. */
+const AIRE_ETIQUETAS = 8;
 
 const solape = (a: Caja, b: Caja) =>
   chocan(a, b)
@@ -37,7 +40,36 @@ const solape = (a: Caja, b: Caja) =>
 const tapar = (partes: readonly number[]) =>
   partes.reduce((suma, parte) => suma + (parte > 0 ? 10 + 60 * parte : 0), 0);
 
-export const cajaDe = ({ ancho, alto }: Peticion, [x, y]: Punto): Caja => ({
+/** Lo que cuesta quedar tan cerca de algo ajeno que parezca suyo. */
+const confundir = (solapes: readonly number[]) => 1.5 * solapes.filter((s) => s > 0).length;
+
+/** Extremo de la línea que une una pastilla con su etiqueta, sin llegar a las esquinas. */
+export function enganche([x, y]: Punto, caja: Caja): Punto {
+  return [
+    Math.min(Math.max(x, caja.x1 + 10), caja.x2 - 10),
+    Math.min(Math.max(y, caja.y1 + 6), caja.y2 - 6),
+  ];
+}
+
+/** Cuántas de las cajas atraviesa esa línea. */
+function estorbos(pastilla: Caja, etiqueta: Caja, cajas: readonly Caja[]): number {
+  const x = (pastilla.x1 + pastilla.x2) / 2;
+  const y = (pastilla.y1 + pastilla.y2) / 2;
+  const [u, v] = enganche([x, y], etiqueta);
+  const pasos = [0.2, 0.35, 0.5, 0.65, 0.8].map((t) => [x + (u - x) * t, y + (v - y) * t] as const);
+  return cajas.filter((c) =>
+    pasos.some(([a, b]) => a > c.x1 && a < c.x2 && b > c.y1 && b < c.y2),
+  ).length;
+}
+
+const ensanchar = (c: Caja, d: number): Caja => ({
+  x1: c.x1 - d,
+  x2: c.x2 + d,
+  y1: c.y1 - d,
+  y2: c.y2 + d,
+});
+
+export const cajaDe = ({ ancho, alto }: Omit<Peticion, 'id'>, [x, y]: Punto): Caja => ({
   x1: x - ancho / 2,
   x2: x + ancho / 2,
   y1: y - alto / 2,
@@ -70,7 +102,13 @@ function sitios(
       [izquierda, y],
     ]),
     // Con todo ocupado alrededor, algo más lejos.
-    ...[arriba - LEJOS, abajo + LEJOS].flatMap((y) => corridas.map((x): Punto => [x, y])),
+    ...LEJOS.flatMap((d) => [
+      ...[arriba - d, bajoNombre + d].flatMap((y) => corridas.map((x): Punto => [x, y])),
+      ...[cy - alto, cy, cy + alto].flatMap((y): Punto[] => [
+        [derecha + d, y],
+        [izquierda - d, y],
+      ]),
+    ]),
   ];
 }
 
@@ -83,6 +121,8 @@ export function colocarEtiquetas(
   escena: Escena,
 ): ReadonlyMap<TerritorioId, Punto> {
   const { marco } = escena;
+  // Solo puede confundirse con las de otros territorios que también llevan etiqueta.
+  const rivales = new Set(peticiones.map((p) => p.id));
   const opciones = peticiones.map((peticion) => {
     const area = peticion.ancho * peticion.alto;
     const candidatos = sitios(
@@ -98,39 +138,51 @@ export function colocarEtiquetas(
         return total / area;
       };
       const ajenas = [...escena.pastillas]
+        .filter(([id]) => id !== peticion.id && rivales.has(id))
+        .map(([, c]) => ensanchar(c, VECINDAD));
+      const ajenasSinAire = [...escena.pastillas]
         .filter(([id]) => id !== peticion.id)
-        .map(([, c]) => ({
-          x1: c.x1 - VECINDAD,
-          x2: c.x2 + VECINDAD,
-          y1: c.y1 - VECINDAD,
-          y2: c.y2 + VECINDAD,
-        }));
+        .map(([, c]) => c);
       const fuera = 1 - solape(caja, marco) / area;
       const coste =
         tapar([...escena.pastillas.values()].map((otra) => solape(caja, otra) / area)) +
         4 * suma(ajenas) +
+        5 * estorbos(escena.pastillas.get(peticion.id)!, caja, ajenasSinAire) +
+        confundir(ajenas.map((otra) => solape(caja, otra))) +
         80 * fuera +
         30 * suma(escena.botones) +
         4 * suma(escena.nombres.values()) +
         orden * 0.02;
-      return { centro, caja, coste, area };
+      return { centro, caja, coste, area, pastilla: escena.pastillas.get(peticion.id)! };
     });
     return { id: peticion.id, candidatos: candidatos.sort((a, b) => a.coste - b.coste) };
   });
 
+  // Lo mínimo que costarán las que faltan por poner.
+  const minimo = opciones.map((_, i) =>
+    opciones.slice(i).reduce((suma, o) => suma + o.candidatos[0]!.coste, 0),
+  );
   let mejor: Punto[] = opciones.map((o) => o.candidatos[0]!.centro);
   let menor = Infinity;
-  const probar = (i: number, coste: number, puestas: { centro: Punto; caja: Caja }[]) => {
-    if (coste >= menor) return;
+  const probar = (i: number, coste: number, puestas: { centro: Punto; caja: Caja; pastilla: Caja }[]) => {
     const siguiente = opciones[i];
     if (!siguiente) {
+      if (coste >= menor) return;
       menor = coste;
       mejor = puestas.map((p) => p.centro);
       return;
     }
     for (const c of siguiente.candidatos) {
+      // Van de menor a mayor coste: las siguientes tampoco mejorarían.
+      if (coste + c.coste + (minimo[i + 1] ?? 0) >= menor) return;
       const choque = tapar(puestas.map((p) => solape(c.caja, p.caja) / c.area));
-      probar(i + 1, coste + c.coste + choque, [...puestas, c]);
+      const juntas = confundir(puestas.map((p) => solape(ensanchar(c.caja, AIRE_ETIQUETAS), p.caja)));
+      const cruces = puestas.reduce(
+        (suma, p) =>
+          suma + estorbos(c.pastilla, c.caja, [p.caja]) + estorbos(p.pastilla, p.caja, [c.caja]),
+        0,
+      );
+      probar(i + 1, coste + c.coste + choque + juntas + 5 * cruces, [...puestas, c]);
     }
   };
   probar(0, 0, []);

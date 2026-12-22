@@ -43,7 +43,15 @@ import {
 } from './Capas';
 import { cargarPaises, etiquetaDe, TERRITORIOS, type Paises, type Punto } from './datos';
 import { useFondo } from './fondos';
-import { ALTO_ETIQUETA, anchoEtiqueta, cajaDe, colocarEtiquetas, type Peticion } from './etiquetas';
+import {
+  ALTO_ETIQUETA,
+  anchoEtiqueta,
+  cajaDe,
+  colocarEtiquetas,
+  enganche,
+  type Escena,
+  type Peticion,
+} from './etiquetas';
 import { cajasDe, chocan, colocarPaises, nombresQueCaben, type Caja } from './rotulos';
 
 /** Desde esta escala se ven los países y los rótulos pasan a una línea. */
@@ -81,7 +89,11 @@ export interface Notas {
 
 const SIN_NOTAS: Notas = {};
 const NINGUNO: ReadonlySet<TerritorioId> = new Set();
-const RESULTADO = { ancho: 236, alto: 66 };
+const ANCHO_RESULTADO = 250;
+const cajaResultado = ({ titulo }: ResultadoMapa) => ({
+  ancho: ANCHO_RESULTADO,
+  alto: 44 + 22 * Math.ceil((titulo.length * 9.4) / (ANCHO_RESULTADO - 24)),
+});
 
 interface Props {
   vista: VistaPartida;
@@ -165,40 +177,31 @@ export function Mapamundi(props: Props) {
     return nombresQueCaben(primeroLosMios, fija.s);
   }, [propios, fija.s]);
 
-  const { etiquetas } = notas;
-  const { sitios, tapados } = useMemo(() => {
-    const peticiones: Peticion[] = resultado
-      ? [{ id: resultado.territorio, ...RESULTADO }]
-      : [...(etiquetas ?? [])].map(([id, { texto }]) => ({
-          id,
-          ancho: anchoEtiqueta(texto),
-          alto: ALTO_ETIQUETA,
-        }));
-    if (!peticiones.length) return { sitios: null, tapados: NINGUNO };
-    const enPantalla = (id: TerritorioId): Punto => {
+  const enPantalla = useCallback(
+    (id: TerritorioId): Punto => {
       const [x, y] = etiquetaDe(id, cerca);
       return [x * fija.s + fija.x, y * fija.s + fija.y];
-    };
-    const cajas = new Map(
-      TERRITORIO_IDS.map((id) => {
-        const { tropas: n, dueno } = vista.territorios[id];
-        const capital = jugadorDe(vista, dueno)?.capital === id;
-        return [id, cajasDe(id, nivel, enPantalla(id), String(n).length, capital)] as const;
-      }),
-    );
-    const pastillas = new Map([...cajas].map(([id, c]) => [id, c.pastilla]));
-    const nombres = new Map(
-      [...cajas].flatMap(([id, { nombre }]) =>
-        nombre && (cerca || conNombre.has(id)) ? [[id, nombre] as const] : [],
-      ),
-    );
+    },
+    [cerca, fija],
+  );
+  const { etiquetas } = notas;
+  const colocando = resultado !== null || !!etiquetas?.size;
+  const escena = useMemo<Escena | null>(() => {
+    if (!colocando) return null;
+    const cajas = TERRITORIO_IDS.map((id) => {
+      const { tropas: n, dueno } = vista.territorios[id];
+      const capital = jugadorDe(vista, dueno)?.capital === id;
+      return [id, cajasDe(id, nivel, enPantalla(id), String(n).length, capital)] as const;
+    });
     const { ancho, alto } = zona;
     const lado = estrecha ? 16 : 24;
     const suelo = alto - abajo - (estrecha ? 12 : 20);
-    const puestas = colocarEtiquetas(peticiones, {
-      pastillas,
+    return {
+      pastillas: new Map(cajas.map(([id, c]) => [id, c.pastilla])),
       nombres: new Map(
-        [...nombres].filter(([id]) => destaca(enfoque, id) || id === resultado?.territorio),
+        cajas.flatMap(([id, { nombre }]) =>
+          nombre && (cerca || conNombre.has(id)) ? [[id, nombre] as const] : [],
+        ),
       ),
       botones: [
         { x1: ancho - lado - 44, x2: ancho - lado, y1: suelo - 89, y2: suelo },
@@ -206,6 +209,23 @@ export function Mapamundi(props: Props) {
         { x1: 0, x2: lado + 180, y1: arriba, y2: arriba + (estrecha ? 60 : 72) },
       ],
       marco: { x1: 6, x2: ancho - 6, y1: arriba + 6, y2: alto - abajo - 6 },
+    };
+  }, [colocando, vista, nivel, enPantalla, zona, estrecha, abajo, arriba, cerca, conNombre]);
+  const { sitios, tapados } = useMemo(() => {
+    const peticiones: Peticion[] = resultado
+      ? [{ id: resultado.territorio, ...cajaResultado(resultado) }]
+      : [...(etiquetas ?? [])].map(([id, { texto }]) => ({
+          id,
+          ancho: anchoEtiqueta(texto),
+          alto: ALTO_ETIQUETA,
+        }));
+    if (!peticiones.length || !escena) return { sitios: null, tapados: NINGUNO };
+    const nombres = [...escena.nombres];
+    const puestas = colocarEtiquetas(peticiones, {
+      ...escena,
+      nombres: new Map(
+        nombres.filter(([id]) => destaca(enfoque, id) || id === resultado?.territorio),
+      ),
     });
     const ocupado: Caja[] = peticiones.map((p) => cajaDe(p, puestas.get(p.id)!));
     return {
@@ -217,11 +237,10 @@ export function Mapamundi(props: Props) {
         }),
       ),
       tapados: new Set(
-        [...nombres].filter(([, n]) => ocupado.some((o) => chocan(o, n))).map(([id]) => id),
+        nombres.filter(([, n]) => ocupado.some((o) => chocan(o, n))).map(([id]) => id),
       ),
     };
-  }, [resultado, etiquetas, enfoque, vista, fija, zona, abajo, arriba, cerca, nivel, conNombre, estrecha]);
-
+  }, [resultado, etiquetas, enfoque, escena, enPantalla]);
   // Las zonas del mapa no se redibujan cada vez que cambia la función.
   const elegirRef = useRef(alElegir);
   useEffect(() => {
@@ -454,6 +473,17 @@ const junto = ([dx, dy]: Punto, ancho: number, alto: number): CSSProperties => (
   height: alto,
 });
 
+/** Línea de la pastilla a su etiqueta. Si están pegadas, no llega a verse. */
+function Union({ sitio: [dx, dy], ancho, alto }: { sitio: Punto; ancho: number; alto: number }) {
+  const [x, y] = enganche([0, 0], cajaDe({ ancho, alto }, [dx, dy]));
+  return (
+    <span
+      className="union"
+      style={{ width: Math.hypot(x, y), rotate: `${Math.atan2(y, x)}rad` }}
+    />
+  );
+}
+
 const posicion = ([x, y]: Punto) => ({ '--px': x, '--py': y }) as CSSProperties;
 
 interface PropsRotulo {
@@ -487,8 +517,12 @@ function Rotulo(p: PropsRotulo) {
   const color: CSSProperties = dueno
     ? { background: colorDe(dueno.asiento), color: sobreColorDe(dueno.asiento) }
     : {};
+  const caja = resultado
+    ? cajaResultado(resultado)
+    : etiqueta && { ancho: anchoEtiqueta(etiqueta.texto), alto: ALTO_ETIQUETA };
   const contenido = (
     <>
+      {sitio && caja && <Union sitio={sitio} {...caja} />}
       {capital && (
         <svg viewBox="0 0 26 16" className="corona" aria-hidden="true">
           <path
@@ -527,22 +561,23 @@ function Rotulo(p: PropsRotulo) {
               </span>
             ))}
       </span>
-      {sitio && resultado ? (
+      {sitio && caja && resultado ? (
         <span
           className="resultado surgir"
           data-bueno={resultado.bueno || undefined}
-          style={junto(sitio, RESULTADO.ancho, RESULTADO.alto)}
+          style={junto(sitio, caja.ancho, caja.alto)}
         >
           <b>{resultado.titulo}</b>
           <span>{resultado.texto}</span>
         </span>
       ) : (
         sitio &&
+        caja &&
         etiqueta && (
           <span
             className="etiqueta"
             data-tono={etiqueta.tono}
-            style={junto(sitio, anchoEtiqueta(etiqueta.texto), ALTO_ETIQUETA)}
+            style={junto(sitio, caja.ancho, caja.alto)}
           >
             {etiqueta.texto}
           </span>

@@ -332,6 +332,17 @@
   font-size: 17px;
   line-height: 20px;
 }
+/* Une una etiqueta con su pastilla. Va por debajo de las dos. */
+.union {
+  position: absolute;
+  top: calc(50% - 1.5px);
+  left: 50%;
+  height: 3px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px var(--color-noche);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
 .rotulo .etiqueta,
 .rotulo .resultado {
   position: absolute;
@@ -363,6 +374,7 @@
 }
 .rotulo .resultado {
   display: grid;
+  padding: 0 10px;
   align-content: center;
   background: #fff;
   font-size: 15px;

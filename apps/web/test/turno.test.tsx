@@ -147,11 +147,11 @@ describe('atacar', () => {
       [{ tipo: 'atacar', origen: 'no-c', destino: 'ne-c', tropas: 10 }],
     ]);
     // El resultado sale junto al territorio y no hay que cerrarlo para seguir.
-    expect(await screen.findByText('¡La conquistas!')).toBeTruthy();
+    expect(await screen.findByText('Has conquistado Rusia')).toBeTruthy();
     expect(etiqueta('Rusia')).toContain('tuyo');
     await frase('Elige desde dónde atacas.');
     await usuario.click(territorio('EE. UU. Este'));
-    expect(screen.queryByText('¡La conquistas!')).toBeNull();
+    expect(screen.queryByText('Has conquistado Rusia')).toBeNull();
     await frase('Elige a quién atacas desde EE. UU. Este.');
   });
 
@@ -232,6 +232,8 @@ describe('atacar', () => {
     const posible = (probabilidadOcupacion: number) =>
       texto({ ocupacion: 'posible', probabilidadOcupacion });
     expect(posible(0.72)).toBe('Probable, 72 %');
+    expect(posible(0.6)).toBe('Probable, 60 %');
+    expect(posible(0.59)).toBe('Arriesgado, 59 %');
     expect(posible(0.3)).toBe('Arriesgado, 30 %');
     // Lo que no es seguro ni imposible nunca lo parece.
     expect(posible(0.9999)).toBe('Probable, 99 %');

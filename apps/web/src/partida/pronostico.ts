@@ -8,7 +8,8 @@ import type { EtiquetaMapa } from '../mapa/Capas';
 import type { Consultas } from '../motor/consultas';
 import { faltanTropas, pronombre, pronombreInicial } from '../textos';
 
-const PROBABLE = 0.5;
+/** Desde este tanto por ciento. Más cerca de cara o cruz, «probable» engañaría. */
+const PROBABLE = 60;
 
 /** Mientras no sea seguro ni imposible, no se redondea hasta parecerlo. */
 const porcentaje = (p: VistaPreviaCombate) =>
@@ -22,7 +23,7 @@ export function etiquetaAtaque(p: VistaPreviaCombate, destino: TerritorioId): Et
     case 'imposible':
       return { texto: faltanTropas(p.tropasParaOcupacionSegura - p.enviadas), tono: 'malo' };
     case 'posible':
-      return p.probabilidadOcupacion >= PROBABLE
+      return porcentaje(p) >= PROBABLE
         ? { texto: `Probable, ${porcentaje(p)} %`, tono: 'medio' }
         : { texto: `Arriesgado, ${porcentaje(p)} %`, tono: 'medio' };
   }
@@ -50,7 +51,7 @@ export function fraseAtaque(p: VistaPreviaCombate, destino: TerritorioId): strin
   const faltan = p.tropasParaOcupacionSegura - p.enviadas;
   if (p.ocupacion === 'segura') return `Conquistarás ${nombre}.`;
   if (p.ocupacion === 'posible')
-    return `${p.probabilidadOcupacion >= PROBABLE ? 'Probable' : 'Arriesgado'}: ${porcentaje(p)} % de conquistar ${nombre}.`;
+    return `${porcentaje(p) >= PROBABLE ? 'Probable' : 'Arriesgado'}: ${porcentaje(p)} % de conquistar ${nombre}.`;
   if (p.victoria === 'imposible')
     return `Perderías: ${faltanTropas(faltan).toLowerCase()} para conquistar ${nombre}.`;
   return `${p.victoria === 'segura' ? 'Vencerías' : 'Podrías vencer'}, pero ${faltanTropas(faltan).toLowerCase()} para quedárte${pronombre(destino)}.`;
