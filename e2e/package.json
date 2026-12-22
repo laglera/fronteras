@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "e2e": "playwright test --pass-with-no-tests" },
+  "scripts": {
+    "e2e": "playwright test --pass-with-no-tests",
+    "tipos": "tsc -p ."
+  },
   "devDependencies": { "@playwright/test": "^1.66.1" }
 }

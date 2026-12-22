@@ -1,0 +1,54 @@
+import { defineConfig } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+import { PUERTOS, URL_WEB } from './ayudas/entorno';
+
+const raiz = fileURLToPath(new URL('..', import.meta.url));
+const estado = fileURLToPath(new URL('.estado', import.meta.url));
+
+const env = {
+  PUERTO_WEB: String(PUERTOS.web),
+  PUERTO_SERVIDOR: String(PUERTOS.servidor),
+  PUERTO_INSPECTOR: String(PUERTOS.inspector),
+};
+
+/** Una partida entera dura varios minutos: conviene ejecutar los archivos de uno en uno. */
+export default defineConfig({
+  testDir: './pruebas',
+  outputDir: './test-results',
+  workers: 1,
+  fullyParallel: false,
+  retries: 0,
+  timeout: 120_000,
+  expect: { timeout: 8_000 },
+  reporter: [['list']],
+  use: {
+    baseURL: URL_WEB,
+    browserName: 'chromium',
+    headless: true,
+    actionTimeout: 8_000,
+    navigationTimeout: 20_000,
+    // Permite usar un Chromium ya instalado en lugar del que descarga Playwright.
+    launchOptions: process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {},
+  },
+  webServer: [
+    {
+      // Con el estado vacío no reaparecen partidas de una ejecución anterior.
+      command: `rm -rf "${estado}" && npm run dev -w @fronteras/server -- --persist-to "${estado}"`,
+      cwd: raiz,
+      env,
+      port: PUERTOS.servidor,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: 'npm run dev -w @fronteras/web',
+      cwd: raiz,
+      env,
+      port: PUERTOS.web,
+      // Cada pestaña que se cierra deja una traza del proxy que no indica ningún fallo.
+      stderr: 'ignore',
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
+});
