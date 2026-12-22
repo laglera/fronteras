@@ -56,8 +56,8 @@ for (const pausaMs of [0, 120]) {
   });
 }
 
-// «Seguir» aparece justo donde estaba «Atacar»: el segundo clic cierra el informe del combate.
-test.fail('tras un doble clic en Atacar sigue a la vista el resultado', async ({ browser }) => {
+// «Seguir» aparece justo donde estaba «Atacar»: el segundo clic no debe cerrar el informe.
+test('tras un doble clic en Atacar sigue a la vista el resultado', async ({ browser }) => {
   const ana = await Persona.nueva(browser, 'Ana');
   await empezarPartida([ana], 3);
   await ana.esperarTurno();
