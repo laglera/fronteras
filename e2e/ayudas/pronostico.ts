@@ -2,6 +2,7 @@ import { motor } from '@fronteras/engine';
 import {
   MAPA,
   TERRITORIO_IDS,
+  VECINOS,
   type Accion,
   type InformeCombate,
   type TerritorioId,
@@ -10,6 +11,7 @@ import {
 } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import type { Persona } from './persona';
+import { TEXTOS } from './textos';
 
 /*
  * Lo que la pantalla promete antes de atacar, comparado con lo que calcula el motor. Los textos se
@@ -43,6 +45,24 @@ export function ataquesPosibles(vista: VistaPartida) {
         }),
       );
   });
+}
+
+/** Si hay al lado alguien a quien los pactos dejan atacar, con tropas para hacerlo o sin ellas. */
+export function hayEnemigosAlLado({ yo, territorios, pactos }: VistaPartida): boolean {
+  const socios = pactos.filter((p) => p.jugadores.includes(yo)).flatMap((p) => p.jugadores);
+  return TERRITORIO_IDS.filter((id) => territorios[id].dueno === yo)
+    .flatMap((id) => VECINOS[id])
+    .some((v) => {
+      const { dueno } = territorios[v];
+      return dueno !== yo && (dueno === null || !socios.includes(dueno));
+    });
+}
+
+/** Sin ataques posibles, el motivo no puede culpar a los pactos si hay enemigos al lado. */
+export async function comprobarMotivoSinAtaques(p: Persona): Promise<void> {
+  if (ataquesPosibles(p.vista).length > 0 || !hayEnemigosAlLado(p.vista)) return;
+  await expect(p.titular).toHaveText(TEXTOS.sinTropasParaAtacar);
+  await expect(p.barra.getByText(TEXTOS.soloSocios)).toHaveCount(0);
 }
 
 /** Territorio propio con enemigos al lado donde caben al menos 4 tropas nuevas. */

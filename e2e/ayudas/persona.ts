@@ -9,7 +9,13 @@ import {
 } from '@fronteras/shared';
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { Buzon } from './buzon';
-import { comprobarAnuncio, comprobarEtiqueta, previaDe, resultadoEsperado } from './pronostico';
+import {
+  comprobarAnuncio,
+  comprobarEtiqueta,
+  comprobarMotivoSinAtaques,
+  previaDe,
+  resultadoEsperado,
+} from './pronostico';
 
 export const ESCRITORIO = { viewport: { width: 1440, height: 900 } };
 export const MOVIL = {
@@ -219,6 +225,9 @@ export class Persona extends Buzon {
    * el dedo puede ir a cualquiera de los dos, antes acerca el mapa y lo arrastra.
    */
   async tocarTerritorio(id: TerritorioId): Promise<void> {
+    // En el móvil, el mapa se recoloca solo poco después de cada orden o cambio de paso. Tocar justo
+    // entonces puede dar en otro sitio: eso lo mide su propia prueba, y aquí se espera a que pare.
+    if (this.movil) await this.leerBoton();
     let punto = await this.#buscar(id);
     if (!punto || (this.movil && (await this.#separacion(id)) < DEDO)) {
       await this.#encuadrar(id);
@@ -435,6 +444,7 @@ export class Persona extends Buzon {
     if (this.terminada) return;
     await this.comprobarResultado(informe);
     await this.comprobarPaso('Atacar');
+    await comprobarMotivoSinAtaques(this);
   }
 
   /** El resultado se lee en el mapa sin tener que abrir ni cerrar nada. */
