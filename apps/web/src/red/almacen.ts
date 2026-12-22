@@ -32,6 +32,12 @@ function borrar(clave: string): void {
   }
 }
 
+const CLAVE_AVISOS = 'fronteras:avisos';
+
+/** Avisos de la primera partida ya vistos, separados por comas. */
+export const leerAvisos = () => leer(CLAVE_AVISOS) ?? '';
+export const guardarAvisos = (vistos: string) => escribir(CLAVE_AVISOS, vistos);
+
 const claveToken = (codigo: string) => `fronteras:token:${codigo}`;
 const CLAVE_APODO = 'fronteras:apodo';
 

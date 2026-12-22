@@ -188,3 +188,49 @@ export function colocarEtiquetas(
   probar(0, 0, []);
   return new Map(opciones.map((o, i) => [o.id, mejor[i]!]));
 }
+
+/** Cada cuántos píxeles se prueba un sitio para el aviso. */
+const REJILLA = 16;
+/** Hueco que conviene dejar entre el aviso y la pastilla que señala. */
+const AIRE_AVISO = 16;
+
+const suma = (partes: readonly number[]) => partes.reduce((total, parte) => total + parte, 0);
+
+/** Píxeles que separan dos cajas; 0 si se tocan. */
+const separacion = (a: Caja, b: Caja) =>
+  Math.hypot(
+    Math.max(0, a.x1 - b.x2, b.x1 - a.x2),
+    Math.max(0, a.y1 - b.y2, b.y1 - a.y2),
+  );
+
+/**
+ * Sitio para un aviso junto a alguno de los territorios que hay que tocar, sin tapar ninguno de
+ * ellos. Devuelve también a cuál señala.
+ */
+export function colocarAviso(
+  tamano: Omit<Peticion, 'id'>,
+  activos: readonly TerritorioId[],
+  { pastillas, nombres, botones, marco }: Escena,
+): { id: TerritorioId; centro: Punto } | null {
+  const area = tamano.ancho * tamano.alto;
+  const dentro = activos.filter((id) => solape(pastillas.get(id)!, marco) > 0);
+  const [mx, my] = [tamano.ancho / 2, tamano.alto / 2];
+  let mejor: { id: TerritorioId; centro: Punto; coste: number } | null = null;
+  for (let y = marco.y1 + my; y <= marco.y2 - my; y += REJILLA)
+    for (let x = marco.x1 + mx; x <= marco.x2 - mx; x += REJILLA) {
+      const caja = cajaDe(tamano, [x, y]);
+      const partes = (cajas: Iterable<Caja>) => [...cajas].map((otra) => solape(caja, otra) / area);
+      const tapados = partes(dentro.map((id) => pastillas.get(id)!)).filter((parte) => parte > 0);
+      const coste =
+        60 * tapados.length +
+        tapar(partes(botones)) +
+        10 * suma(partes(nombres.values())) +
+        confundir(partes(nombres.values())) +
+        3 * suma(partes(pastillas.values()));
+      for (const id of dentro) {
+        const total = coste + Math.abs(separacion(caja, pastillas.get(id)!) - AIRE_AVISO) / 40;
+        if (!mejor || total < mejor.coste) mejor = { id, centro: [x, y], coste: total };
+      }
+    }
+  return mejor && { id: mejor.id, centro: mejor.centro };
+}

@@ -47,6 +47,7 @@ import {
   ALTO_ETIQUETA,
   anchoEtiqueta,
   cajaDe,
+  colocarAviso,
   colocarEtiquetas,
   enganche,
   type Escena,
@@ -83,12 +84,17 @@ export interface Notas {
   refuerzos?: ReadonlyMap<TerritorioId, number>;
   /** Territorios con problemas y cuáles son. */
   alertas?: ReadonlyMap<TerritorioId, string>;
+  /** Explicación junto a lo que hay que tocar. */
+  aviso?: { titulo: string; texto: string; alCerrar: () => void };
   /** Qué significa que un territorio esté activo, para quien no ve el brillo. */
   activo?: string;
 }
 
 const SIN_NOTAS: Notas = {};
 const NINGUNO: ReadonlySet<TerritorioId> = new Set();
+const AVISO = { ancho: 284, alto: 132 };
+/** En un móvil en horizontal, con el botón al lado. */
+const AVISO_BAJO = { ancho: 400, alto: 84 };
 const ANCHO_RESULTADO = 250;
 const cajaResultado = ({ titulo }: ResultadoMapa) => ({
   ancho: ANCHO_RESULTADO,
@@ -185,7 +191,9 @@ export function Mapamundi(props: Props) {
     [cerca, fija],
   );
   const { etiquetas } = notas;
-  const colocando = resultado !== null || !!etiquetas?.size;
+  const { activos } = enfoque;
+  const avisando = notas.aviso !== undefined && !resultado;
+  const colocando = resultado !== null || !!etiquetas?.size || avisando;
   const escena = useMemo<Escena | null>(() => {
     if (!colocando) return null;
     const cajas = TERRITORIO_IDS.map((id) => {
@@ -205,7 +213,7 @@ export function Mapamundi(props: Props) {
       ),
       botones: [
         { x1: ancho - lado - 44, x2: ancho - lado, y1: suelo - 89, y2: suelo },
-        { x1: 0, x2: estrecha ? 110 : 370, y1: suelo - 44, y2: suelo },
+        { x1: 0, x2: estrecha ? 240 : 510, y1: suelo - 44, y2: suelo },
         { x1: 0, x2: lado + 180, y1: arriba, y2: arriba + (estrecha ? 60 : 72) },
       ],
       marco: { x1: 6, x2: ancho - 6, y1: arriba + 6, y2: alto - abajo - 6 },
@@ -241,6 +249,14 @@ export function Mapamundi(props: Props) {
       ),
     };
   }, [resultado, etiquetas, enfoque, escena, enPantalla]);
+  const cajaAviso = zona.alto <= 500 ? AVISO_BAJO : AVISO;
+  const sitioAviso = useMemo(() => {
+    const sitio = avisando && escena ? colocarAviso(cajaAviso, [...activos], escena) : null;
+    if (!sitio) return null;
+    const [cx, cy] = enPantalla(sitio.id);
+    return { id: sitio.id, sitio: [sitio.centro[0] - cx, sitio.centro[1] - cy] as Punto };
+  }, [avisando, escena, activos, cajaAviso, enPantalla]);
+
   // Las zonas del mapa no se redibujan cada vez que cambia la función.
   const elegirRef = useRef(alElegir);
   useEffect(() => {
@@ -271,7 +287,7 @@ export function Mapamundi(props: Props) {
 
   const margen = margenCapa(zona);
   const capital = jugadorDe(vista, vista.yo)?.capital;
-  const { activos, origen, destino } = enfoque;
+  const { origen, destino } = enfoque;
   // El tabulador entra en el mapa por algo que se pueda tocar.
   const entrada =
     seleccion ??
@@ -383,6 +399,24 @@ export function Mapamundi(props: Props) {
             alEnfocar={() => control.asegurar([etiquetaDe(id, cerca)])}
           />
         ))}
+        <div role="status">
+          {notas.aviso && sitioAviso && (
+            <div className="aviso-mapa surgir" style={posicion(etiquetaDe(sitioAviso.id, cerca))}>
+              <Union sitio={sitioAviso.sitio} {...cajaAviso} />
+              <div className="cuadro" style={junto(sitioAviso.sitio, cajaAviso.ancho, cajaAviso.alto)}>
+                <p>
+                  <b className="block text-[17px] leading-5">{notas.aviso.titulo}</b>
+                  <span className="mt-0.5 block text-[15px] leading-[18px]">
+                    {notas.aviso.texto}
+                  </span>
+                </p>
+                <button type="button" className="boton min-h-11 px-4 py-0" onClick={notas.aviso.alCerrar}>
+                  Entendido
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {alElegir && (

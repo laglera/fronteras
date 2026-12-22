@@ -1,10 +1,12 @@
 import { esquemaCodigo, LIMITES, NOMBRE_JUEGO, RUTAS } from '@fronteras/shared';
 import { useRef, useState, type FormEvent } from 'react';
+import { ComoSeJuega } from '../partida/ComoSeJuega';
+import { repetirAvisos } from '../partida/primeraVez';
 import { guardarApodo, leerApodo } from '../red/almacen';
 import { crearPartida } from '../red/api';
 import { navegar, RUTA_ALEATORIA } from '../ruta';
 import { CampoApodo, validarApodo } from './Apodo';
-import { Lamina } from './Lamina';
+import { Lamina, Titulo } from './Lamina';
 
 export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string) => void }) {
   const [apodo, setApodo] = useState(leerApodo);
@@ -14,6 +16,8 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
   const [errorCrear, setErrorCrear] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
   const enCurso = useRef(false);
+  const [ayuda, setAyuda] = useState(false);
+  const [repetidos, setRepetidos] = useState(false);
 
   const comprobarApodo = (): string | null => {
     const r = validarApodo(apodo);
@@ -55,6 +59,31 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
     if (valido) entrar(c.data, valido);
   };
 
+  if (ayuda)
+    return (
+      <Lamina>
+        <Titulo>Cómo se juega</Titulo>
+        <div className="mt-6 grid gap-3 estrecha:mt-4">
+          <ComoSeJuega
+            alRepetir={() => {
+              repetirAvisos();
+              setRepetidos(true);
+            }}
+          />
+          <p role="status" className="text-niebla empty:hidden">
+            {repetidos && 'Los verás en tu próximo turno.'}
+          </p>
+          <button
+            type="button"
+            autoFocus
+            className="boton boton-brasa h-13.5 text-lg"
+            onClick={() => setAyuda(false)}
+          >
+            Volver
+          </button>
+        </div>
+      </Lamina>
+    );
   return (
     <Lamina>
       <h1 className="-ml-1 text-[92px] leading-none font-bold tracking-[-0.045em] max-[1100px]:text-[76px] estrecha:text-[64px]">
@@ -123,6 +152,16 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
             </p>
           )}
         </form>
+        <button
+          type="button"
+          className="boton w-full"
+          onClick={() => {
+            setRepetidos(false);
+            setAyuda(true);
+          }}
+        >
+          Cómo se juega
+        </button>
       </div>
     </Lamina>
   );

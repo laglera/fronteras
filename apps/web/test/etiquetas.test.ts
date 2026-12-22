@@ -2,7 +2,7 @@ import { TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { contorno, encuadrar, verMundo, type Camara, type Zona } from '../src/mapa/camara';
 import { etiquetaDe, TERRITORIOS, type Punto } from '../src/mapa/datos';
-import { ALTO_ETIQUETA, anchoEtiqueta, cajaDe, colocarEtiquetas } from '../src/mapa/etiquetas';
+import { ALTO_ETIQUETA, anchoEtiqueta, cajaDe, colocarAviso, colocarEtiquetas } from '../src/mapa/etiquetas';
 import { cajasDe, chocan, type Caja, type Nivel } from '../src/mapa/rotulos';
 
 const PANTALLAS: Record<string, Zona> = {
@@ -55,6 +55,43 @@ describe('etiquetas de los objetivos', () => {
           for (const otra of cajas.slice(i + 1))
             expect([origen, chocan(caja, otra)]).toEqual([origen, false]);
         });
+      }
+    },
+  );
+});
+
+describe('aviso de la primera partida', () => {
+  it.each(Object.entries(PANTALLAS))(
+    'no tapa los territorios que hay que tocar y cabe entero: %s',
+    (nombre, zona) => {
+      const tamano = { ancho: 284, alto: 132 };
+      const marco = { x1: 0, x2: zona.ancho, y1: zona.arriba, y2: zona.alto - zona.abajo };
+      const botones = [
+        { x1: 0, x2: 204, y1: zona.arriba, y2: zona.arriba + 60 },
+        { x1: 0, x2: 240, y1: marco.y2 - 56, y2: marco.y2 - 12 },
+      ];
+      for (const origen of TERRITORIO_IDS) {
+        const activos = [origen, ...VECINOS[origen].slice(0, nombre === 'movil' ? 1 : 2)];
+        const puntos = activos.map((id) => TERRITORIOS[id].etiqueta);
+        const camara = encuadrar(contorno(puntos), zona, 56, 1.6);
+        const pastillas = new Map(
+          TERRITORIO_IDS.map((id) => {
+            const [x, y] = etiquetaDe(id, false);
+            const centro: Punto = [x * camara.s + camara.x, y * camara.s + camara.y];
+            return [id, cajasDe(id, 'medio', centro).pastilla];
+          }),
+        );
+        const escena = { pastillas, nombres: new Map(), botones, marco };
+        const sitio = colocarAviso(tamano, activos, escena);
+        expect([origen, sitio && activos.includes(sitio.id)]).toEqual([origen, true]);
+        const caja = cajaDe(tamano, sitio!.centro);
+        const tapados = activos.filter((id) => chocan(caja, numero(pastillas.get(id)!)));
+        expect([origen, tapados]).toEqual([origen, []]);
+        // En un móvil a veces no hay otro sitio: entonces queda debajo de un botón, que sigue a mano.
+        const pisados = nombre === 'movil' ? [] : botones.filter((boton) => chocan(caja, boton));
+        expect([origen, pisados]).toEqual([origen, []]);
+        expect([origen, caja.x1 >= 0, caja.x2 <= zona.ancho]).toEqual([origen, true, true]);
+        expect([origen, caja.y1 >= marco.y1, caja.y2 <= marco.y2]).toEqual([origen, true, true]);
       }
     },
   );

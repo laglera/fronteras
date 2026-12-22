@@ -11,6 +11,7 @@ import { Ausencia, Aviso, AvisoTraicion, SinConexion } from '../partida/Avisos';
 import { BarraInferior } from '../partida/BarraInferior';
 import { BarraSuperior } from '../partida/BarraSuperior';
 import { BarraTurno, Ficha } from '../partida/BarraTurno';
+import { ComoSeJuega } from '../partida/ComoSeJuega';
 import { Cronica } from '../partida/Cronica';
 import { Detalles } from '../partida/Detalles';
 import { enfoqueDe, significado } from '../partida/guia';
@@ -19,13 +20,14 @@ import { PanelLateral } from '../partida/PanelLateral';
 import { Pactos } from '../partida/Pactos';
 import { problemasPropios } from '../partida/problemas';
 import { etiquetasDesde } from '../partida/pronostico';
+import { AVISOS, darPorVisto, repetirAvisos, useAvisoVisto } from '../partida/primeraVez';
 import { PropuestaRecibida } from '../partida/Propuestas';
 import { jugadaDe, ordenesAjenas, resultadoDe } from '../partida/seguimiento';
 import { useTurno } from '../partida/useTurno';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { textoEvento } from '../textos';
 
-type Panel = 'pactos' | 'marcador' | 'cronica' | 'detalles';
+type Panel = 'pactos' | 'marcador' | 'cronica' | 'detalles' | 'ayuda';
 
 /** Tras un gesto, durante este tiempo el mapa no se mueve solo para seguir a los demás. */
 const RESPETO_GESTO_MS = 6_000;
@@ -77,17 +79,31 @@ export function Partida({ cliente, estado, vista }: Props) {
     () => enfoqueDe({ mio, paso, opciones, borrador, libres, foco: { origen, destino, mirado } }),
     [mio, paso, opciones, borrador, libres, origen, destino, mirado],
   );
+  // El aviso de la primera vez se va al hacer lo que dice; si se está mirando otra cosa, espera.
+  const avisoVisto = useAvisoVisto(paso);
+  const avisado = mio && !avisoVisto;
+  const hecho = paso === 'reclutar' ? turno.marcadas > 0 : origen !== null || destino !== null;
+  const antes = useRef({ paso, avisado, hecho });
+  useEffect(() => {
+    const previo = antes.current;
+    antes.current = { paso, avisado, hecho };
+    if (!mio || !previo.avisado) return;
+    // También cuenta como visto si se pasa al siguiente paso sin hacerlo.
+    if (previo.paso !== paso || (hecho && !previo.hecho)) darPorVisto(previo.paso);
+  }, [mio, paso, avisado, hecho]);
+  const conAviso = avisado && !hecho && !mirado && panel === null;
   const notas = useMemo<Notas>(
     () => ({
       refuerzos: borrador,
       alertas: problemasPropios(vista),
+      aviso: conAviso ? { ...AVISOS[paso], alCerrar: () => darPorVisto(paso) } : undefined,
       activo: significado({ paso, foco: { origen, destino, mirado } }),
       etiquetas:
         mio && paso === 'atacar' && origen && !destino
           ? etiquetasDesde(consultas, vista, origen, maximo, [...enfoque.activos])
           : undefined,
     }),
-    [borrador, vista, mio, paso, origen, destino, mirado, consultas, maximo, enfoque],
+    [borrador, vista, mio, paso, origen, destino, mirado, consultas, maximo, enfoque, conAviso],
   );
   const previa = useMemo(() => {
     if (paso !== 'atacar' || !origen || !destino) return null;
@@ -186,7 +202,7 @@ export function Partida({ cliente, estado, vista }: Props) {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]'))
         return;
       if (panel) setPanel(null);
-      else retroceder();
+      else if (!retroceder() && conAviso) darPorVisto(paso);
     };
     window.addEventListener('keydown', alPulsar);
     return () => window.removeEventListener('keydown', alPulsar);
@@ -206,6 +222,7 @@ export function Partida({ cliente, estado, vista }: Props) {
     pactos: 'Pactos',
     marcador: 'Marcador',
     cronica: 'Crónica',
+    ayuda: 'Cómo se juega',
     detalles: elegido ? MAPA[elegido].nombre : '',
   };
 
@@ -311,6 +328,16 @@ export function Partida({ cliente, estado, vista }: Props) {
             </span>
           </button>
         )}
+        <button
+          type="button"
+          aria-label="Cómo se juega"
+          aria-expanded={panel === 'ayuda'}
+          onClick={() => alternar('ayuda')}
+          className="boton pointer-events-auto mb-3 shrink-0 bg-noche px-4 baja:px-0 baja:w-11"
+        >
+          <span className="baja:hidden">Cómo se juega</span>
+          <span className="hidden baja:inline">?</span>
+        </button>
       </div>
 
       {mio ? (
@@ -378,6 +405,14 @@ export function Partida({ cliente, estado, vista }: Props) {
           )}
           {panelAbierto === 'marcador' && <Marcador vista={vista} />}
           {panelAbierto === 'cronica' && <Cronica entradas={estado.cronica} vista={vista} />}
+          {panelAbierto === 'ayuda' && (
+            <ComoSeJuega
+              alRepetir={() => {
+                repetirAvisos();
+                cerrarPanel();
+              }}
+            />
+          )}
           {panelAbierto === 'detalles' && elegido && (
             <Detalles vista={vista} id={elegido} previa={previa} />
           )}
