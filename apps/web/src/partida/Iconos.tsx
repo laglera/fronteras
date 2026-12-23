@@ -64,6 +64,26 @@ export const IconoReforzar = () => (
   </svg>
 );
 
+export const IconoMenos = () => (
+  <svg {...menudo}>
+    <path d="M4 12h16" />
+  </svg>
+);
+
+/** Una marca de hecho: confirmar. */
+export const IconoConfirmar = () => (
+  <svg {...menudo}>
+    <path d="M4 13l5 5L20 6" />
+  </svg>
+);
+
+/** Hay una lista que se abre. */
+export const IconoLista = () => (
+  <svg {...menudo} width={14} height={14}>
+    <path d="M4 8l8 8 8-8" />
+  </svg>
+);
+
 /** De un sitio a otro. */
 export const IconoMover = () => (
   <svg {...menudo}>

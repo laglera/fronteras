@@ -12,7 +12,7 @@ import { test } from '../ayudas/prueba';
 
 /** Doble clic con el ritmo de una persona, aunque el botón desaparezca con el primero. */
 async function dobleClic(p: Persona, boton: Locator, pausaMs: number): Promise<void> {
-  const caja = (await boton.boundingBox())!;
+  const caja = (await (await p.sitioDe(boton)).boundingBox())!;
   const x = caja.x + caja.width / 2;
   const y = caja.y + caja.height / 2;
   await p.page.mouse.click(x, y);

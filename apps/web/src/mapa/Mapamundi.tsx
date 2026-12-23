@@ -70,6 +70,7 @@ import {
   colocarContinentes,
   colocarPaises,
   nombresQueCaben,
+  type Caja,
   type Lado,
 } from './rotulos';
 
@@ -126,7 +127,7 @@ interface Props {
   notas?: Notas;
   resultado?: ResultadoMapa | null;
   jugada?: Jugada | null;
-  /** Lo que se puede hacer con un territorio, a su alrededor. */
+  /** Lo que se puede hacer con un territorio, en una rueda sobre él. */
   rueda?: RuedaMapa | null;
   /** Se ha tocado el mapa fuera de la rueda y de los territorios. */
   alTocarFuera?: () => void;
@@ -325,10 +326,15 @@ export function Mapamundi(props: Props) {
 
   const sitioRueda = useMemo(() => {
     if (!centroRueda || !escena) return null;
-    const { centro, opciones, nota } = JSON.parse(piezas) as PiezasRueda;
-    const intervienen = new Set(TERRITORIO_IDS.filter((id) => destaca(enfoque, id)));
-    return colocarRueda(centroRueda, { centro, opciones, nota }, escena, intervienen);
-  }, [centroRueda, piezas, escena, enfoque]);
+    const { origen } = enfoque;
+    const aVer = origen ? [escena.pastillas.get(origen), escena.nombres.get(origen)] : [];
+    return colocarRueda(
+      enPantalla(centroRueda),
+      JSON.parse(piezas) as PiezasRueda,
+      escena,
+      aVer.filter((caja) => caja !== undefined),
+    );
+  }, [centroRueda, piezas, escena, enPantalla, enfoque]);
 
   // Las zonas del mapa no se redibujan cada vez que cambia la función.
   const elegirRef = useRef(alElegir);
@@ -504,7 +510,11 @@ export function Mapamundi(props: Props) {
           />
         ))}
         {rueda && sitioRueda && (
-          <div className="aviso-mapa z-6!" style={posicion(etiquetaDe(rueda.id, cerca))}>
+          <div
+            className="sitio-rueda"
+            data-encima={sitioRueda.encima || undefined}
+            style={{ ...posicion(etiquetaDe(rueda.id, cerca)), ...entre(sitioRueda.limites) }}
+          >
             {rueda.pintar(sitioRueda)}
           </div>
         )}
@@ -677,6 +687,9 @@ function Union({ sitio: [dx, dy], ancho, alto }: { sitio: Punto; ancho: number; 
 }
 
 const posicion = ([x, y]: Punto) => ({ '--px': x, '--py': y }) as CSSProperties;
+/** Lo que se pasa de aquí se queda en el borde, también mientras se arrastra el mapa. */
+const entre = ({ x1, x2, y1, y2 }: Caja) =>
+  ({ '--x1': `${x1}px`, '--x2': `${x2}px`, '--y1': `${y1}px`, '--y2': `${y2}px` }) as CSSProperties;
 
 interface PropsRotulo {
   id: TerritorioId;

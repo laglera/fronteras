@@ -13,6 +13,8 @@ interface Props {
   style?: CSSProperties;
   /** Con él se confirma lo elegido: es adonde va quien usa el teclado. */
   'data-confirma'?: boolean;
+  'data-tono'?: string;
+  'data-motivo'?: string;
   alPulsar: () => void;
   children: ReactNode;
 }

@@ -11,7 +11,7 @@ const rueda = (nombre: string) => within(screen.getByRole('group', { name: `Qué
 const sinRueda = () => expect(screen.queryByRole('group', { name: /^Qué hacer en/ })).toBeNull();
 /** Lo que se puede y lo que está apagado en la rueda. */
 const opciones = () =>
-  [...document.querySelectorAll('.opcion')].map(
+  [...document.querySelectorAll('.sector')].map(
     (o) => `${o.textContent.trim()}${o.ariaDisabled === 'true' ? ' (apagado)' : ''}`,
   );
 const cantidad = () => screen.getByRole('spinbutton').getAttribute('aria-valuenow');
@@ -69,8 +69,6 @@ describe('sin nada elegido', () => {
     await usuario.click(territorio('Canadá Oeste'));
     await usuario.click(boton('Reforzar'));
     await usuario.click(boton('Reforzar 4'));
-    await waitFor(() => expect(opciones()[0]).toBe('Reforzar (apagado)'));
-    await usuario.keyboard('{Escape}');
     await frase('Ya no puedes conquistar nada más.');
     expect(screen.getByText(/^Puedes mover tropas entre tus territorios/)).toBeTruthy();
   });
@@ -82,10 +80,10 @@ describe('sin nada elegido', () => {
 });
 
 describe('la rueda de un territorio propio', () => {
-  it('tiene Reforzar, Atacar y Mover, y propone reforzar con todas', async () => {
+  it('tiene Atacar, Mover y Reforzar, y propone reforzar con todas', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('EE. UU. Este'));
-    expect(opciones()).toEqual(['Reforzar', 'Atacar', 'Mover']);
+    expect(opciones()).toEqual(['Atacar', 'Mover', 'Reforzar']);
     expect(screen.getByText(/^terreno pequeño/)).toBeTruthy();
     expect(screen.getByText(/^América del Norte \(\+2\)/)).toBeTruthy();
     await usuario.click(boton('Reforzar'));
@@ -96,9 +94,15 @@ describe('la rueda de un territorio propio', () => {
     await usuario.click(boton('Reforzar 3'));
     expect(acciones.mock.calls).toEqual([[{ tipo: 'reforzar', territorio: 'no-e', tropas: 3 }]]);
     await waitFor(() => expect(etiqueta('EE. UU. Este')).toContain('7 tropas'));
-    // Queda una y la rueda sigue ahí para ponerla.
+    // Cumplida la orden, la rueda deja ver el mapa.
+    sinRueda();
+    await frase('Tropas nuevas: 1');
+    await usuario.click(territorio('EE. UU. Este'));
+    await usuario.click(boton('Reforzar'));
     await usuario.click(boton('Reforzar 1'));
-    await waitFor(() => expect(opciones()[0]).toBe('Reforzar (apagado)'));
+    await waitFor(sinRueda);
+    await usuario.click(territorio('EE. UU. Este'));
+    expect(opciones()[2]).toBe('Reforzar (apagado)');
   });
 
   it('lo que no se puede está apagado y al tocarlo dice por qué', async () => {
@@ -191,10 +195,12 @@ describe('la rueda de un territorio ajeno', () => {
   it('deja enviar más de lo que cuesta, pero no menos', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Rusia'));
-    expect(boton('Una menos').ariaDisabled).toBe('true');
+    await usuario.click(boton('Enviar más'));
+    expect(cantidad()).toBe('3');
+    expect(opciones()).toEqual(['Una menos (apagado)', 'Una más', 'Conquistar']);
     // Mientras se escribe, un número que no llega no cambia la orden.
     escribir(1);
-    expect(boton('Conquistar 3 tropas')).toBeTruthy();
+    expect(boton('Conquistar')).toBeTruthy();
     escribir(5);
     expect(screen.getByText('Pierdes 2 tropas y quedan 3 allí.')).toBeTruthy();
     await usuario.click(boton('Reforzar 2 y conquistar'));
@@ -357,6 +363,35 @@ describe('terminar y cerrar', () => {
     sinRueda();
   });
 
+  it('el centro es el territorio: tocarlo también la cierra', async () => {
+    const { usuario } = mostrar(ESCENARIOS.miTurno);
+    await usuario.click(territorio('Rusia'));
+    await usuario.click(boton('Cerrar: 2 tropas en Rusia'));
+    sinRueda();
+  });
+
+  it('el segundo toque de un doble clic no pulsa lo que acaba de aparecer debajo', async () => {
+    const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
+    await usuario.click(territorio('EE. UU. Este'));
+    const parado = Date.now();
+    vi.mocked(Date.now).mockImplementation(() => parado);
+    await usuario.click(boton('Reforzar'));
+    await usuario.click(boton('Reforzar 4'));
+    expect(acciones).not.toHaveBeenCalled();
+    vi.mocked(Date.now).mockImplementation(() => parado + 600);
+    await usuario.click(boton('Reforzar 4'));
+    expect(acciones).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape deja de elegir cuántas y vuelve al precio', async () => {
+    const { usuario } = mostrar(ESCENARIOS.miTurno);
+    await usuario.click(territorio('Rusia'));
+    await usuario.click(boton('Enviar más'));
+    await usuario.click(boton('Una más'));
+    await usuario.keyboard('{Escape}');
+    expect(opciones()).toEqual(['Conquistar 3 tropas', 'Proponer alianza']);
+  });
+
   it('Escape y «Volver» retroceden de uno en uno', async () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Canadá Este'));
@@ -374,9 +409,11 @@ describe('terminar y cerrar', () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     act(() => territorio('Canadá Este').focus());
     await usuario.keyboard('{Enter}');
-    expect(document.activeElement).toBe(boton('Reforzar'));
-    // Las flechas van de una opción a otra y no mueven el mapa.
+    expect(document.activeElement).toBe(boton('Atacar'));
+    // Las flechas van de una orden a otra y no mueven el mapa.
     await usuario.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(document.activeElement).toBe(boton('Atacar'));
+    await usuario.keyboard('{ArrowLeft}');
     expect(document.activeElement).toBe(boton('Reforzar'));
     await usuario.keyboard('{Enter}');
     expect(document.activeElement).toBe(boton('Reforzar 4'));
@@ -402,7 +439,7 @@ describe('terminar y cerrar', () => {
 it('en el turno de otra persona la rueda se abre, pero solo se puede negociar', async () => {
   const { usuario } = mostrar(ESCENARIOS.turnoAjeno);
   await usuario.click(territorio('Canadá Este'));
-  expect(opciones()).toEqual(['Reforzar (apagado)', 'Atacar (apagado)', 'Mover (apagado)']);
+  expect(opciones()).toEqual(['Atacar (apagado)', 'Mover (apagado)', 'Reforzar (apagado)']);
   await usuario.click(boton('Mover'));
   expect(screen.getByText('No es tu turno.')).toBeTruthy();
   await usuario.click(territorio('Brasil'));

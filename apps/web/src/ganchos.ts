@@ -38,7 +38,7 @@ export function useAlto(
     const elemento = ref.current;
     if (!elemento) return;
     const medir = () => {
-      // Sin contar las transformaciones: mientras se abre, la rueda aún no tiene su tamaño.
+      // Sin contar las transformaciones: mientras algo entra con una animación, aún no tiene su tamaño.
       const { offsetHeight } = elemento;
       if (offsetHeight) setAlto(offsetHeight);
     };

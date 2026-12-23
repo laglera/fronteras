@@ -1,9 +1,10 @@
-import { TERRITORIO_IDS, VECINOS, type TerritorioId } from '@fronteras/shared';
+import { TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { contorno, encuadrar, verMundo, type Camara, type Zona } from '../src/mapa/camara';
 import { etiquetaDe, TERRITORIOS, type Punto } from '../src/mapa/datos';
 import { cajaDe, colocarAviso, colocarJunto, colocarRueda } from '../src/mapa/etiquetas';
 import { cajasDe, chocan, type Caja, type Nivel } from '../src/mapa/rotulos';
+import { ARCOS, medidasDe, type Lugar } from '../src/partida/aro';
 
 const PANTALLAS: Record<string, Zona> = {
   escritorio: { ancho: 1440, alto: 900, arriba: 60, abajo: 148 },
@@ -80,53 +81,91 @@ describe('aviso de la primera partida', () => {
 });
 
 describe('la rueda de un territorio', () => {
-  const OPCION = { ancho: 104, alto: 66 };
-  const CASOS = {
-    propio: { centro: null, opciones: [OPCION, OPCION, OPCION], nota: null },
-    'propio, con explicación': {
-      centro: null,
-      opciones: [OPCION, OPCION, OPCION],
-      nota: { ancho: 236, alto: 58 },
-    },
-    ajeno: { centro: { ancho: 232, alto: 128 }, opciones: [OPCION, OPCION], nota: null },
-  };
   const apaisado: Zona = { ancho: 844, alto: 390, arriba: 53, abajo: 122 };
+  const pequeno: Zona = { ancho: 360, alto: 640, arriba: 103, abajo: 210 };
   it.each(
-    Object.entries({ ...PANTALLAS, apaisado }).flatMap(([pantalla, zona]) =>
-      Object.entries(CASOS).map(([caso, piezas]) => [pantalla, caso, zona, piezas] as const),
+    Object.entries({ ...PANTALLAS, apaisado, pequeno }).flatMap(([pantalla, zona]) =>
+      [false, true].flatMap((capsula) =>
+        [false, true].map((nota) => [pantalla, capsula, nota, zona] as const),
+      ),
     ),
-  )('cabe entera y sin pisarse: %s, %s', (pantalla, _, zona, piezas) => {
-    for (const id of TERRITORIO_IDS) {
-      const vecino = VECINOS[id][0]!;
-      const puntos = [id, vecino].map((v) => TERRITORIOS[v].etiqueta);
-      const camara =
-        pantalla === 'escritorio' ? verMundo(zona) : encuadrar(contorno(puntos), zona, 56, 1.6);
-      const nivel: Nivel = camara.s < 0.6 ? 'lejos' : 'medio';
-      const en = (otro: TerritorioId): Punto => {
-        const [x, y] = etiquetaDe(otro, false);
+  )('cabe entera, con lo que lleva al lado sin pisarse: %s (%s, %s)', (pantalla, capsula, nota, zona) => {
+    const baja = pantalla === 'apaisado';
+    const { radio } = medidasDe(baja);
+    const juntos = [
+      ...(capsula ? [{ ...(baja ? { ancho: 188, alto: 88 } : { ancho: 344, alto: 44 }), fijo: true }] : []),
+      ...(nota ? [baja ? { ancho: 188, alto: 118 } : { ancho: 236, alto: 98 }] : []),
+    ];
+    const marco = { x1: 6, x2: zona.ancho - 6, y1: zona.arriba + 6, y2: zona.alto - zona.abajo - 6 };
+    // También con el territorio en el mismo borde, o fuera porque se ha arrastrado el mapa.
+    const camara = verMundo(zona);
+    const puntos = [
+      ...TERRITORIO_IDS.map((id): Punto => {
+        const [x, y] = etiquetaDe(id, false);
         return [x * camara.s + camara.x, y * camara.s + camara.y];
-      };
-      const pastillas = new Map(TERRITORIO_IDS.map((o) => [o, cajasDe(o, nivel, en(o)).pastilla]));
-      const marco = { x1: 0, x2: zona.ancho, y1: zona.arriba, y2: zona.alto - zona.abajo };
-      const escena = { pastillas, nombres: new Map(), botones: [], marco };
-      const sitio = colocarRueda(id, piezas, escena, new Set([vecino]));
-      const [cx, cy] = en(id);
+      }),
+      [0, 0] as Punto,
+      [zona.ancho + 50, zona.alto] as Punto,
+    ];
+    for (const punto of puntos) {
+      const sitio = colocarRueda(punto, { radio, juntos }, { botones: [], marco });
+      const { x1, x2, y1, y2 } = sitio.limites;
+      const centro: Punto = [
+        Math.min(Math.max(punto[0], x1), x2),
+        Math.min(Math.max(punto[1], y1), y2),
+      ];
+      const aro = cajaDe({ ancho: 2 * radio, alto: 2 * radio }, centro);
       const cajas = [
-        piezas.centro && cajaDe(piezas.centro, [cx + sitio.centro[0], cy + sitio.centro[1]]),
-        ...piezas.opciones.map((o, i) =>
-          cajaDe(o, [cx + sitio.opciones[i]![0], cy + sitio.opciones[i]![1]]),
+        aro,
+        ...juntos.map((t, i) =>
+          cajaDe(t, [centro[0] + sitio.juntos[i]![0], centro[1] + sitio.juntos[i]![1]]),
         ),
-        piezas.nota && cajaDe(piezas.nota, [cx + sitio.nota![0], cy + sitio.nota![1]]),
-      ].filter((caja) => caja !== null);
+      ];
       for (const [i, caja] of cajas.entries()) {
         const dentro =
-          caja.x1 >= -1 && caja.x2 <= zona.ancho + 1 && caja.y1 >= marco.y1 - 1 && caja.y2 <= marco.y2 + 1;
-        expect([id, i, dentro]).toEqual([id, i, true]);
-        expect([id, i, cajas.some((otra, j) => j < i && chocan(caja, otra))]).toEqual([id, i, false]);
-        // Se sigue viendo el otro territorio de la orden. En un móvil no siempre queda hueco.
-        if (pantalla === 'escritorio')
-          expect([id, i, chocan(caja, numero(pastillas.get(vecino)!))]).toEqual([id, i, false]);
+          caja.x1 >= marco.x1 - 1 &&
+          caja.x2 <= marco.x2 + 1 &&
+          // Una explicación puede tapar un momento la barra de arriba.
+          caja.y1 >= (i > Number(capsula) ? 0 : marco.y1 - 1) &&
+          caja.y2 <= marco.y2 + 1;
+        expect([punto, i, dentro]).toEqual([punto, i, true]);
+        expect([punto, i, cajas.some((otra, j) => j < i && chocan(caja, otra))]).toEqual([punto, i, false]);
       }
+      // La punta señala el territorio solo si la rueda se ha apartado de él.
+      const lejos = Math.hypot(punto[0] - centro[0], punto[1] - centro[1]);
+      expect(sitio.punta === null).toBe(lejos <= 6);
+    }
+  });
+
+  it('si no cabe entre las barras, tapa la de arriba y no la de las órdenes', () => {
+    const marco = { x1: 6, x2: 661, y1: 59, y2: 200 };
+    const { limites, encima } = colocarRueda([300, 100], { radio: 98, juntos: [] }, { botones: [], marco });
+    expect(encima).toBe(true);
+    expect(limites.y1).toBe(limites.y2);
+    expect([limites.y2 - 98 >= 0, limites.y2 + 98 <= 210]).toEqual([true, true]);
+  });
+});
+
+describe('los sectores de la rueda', () => {
+  const JUEGOS: Lugar[][] = [
+    ['arriba', 'derecha', 'izquierda'],
+    ['mitadDeArriba', 'mitadDeAbajo'],
+    ['cuartoIzquierdo', 'cuartoDerecho', 'mitadDeAbajo'],
+    ['entero'],
+  ];
+  it('completan siempre el mismo círculo, sin huecos', () => {
+    for (const juego of JUEGOS) {
+      const total = juego.reduce((n, lugar) => n + ARCOS[lugar].hasta - ARCOS[lugar].desde, 0);
+      expect([juego, total]).toEqual([juego, 360]);
+    }
+  });
+  it.each([false, true])('miden al menos 44 px en su parte más estrecha (en horizontal: %s)', (baja) => {
+    const { radio, hueco } = medidasDe(baja);
+    expect(radio - hueco).toBeGreaterThanOrEqual(44);
+    for (const { desde, hasta } of Object.values(ARCOS)) {
+      // La cuerda junto al centro; de media vuelta en adelante ya no estrecha.
+      const cuerda = 2 * hueco * Math.sin((Math.min(180, hasta - desde) * Math.PI) / 360);
+      expect(cuerda).toBeGreaterThanOrEqual(44);
     }
   });
 });

@@ -28,7 +28,8 @@ interface Envio {
   luego: Accion | null;
 }
 
-type Paso = 'reforzar' | 'mover' | 'atacar';
+/** «enviar»: cuántas tropas van a un ataque, si son más de las que cuesta. */
+type Paso = 'reforzar' | 'mover' | 'atacar' | 'enviar';
 
 interface EstadoTurno {
   numero: number;
@@ -36,7 +37,7 @@ interface EstadoTurno {
   elegido: TerritorioId | null;
   /** De dónde sale el ataque, si se ha elegido, o las tropas que se mueven. */
   desde: TerritorioId | null;
-  /** Lo que se ha elegido en la rueda de un territorio propio. */
+  /** Lo que se ha elegido en la rueda. */
   paso: Paso | null;
   /** null: la cantidad propuesta. */
   cantidad: number | null;
@@ -64,7 +65,15 @@ export type Orden =
   | { tipo: 'reforzar'; id: TerritorioId; maximo: number }
   /** Falta tocar a quién se ataca desde un territorio propio. */
   | { tipo: 'apuntar'; origen: TerritorioId; destinos: readonly TerritorioId[] }
-  | { tipo: 'atacar'; id: TerritorioId; plan: Plan; planes: readonly Plan[]; maximo: number }
+  | {
+      tipo: 'atacar';
+      id: TerritorioId;
+      plan: Plan;
+      planes: readonly Plan[];
+      maximo: number;
+      /** Se está eligiendo cuántas tropas se envían. */
+      contando: boolean;
+    }
   | { tipo: 'ajeno'; id: TerritorioId }
   | {
       tipo: 'mover';
@@ -98,9 +107,9 @@ function ordenDe(
     return { tipo: 'propio', id: elegido };
   }
   const plan = planes.find((p) => p.origen === desde) ?? planes[0];
-  return plan
-    ? { tipo: 'atacar', id: elegido, plan, planes, maximo: plan.maximo }
-    : { tipo: 'ajeno', id: elegido };
+  if (!plan) return { tipo: 'ajeno', id: elegido };
+  const contando = paso === 'enviar' && alcanza(plan);
+  return { tipo: 'atacar', id: elegido, plan, planes, maximo: plan.maximo, contando };
 }
 
 export type Turno = ReturnType<typeof useTurno>;
@@ -162,8 +171,8 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     if (estado.cumplidas === envio.cumplidas)
       return cambiar({ envio: null, nota: notaDeFallo(accion, luego) });
     if (luego) return lanzar(luego);
-    const actua = accion.tipo === 'atacar' || accion.tipo === 'mover';
-    cambiar(actua ? { ...NADA, envio: null } : { envio: null, cantidad: null });
+    // La rueda tapa los vecinos: cumplida la orden, deja ver el mapa.
+    cambiar({ ...NADA, envio: null });
     // Solo cuenta la respuesta a lo enviado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [envio, pendiente, estado.cumplidas]);
@@ -197,6 +206,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     motivo: turno.motivo,
     dudando: turno.dudando,
     cantidad,
+    minimo,
     maximo,
     ocupado,
     elegir,
@@ -205,8 +215,10 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     /** Dice por qué no se puede hacer algo de la rueda. */
     explicar: (motivo: string) => cambiar({ motivo }),
     /** Elige qué hacer con un territorio propio. */
-    empezar: (paso: Paso, territorio: TerritorioId) =>
+    empezar: (paso: Exclude<Paso, 'enviar'>, territorio: TerritorioId) =>
       cambiar({ ...NADA, paso, elegido: territorio, desde: paso === 'mover' ? territorio : null }),
+    /** Deja enviar a un ataque más tropas de las que cuesta. */
+    contar: () => cambiar({ paso: 'enviar', cantidad: null, motivo: null }),
     /** Cambia el territorio desde el que se ataca. */
     atacarDesde: (origen: TerritorioId) => cambiar({ desde: origen, cantidad: null, motivo: null }),
     reforzar: (territorio: TerritorioId) =>
@@ -228,7 +240,8 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     retroceder: (): boolean => {
       if (!elegido && !turno.dudando) return false;
       if (envio) return true;
-      if (orden?.tipo === 'mover' && orden.destino) cambiar({ elegido: orden.origen, cantidad: null });
+      if (orden?.tipo === 'atacar' && orden.contando) cambiar({ paso: null, cantidad: null });
+      else if (orden?.tipo === 'mover' && orden.destino) cambiar({ elegido: orden.origen, cantidad: null });
       else if (turno.paso && orden?.tipo !== 'propio')
         cambiar({ ...NADA, elegido: turno.desde ?? elegido });
       else soltar();

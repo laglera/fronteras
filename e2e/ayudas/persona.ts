@@ -18,6 +18,12 @@ import {
 } from './conquistas';
 
 export const ESCRITORIO = { viewport: { width: 1440, height: 900 } };
+export const HORIZONTAL = {
+  viewport: { width: 844, height: 390 },
+  isMobile: true,
+  hasTouch: true,
+  deviceScaleFactor: 2,
+};
 export const MOVIL = {
   viewport: { width: 390, height: 844 },
   isMobile: true,
@@ -144,10 +150,23 @@ export class Persona extends Buzon {
     return this.page.getByRole('complementary', { name: nombre });
   }
 
+  /** Donde se toca un botón. En la rueda, su texto: el centro de la caja puede caer en otro sector. */
+  async sitioDe(boton: Locator): Promise<Locator> {
+    const letrero = boton.locator('.letrero');
+    if (!(await letrero.count())) return boton;
+    // La rueda crece desde el centro: hasta que acaba, su texto no está donde se va a leer.
+    await letrero.evaluate(async (el) => {
+      const abriendose = el.closest('.rueda')?.getAnimations() ?? [];
+      await Promise.allSettled(abriendose.map((a) => a.finished));
+    });
+    return letrero;
+  }
+
   /** Con el dedo o con el ratón, según el dispositivo. */
   async pulsar(boton: Locator): Promise<void> {
-    if (this.movil) await boton.tap();
-    else await boton.click();
+    const sitio = await this.sitioDe(boton);
+    if (this.movil) await sitio.tap();
+    else await sitio.click();
   }
 
   async foto(nombre: string): Promise<void> {
@@ -325,8 +344,9 @@ export class Persona extends Buzon {
   async comprobarMotivo(opcion: string | RegExp, motivo: string | RegExp): Promise<void> {
     const boton = this.rueda.getByRole('button', { name: opcion, disabled: true });
     // Playwright no pulsa lo que se anuncia como desactivado, pero una persona sí puede.
-    if (this.movil) await boton.tap({ force: true });
-    else await boton.click({ force: true });
+    const sitio = await this.sitioDe(boton);
+    if (this.movil) await sitio.tap({ force: true });
+    else await sitio.click({ force: true });
     await expect(this.motivo).toHaveText(motivo);
   }
 
@@ -411,9 +431,13 @@ export class Persona extends Buzon {
     await this.elegir(destino);
     const desde = this.rueda.getByRole('combobox', { name: 'Desde' });
     if ((await desde.count()) && (await desde.inputValue()) !== origen) await desde.selectOption(origen);
-    // Se propone lo que cuesta. Si no se puede enviar más, no hay nada que elegir.
-    if (opcion.maximo > opcion.coste) await this.poner(tropas);
-    const boton = botonConquistar(opcion, tropas);
+    // Se propone lo que cuesta. Para enviar más hay que pedirlo.
+    const deMas = tropas > opcion.coste;
+    if (deMas) {
+      await this.pulsarOrden('Enviar más');
+      await this.poner(tropas);
+    }
+    const boton = botonConquistar(opcion, tropas, deMas);
     await expect(this.boton(boton)).toBeEnabled();
     await expect(this.barra).toContainText(consecuenciaEsperada(this.vista, opcion, tropas));
     return { boton, ordenes: tropas > opcion.libres ? 2 : 1 };

@@ -91,8 +91,13 @@ export function movimientoPosible(vista: VistaPartida) {
 }
 
 /** El botón que conquista, con lo que cuesta o con las tropas nuevas que faltan antes. */
-export const botonConquistar = ({ libres }: Opcion, enviadas: number): string =>
-  enviadas > libres ? `Reforzar ${enviadas - libres} y conquistar` : `Conquistar ${tropas(enviadas)}`;
+export const botonConquistar = ({ libres }: Opcion, enviadas: number, contando = false): string =>
+  enviadas > libres
+    ? `Reforzar ${enviadas - libres} y conquistar`
+    : // Al elegir cuántas, el número está en el centro de la rueda.
+      contando
+      ? 'Conquistar'
+      : `Conquistar ${tropas(enviadas)}`;
 
 /** Lo que se lee antes de confirmar. */
 export function consecuenciaEsperada(vista: VistaPartida, { destino }: Opcion, enviadas: number) {

@@ -408,73 +408,245 @@
   color: #fff;
   pointer-events: auto;
 }
-/* La rueda de un territorio. Su punto cero es el centro de la pastilla. */
-.rueda {
+/* La rueda de un territorio. Su punto cero es el centro del círculo, que sigue al territorio pero no
+   pasa de sus límites: así nunca se corta en un borde. */
+.sitio-rueda {
   position: absolute;
   top: 0;
   left: 0;
-  color: #fff;
-  animation: abrir-rueda 140ms ease-out;
+  /* Sobre los botones del mapa y por debajo de las barras. */
+  z-index: 15;
+  width: 0;
+  height: 0;
+  transform: translate(
+    clamp(var(--x1), var(--x) + var(--s) * var(--px) * 1px, var(--x2)),
+    clamp(var(--y1), var(--y) + var(--s) * var(--py) * 1px, var(--y2))
+  );
 }
-/* Oscurece un poco lo de detrás, para que los botones se lean como un conjunto. */
-.rueda::before {
-  content: "";
+/* Si no cabe entre las barras, tapa un poco la de arriba antes que partirse. */
+.sitio-rueda[data-encima] {
+  z-index: 25;
+}
+.rueda {
   position: absolute;
-  top: -130px;
-  left: -130px;
-  width: 260px;
-  height: 260px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(10 26 44 / 0.4) 60%, transparent);
-  pointer-events: none;
+  color: #fff;
+  font-size: 16px;
+  line-height: 18px;
+  font-weight: 700;
+  animation: abrir-rueda 150ms ease-out;
 }
-.rueda .radios {
+.rueda[data-menuda] {
+  font-size: 14px;
+  line-height: 15px;
+}
+.rueda .aro {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--color-noche);
+  box-shadow: 0 4px 22px rgb(4 12 22 / 0.7);
+}
+/* El botón es el sector entero: lo que queda fuera de su contorno ni se ve ni recibe toques. */
+.rueda .sector {
+  position: absolute;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: var(--color-noche-2);
+  color: #fff;
+  line-height: inherit;
+}
+.rueda .sector[data-tono="fuego"] {
+  background: var(--color-fuego-2);
+}
+.rueda .sector[aria-disabled="true"] {
+  background: #0e2034;
+  color: #7f95a9;
+}
+.rueda .sector[data-motivo] {
+  cursor: help;
+}
+@media (hover: hover) {
+  .rueda .sector:hover {
+    background: var(--color-acero-2);
+  }
+  .rueda .sector[data-tono="fuego"]:hover {
+    background: #dd4a2a;
+  }
+  .rueda .sector[aria-disabled="true"]:hover {
+    background: var(--color-noche-3);
+    color: var(--color-niebla);
+  }
+}
+.rueda .sector:active {
+  background: var(--color-acero-2);
+}
+.rueda .sector[data-tono="fuego"]:active {
+  background: #dd4a2a;
+}
+/* El borde no se vería: el contorno lo recorta. */
+.rueda .sector:focus-visible {
+  outline: none;
+  box-shadow: none;
+  background: #fff;
+  color: var(--color-noche);
+}
+.rueda .sector[aria-disabled="true"]:focus-visible {
+  background: var(--color-niebla);
+  color: #4a5c6e;
+}
+.rueda .letrero {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: max-content;
+  transform: translate(-50%, -50%);
+}
+.rueda .letrero .detalle {
+  display: block;
+  font-size: 0.9em;
+  font-weight: 400;
+}
+.rueda[data-menuda] .letrero {
+  gap: 0;
+}
+.rueda[data-menuda] .letrero svg {
+  width: 17px;
+  height: 17px;
+}
+.rueda .letrero.signo svg {
+  width: 34px;
+  height: 34px;
+}
+.rueda .trazos {
   position: absolute;
   overflow: visible;
+  fill: none;
   stroke: #fff;
   stroke-width: 3px;
   pointer-events: none;
 }
-/* La pastilla del territorio, por encima de los radios. */
+.rueda .trazos .punta {
+  fill: #fff;
+  stroke: var(--color-noche);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+/* El territorio, o cuántas tropas. */
 .rueda .eje {
   position: absolute;
-  font-size: 19px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--color-noche-2);
+  box-shadow: 0 0 0 5px var(--color-noche);
+  font-size: 32px;
+  line-height: 32px;
   font-weight: 700;
-  transform: translate(-50%, -50%) scale(1.15);
-  pointer-events: none;
+  text-align: center;
 }
-.rueda .opcion {
+.rueda[data-menuda] .eje {
+  font-size: 26px;
+  line-height: 26px;
+}
+.rueda .eje input {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: transparent;
+  text-align: center;
+  font: inherit;
+}
+.rueda .eje:focus-visible,
+.rueda .eje:has(input:focus-visible) {
+  border-color: var(--color-brasa);
+  box-shadow:
+    0 0 0 2px var(--color-noche),
+    0 0 0 6px var(--color-brasa);
+}
+.rueda .eje:focus-visible,
+.rueda .eje input:focus-visible {
+  outline: none;
+}
+.rueda .eje input:focus-visible {
+  box-shadow: none;
+}
+/* De dónde sale el ataque y enviar más. */
+.rueda .capsula {
   position: absolute;
-  flex-direction: column;
-  gap: 1px;
-  padding: 4px 6px;
-  border-radius: 20px;
+  display: flex;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--color-noche);
   box-shadow:
     0 0 0 2px #fff,
     0 2px 10px rgb(4 12 22 / 0.6);
   font-size: 16px;
-  line-height: 17px;
-  pointer-events: auto;
+  line-height: 20px;
 }
-.rueda .opcion[aria-disabled="true"] {
-  box-shadow: 0 0 0 1.5px var(--color-humo);
-  cursor: help;
+.rueda[data-menuda] .capsula {
+  flex-direction: column;
 }
-.rueda .centro {
+.rueda .capsula > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 44px;
+  min-width: 0;
+  padding: 0 14px;
+}
+.rueda .capsula .origen {
+  position: relative;
+  flex: 1 1 44px;
+  font-weight: 400;
+}
+.rueda .capsula .de-donde {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Sin ancho para todo, «Desde» va encima del nombre. */
+.rueda[data-menuda] .capsula .de-donde {
+  font-size: 13px;
+  line-height: 15px;
+  text-align: center;
+}
+.rueda[data-menuda] .capsula .de-donde b {
+  display: block;
+  font-size: 15px;
+  line-height: 18px;
+}
+.rueda .capsula button {
+  flex: 1 0 auto;
+  height: 44px;
+  background: var(--color-acero);
+}
+.rueda .capsula select {
   position: absolute;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  padding: 10px;
-  justify-items: center;
-  border-radius: 20px;
-  background: var(--color-noche);
-  box-shadow: 0 0 0 2px #fff;
-  pointer-events: auto;
-  cursor: default;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
 }
-.rueda .centro > * {
-  max-width: 100%;
+.rueda .capsula :is(button:focus-visible, .origen:has(:focus-visible)) {
+  outline: none;
+  box-shadow: none;
+  background: #fff;
+  color: var(--color-noche);
+}
+@media (hover: hover) {
+  .rueda .capsula :is(button, .origen):hover {
+    background: var(--color-acero-2);
+    color: #fff;
+  }
+}
+.rueda .capsula option {
+  color: var(--color-noche);
 }
 .rueda .nota {
   position: absolute;
@@ -487,15 +659,14 @@
   box-shadow: 0 0 0 2px var(--color-noche);
   font-size: 16px;
   line-height: 20px;
+  font-weight: 400;
   text-align: center;
-}
-.rueda :focus-visible {
-  outline-offset: 3px;
+  pointer-events: none;
 }
 @keyframes abrir-rueda {
   from {
     opacity: 0;
-    scale: 0.8;
+    scale: 0.2;
   }
 }
 @media (max-height: 500px) {

@@ -64,7 +64,9 @@ describe('territorios', () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.turnoAjeno);
     await usuario.click(territorio('Canadá Oeste'));
     expect(screen.getByText(/^· 6 tropas/)).toBeTruthy();
-    await usuario.click(screen.getByRole('button', { name: 'Reforzar' }));
+    // Lejos del primer toque: en el mismo sitio y tan seguido sería el final de un doble clic.
+    const target = screen.getByRole('button', { name: 'Reforzar' });
+    await usuario.pointer({ keys: '[MouseLeft]', target, coords: { clientX: 60, clientY: 40 } });
     expect(screen.getByText('No es tu turno.')).toBeTruthy();
     await usuario.keyboard('{Escape}');
     expect(screen.queryByRole('heading', { name: 'Canadá Oeste' })).toBeNull();
