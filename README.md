@@ -4,13 +4,13 @@
 
 Juego de estrategia por turnos para el navegador, de 2 a 4 jugadores.
 
-Para conquistar un territorio no basta con ganar la batalla: hay que conservar tropas suficientes para controlar a su población. La lealtad, el terreno y el suministro también cuentan, y los jugadores pueden aliarse o traicionarse.
+Cada territorio tiene dos números: sus tropas y su población. Conquistarlo cuesta las dos cosas, y en él se quedan siempre tantas tropas como población. Gana quien llega a 15 territorios o tiene más que nadie al acabar la ronda 10. Los jugadores pueden aliarse, y traicionarse.
 
 - Partidas privadas con amigos mediante un enlace
 - Partidas aleatorias
 - 24 territorios y 10 rondas
 
-![Una partida en el ordenador y en el móvil: el mapa del mundo repartido entre cuatro jugadores y, junto al territorio elegido, una tarjeta que dice si se conquista y con cuántas tropas atacar](docs/imagenes/readme-partida.png)
+![Una partida en el ordenador y en el móvil: el mapa del mundo repartido entre cuatro jugadores y, junto al territorio elegido, una tarjeta que dice cuánto cuesta conquistarlo](docs/imagenes/readme-partida.png)
 
 **Estado:** en desarrollo.
 
