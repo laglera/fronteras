@@ -90,7 +90,7 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
         {NOMBRE_JUEGO}
       </h1>
       <p className="mt-4 text-[22px] leading-7 text-niebla ancha:mb-8 estrecha:text-xl">
-        Cada luz es una ciudad que gobernar. Ganar la batalla solo es la mitad.
+        Estrategia por turnos sobre el mapa del mundo, de 2 a 4 jugadores.
       </p>
 
       <div className="mt-6 grid gap-4.5 ancha:mt-auto">
