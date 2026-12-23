@@ -4,7 +4,7 @@ import {
   conquistasPosibles,
   misTerritorios,
   movimientoPosible,
-  porColocar,
+  tropasNuevas,
 } from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
@@ -34,28 +34,30 @@ for (const [pausaMs, aparato, opciones] of [
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await empezarPartida([ana], 3);
     await ana.esperarTurno();
-    const pulsarDosVeces = async (nombre: string | RegExp) => {
+    const pulsarDosVeces = async (nombre: string | RegExp, ordenes = 1) => {
       await ana.leerBoton();
       const desde = ana.mensajes.length;
       await dobleClic(ana, ana.boton(nombre), pausaMs);
-      await ana.esperarAplicadas(desde);
+      await ana.esperarAplicadas(desde, ordenes);
       expect(ana.leToca).toBe(true);
     };
 
-    await test.step('Colocar coloca una vez', async () => {
+    let refuerza = false;
+    await test.step('Reforzar pone las tropas una vez', async () => {
       // Lejos de lo que se va a conquistar después.
-      await ana.elegir(misTerritorios(ana.vista)[0]!);
-      await ana.poner(1);
-      await pulsarDosVeces('Colocar 1');
+      await ana.prepararRefuerzo(misTerritorios(ana.vista)[0]!, 1);
+      await pulsarDosVeces('Reforzar 1');
     });
 
     await test.step('Conquistar ataca una vez y deja el resultado a la vista', async () => {
-      const [barata] = conquistasPosibles(ana.vista)
-        .filter((o) => o.coste <= o.libres)
-        .sort((a, b) => a.coste - b.coste);
-      const { origen, destino, coste } = barata!;
-      const { boton } = await ana.prepararConquista({ origen, destino, tropas: coste });
-      await pulsarDosVeces(boton);
+      // La que gasta menos tropas nuevas: tiene que quedar alguna para el final.
+      const [barata] = conquistasPosibles(ana.vista).sort(
+        (a, b) => a.coste - a.libres - (b.coste - b.libres),
+      );
+      const { origen, destino, coste, libres } = barata!;
+      refuerza = coste > libres;
+      const { boton, ordenes } = await ana.prepararConquista({ origen, destino, tropas: coste });
+      await pulsarDosVeces(boton, ordenes);
       await ana.foto(`doble-clic-en-conquistar-${pausaMs}-${ana.movil ? 'movil' : 'escritorio'}`);
       await ana.comprobarResultado(ana.ultimaConquista(0));
       await expect(ana.elegido).toHaveCount(0);
@@ -68,8 +70,8 @@ for (const [pausaMs, aparato, opciones] of [
       await expect(ana.elegido).toHaveCount(0);
     });
 
-    await test.step('Terminar pregunta por las tropas sin colocar y no se contesta solo', async () => {
-      expect(porColocar(ana.vista)).toBeGreaterThan(0);
+    await test.step('Terminar pregunta por las tropas nuevas que quedan y no se contesta solo', async () => {
+      expect(tropasNuevas(ana.vista)).toBeGreaterThan(0);
       await ana.leerBoton();
       await dobleClic(ana, ana.boton('Terminar turno'), pausaMs);
       await expect(ana.boton('Terminar igualmente')).toBeVisible();
@@ -82,7 +84,8 @@ for (const [pausaMs, aparato, opciones] of [
     await ana.esperarAplicadas(desde);
     await ana.esperar('que juegue el siguiente', () => ana.vista.turno.numero > turno + 1, 70_000);
     expect(ana.enviados.flatMap((m) => m.accion?.tipo ?? [])).toEqual([
-      'colocar',
+      'reforzar',
+      ...(refuerza ? ['reforzar'] : []),
       'atacar',
       'mover',
       'terminarTurno',
@@ -113,7 +116,7 @@ test('dos pestañas con el mismo jugador comparten sitio y no duplican órdenes'
   await test.step('terminar el turno a la vez en las dos', async () => {
     const turno = ana.vista.turno.numero;
     const desde = pestanas.map((p) => p.mensajes.length);
-    const pregunta = porColocar(ana.vista) > 0;
+    const pregunta = tropasNuevas(ana.vista) > 0;
     if (pregunta) for (const p of pestanas) await p.pulsarOrden('Terminar turno');
     const botones = pestanas.map((p) => p.boton(pregunta ? 'Terminar igualmente' : 'Terminar turno'));
     for (const boton of botones) await expect(boton).toBeEnabled();

@@ -14,7 +14,7 @@ import { test } from '../ayudas/prueba';
 import { TEXTOS } from '../ayudas/textos';
 
 /** Los asientos se sortean: con esta cantidad de salas es casi seguro que alguna sirva. */
-const SALAS_MAXIMAS = 15;
+const SALAS_MAXIMAS = 40;
 
 test('cuatro participantes: alianza, traición y final', async ({ browser }) => {
   test.setTimeout(560_000);
@@ -72,9 +72,8 @@ test('cuatro participantes: alianza, traición y final', async ({ browser }) => 
       await ana.elegir(origen);
       expect((await ana.activos()).filter((t) => suyos.includes(t))).toEqual([]);
       await ana.elegir(destino);
-      await expect(ana.tarjeta).toHaveAccessibleName(`Órdenes en ${MAPA[destino].nombre}`);
-      await expect(ana.tarjeta).toContainText(TEXTOS.aliado('Leo'));
-      await expect(ana.boton(/onquistar$|^Colocar/)).toHaveCount(0);
+      await expect(ana.rueda).toHaveAccessibleName(`Qué hacer en ${MAPA[destino].nombre}`);
+      await ana.comprobarMotivo(/^Conquistar/, TEXTOS.aliado('Leo'));
       await ana.foto('ataque-a-aliado-impedido');
 
       // Tampoco vale saltarse la interfaz.
@@ -93,10 +92,8 @@ test('cuatro participantes: alianza, traición y final', async ({ browser }) => 
 
   const traicionar = () =>
     test.step('Ana traiciona a Leo desde ahí y paga las consecuencias', async () => {
-      await ana.pulsar(ana.boton('Ver la alianza'));
-      await ana.panel('Alianzas').waitFor();
       const dialogo = ana.page.getByRole('dialog');
-      await ana.rival('Leo').getByRole('button', { name: 'Traicionar…' }).click();
+      await ana.pulsarOrden('Traicionar');
       await expect(dialogo).toContainText('¿Traicionar a Leo?');
       await expect(dialogo).toContainText('no podrás aliarte con nadie');
       await ana.foto('traicion-dialogo');
@@ -107,7 +104,7 @@ test('cuatro participantes: alianza, traición y final', async ({ browser }) => 
       const antes = ana.vista;
       const desdeAna = ana.mensajes.length;
       const desdeLeo = leo.mensajes.length;
-      await ana.rival('Leo').getByRole('button', { name: 'Traicionar…' }).click();
+      await ana.pulsarOrden('Traicionar');
       await dialogo.getByRole('button', { name: 'Traicionar', exact: true }).click();
       for (const [p, desde] of [
         [ana, desdeAna],
@@ -128,6 +125,7 @@ test('cuatro participantes: alianza, traición y final', async ({ browser }) => 
         ).toEqual([]);
       }
 
+      await ana.abrirAlianzas();
       const veto = `hasta que acabe la ronda ${antes.ronda + 2}`;
       await expect(ana.panel('Alianzas')).toContainText(
         veto,
@@ -161,8 +159,8 @@ test('cuatro participantes: alianza, traición y final', async ({ browser }) => 
     if (!ataque) return;
     await test.step('Ana ya puede conquistar a Leo', async () => {
       const { origen, destino, coste } = ataque;
-      // La tarjeta del territorio sigue abierta desde que estaba prohibido.
-      if (await ana.tarjeta.isVisible()) await ana.cerrarTarjeta();
+      // La rueda del territorio sigue abierta desde que estaba prohibido.
+      if (await ana.rueda.count()) await ana.cerrarRueda();
       expect(await ana.activos()).toContain(destino);
       await ana.atacar({ origen, destino, tropas: coste });
       await ana.foto('conquista-tras-la-traicion');

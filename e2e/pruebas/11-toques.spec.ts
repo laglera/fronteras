@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { frontera, porColocar } from '../ayudas/conquistas';
+import { frontera, tropasNuevas } from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
@@ -22,7 +22,7 @@ for (const [aparato, opciones] of [
   ['escritorio', ESCRITORIO],
   ['un móvil', MOVIL],
 ] as const) {
-  test(`colocar tropas cuesta 2 toques y conquistar, otros 2, en ${aparato}`, async ({ browser }) => {
+  test(`conquistar cuesta 2 toques y reforzar, 3, en ${aparato}`, async ({ browser }) => {
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await ana.page.addInitScript(() => {
       window.toquesReales = 0;
@@ -36,22 +36,23 @@ for (const [aparato, opciones] of [
     await contar(ana);
     // Todas las que quedan, que es lo que se propone.
     await ana.elegir(frontera(ana));
-    await ana.pulsarOrden(/^Colocar \d+$/);
-    await expect.poll(() => porColocar(ana.vista)).toBe(0);
+    await ana.pulsarOrden('Reforzar');
+    await ana.pulsarOrden(/^Reforzar \d+$/);
+    await expect.poll(() => tropasNuevas(ana.vista)).toBe(0);
     ana.anotarCambio();
-    const colocar = await contar(ana);
-    await ana.foto(`toques-tras-colocar-${ana.movil ? 'movil' : 'escritorio'}`);
+    const reforzar = await contar(ana);
+    await ana.foto(`toques-tras-reforzar-${ana.movil ? 'movil' : 'escritorio'}`);
 
     // Lo que se propone es el precio justo.
     const destino = (await ana.activos())[0]!;
     await ana.elegir(destino);
-    await ana.pulsarOrden('Conquistar');
+    await ana.pulsarOrden(/^Conquistar \d+ tropas$/);
     await expect.poll(() => ana.vista.territorios[destino].dueno).toBe(ana.jugadorId);
     const conquistar = await contar(ana);
     await ana.foto(`toques-tras-conquistar-${ana.movil ? 'movil' : 'escritorio'}`);
 
-    console.log(`  en ${aparato}: colocar, ${colocar}; conquistar, ${conquistar}`);
-    expect({ colocar, conquistar }).toEqual({ colocar: 2, conquistar: 2 });
+    console.log(`  en ${aparato}: reforzar, ${reforzar}; conquistar, ${conquistar}`);
+    expect({ reforzar, conquistar }).toEqual({ reforzar: 3, conquistar: 2 });
     expect(ana.porTeclado).toBe(0);
     comprobarLimpieza([ana]);
   });

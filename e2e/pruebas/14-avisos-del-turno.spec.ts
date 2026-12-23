@@ -7,7 +7,7 @@ import { test } from '../ayudas/prueba';
 import { TEXTOS } from '../ayudas/textos';
 
 /** Los asientos se sortean: con esta cantidad de salas es casi seguro que alguna sirva. */
-const SALAS_MAXIMAS = 15;
+const SALAS_MAXIMAS = 40;
 
 async function empezarComoVecinos(personas: readonly [Persona, Persona], bots: number) {
   for (let i = 0; i < SALAS_MAXIMAS; i++) {
@@ -51,12 +51,13 @@ test('a un aliado no se le ataca, y los demás se enteran de lo que hago', async
   expect(vecinos.length).toBeGreaterThan(deLeo.length);
   for (const id of vecinos) {
     await ana.elegir(id);
-    await expect(ana.boton(/onquistar$/)).toHaveCount(0);
-    if (deLeo.includes(id)) await expect(ana.frase).toHaveText(TEXTOS.aliado('Leo'));
-    else await expect(ana.frase).toHaveText(/^Te faltan? \d+ tropas?: cuesta \d+ /);
+    await ana.comprobarMotivo(
+      /^Conquistar/,
+      deLeo.includes(id) ? TEXTOS.aliado('Leo') : /^Te faltan? \d+ tropas?: cuesta \d+ y desde /,
+    );
   }
   await ana.foto('motivo-sin-tropas-con-alianza');
-  await ana.cerrarTarjeta();
+  await ana.cerrarRueda();
 
   await test.step('arriba se ve cuánto falta para ganar', async () => {
     const mios = misTerritorios(ana.vista).length;

@@ -12,9 +12,9 @@ export const TEXTOS = {
   reglas: [
     new RegExp(`${BALANCE.partida.territoriosParaGanar} territorios`),
     new RegExp(`ronda ${BALANCE.partida.rondas}`),
-    new RegExp(`1 tropa por cada ${BALANCE.turno.poblacionPorTropa} de población`),
-    /las colocas donde quieras/,
-    /cuesta sus tropas más su población/,
-    /tantas tropas como población/,
+    new RegExp(`cada ${BALANCE.turno.terrenoPorTropa} puntos dan 1 tropa`),
+    /continente entero da/,
+    /cuesta las tropas que haya allí más 1/,
+    /siempre al menos 1 tropa/,
   ],
 } as const;

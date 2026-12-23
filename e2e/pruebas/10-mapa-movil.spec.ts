@@ -2,7 +2,7 @@ import { MAPA, type TerritorioId } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import { misTerritorios, movimientoPosible } from '../ayudas/conquistas';
 import { empezarPartida, jugarTurno } from '../ayudas/partida';
-import { MOVER, MOVIL, Persona } from '../ayudas/persona';
+import { MOVIL, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
 
 test('en el móvil, al llegar mi turno se ven todos mis territorios', async ({ browser }) => {
@@ -28,7 +28,7 @@ test('en el móvil, al llegar mi turno se ven todos mis territorios', async ({ b
   await expect.poll(tapados, { timeout: 2_000 }).toEqual([]);
   await leo.foto('mapa-movil-en-mi-turno');
 
-  await test.step('la tarjeta no tapa los botones del mapa', async () => {
+  await test.step('la barra no tapa los botones del mapa', async () => {
     await leo.elegir(mios[0]!);
     const holgura = async () => {
       const boton = (await leo.page.getByRole('button', { name: 'Acercar' }).boundingBox())!;
@@ -44,17 +44,21 @@ async function enCadaMomento(leo: Persona, mirar: (momento: string) => Promise<v
   await mirar('sin elegir nada');
   await leo.elegir(origen);
   await mirar('territorio propio');
-  await leo.pulsarOrden(MOVER);
+  await leo.pulsarOrden('Reforzar');
+  await mirar('cuántas reforzar');
+  await leo.cerrarRueda();
+  await leo.elegir(origen);
+  await leo.pulsarOrden('Mover');
   await mirar('adónde mover');
   await leo.tocarTerritorio(destino);
   await mirar('cuántas mover');
-  await leo.cerrarTarjeta();
+  await leo.cerrarRueda();
   await leo.elegir((await leo.activos())[0]!);
   await mirar('ataque');
-  await leo.cerrarTarjeta();
+  await leo.cerrarRueda();
   await leo.pulsarOrden('Terminar turno');
   await expect(leo.boton('Terminar igualmente')).toBeVisible();
-  await mirar('con tropas por colocar');
+  await mirar('con tropas nuevas sin usar');
 }
 
 test('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige', async ({
@@ -85,9 +89,10 @@ test('en el móvil los botones miden al menos 44 px de alto', async ({ browser }
   await empezarPartida([leo], 3);
   await leo.esperarTurno();
   await enCadaMomento(leo, async (momento) => {
-    for (const boton of await leo.barra.getByRole('button').all()) {
-      const caja = (await boton.boundingBox())!;
-      expect(Math.round(caja.height), `${momento}: ${await boton.innerText()}`).toBeGreaterThanOrEqual(44);
+    for (const boton of await leo.barra.or(leo.rueda).getByRole('button').all()) {
+      // Sin contar con que la rueda crece al abrirse.
+      const alto = await boton.evaluate((el) => (el as HTMLElement).offsetHeight);
+      expect(alto, `${momento}: ${await boton.innerText()}`).toBeGreaterThanOrEqual(44);
     }
   });
 });
@@ -115,7 +120,7 @@ test('en el móvil, con todo el mundo a la vista, cada toque va a su territorio'
     await leo.page.touchscreen.tap(caja.x + caja.width / 2, caja.y + caja.height / 2);
     await expect(leo.elegido).toHaveCount(1);
     recibido.push((await leo.elegido.getAttribute('aria-label'))!.split(',')[0]!);
-    await leo.cerrarTarjeta();
+    await leo.cerrarRueda();
   }
   expect(recibido).toEqual(juntos.map((id) => MAPA[id].nombre));
 });
@@ -161,7 +166,7 @@ test('en el móvil, el mapa no se mueve bajo el dedo después de elegir', async 
     }
     return ultimo;
   }, propio);
-  await expect(leo.tarjeta).toBeVisible();
+  await expect(leo.rueda).toHaveCount(1);
   console.log(`  El mapa deja de moverse ${Math.round(recorrido)} ms después de elegir`);
   expect(recorrido).toBeLessThan(600);
 });
@@ -194,4 +199,17 @@ test('en el móvil, tocar el mapa mientras se mueve lo para y no elige nada', as
   await expect(leo.elegido).toHaveCount(0);
   await tocar(propio, false);
   await expect(leo.elegido).toHaveCount(1);
+});
+
+test('el navegador no puede desplazar el mapa por su cuenta', async ({ browser }) => {
+  const leo = await Persona.nueva(browser, 'Leo', MOVIL);
+  await empezarPartida([leo], 3);
+  await leo.esperarTurno();
+  // Es lo que intenta al dar el foco a un botón que asoma por un borde. Si pudiera, los toques
+  // caerían en el territorio de al lado.
+  const movido = await leo.mapa.evaluate((mapa) => {
+    mapa.scrollTo(100, 100);
+    return [mapa.scrollLeft, mapa.scrollTop];
+  });
+  expect(movido).toEqual([0, 0]);
 });

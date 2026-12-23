@@ -52,7 +52,7 @@ for (const [aparato, opciones] of [
       await noEstorba();
       await ana.elegir(misTerritorios(ana.vista)[0]!);
       await expect(entendido).toHaveCount(0);
-      await ana.cerrarTarjeta();
+      await ana.cerrarRueda();
       await expect(entendido).toHaveCount(0);
     });
 

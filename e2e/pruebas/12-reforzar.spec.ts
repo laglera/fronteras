@@ -1,7 +1,7 @@
 import { motor } from '@fronteras/engine';
 import type { Accion, EstadoPartida, VistaPartida } from '@fronteras/shared';
 import { expect } from '@playwright/test';
-import { conquistasPosibles, misTerritorios, porColocar } from '../ayudas/conquistas';
+import { conquistasPosibles, misTerritorios, tropasNuevas } from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
@@ -26,32 +26,33 @@ test('las tropas se reparten entre varios territorios y la cuenta baja lo justo'
   await empezarPartida([ana], 3);
   await ana.esperarTurno();
   const [uno, otro] = misTerritorios(ana.vista);
-  const total = porColocar(ana.vista);
+  const total = tropasNuevas(ana.vista);
+  // Si le han quitado territorios antes de jugar, puede recibir solo 2.
+  const primeras = total > 2 ? 2 : 1;
   const quedan = (n: number) =>
-    expect(ana.titular).toHaveText(`Te ${n === 1 ? 'queda 1 tropa' : `quedan ${n} tropas`} por colocar.`);
+    expect(ana.titular).toHaveText(`Tropas nuevas: ${n}`);
   await quedan(total);
 
-  await test.step('elegir y cerrar no coloca nada', async () => {
-    await ana.elegir(uno!);
-    await ana.poner(2);
-    await ana.cerrarTarjeta();
+  await test.step('elegir y cerrar no envía nada', async () => {
+    await ana.prepararRefuerzo(uno!, primeras);
+    await ana.cerrarRueda();
     expect(enviadas(ana)).toEqual([]);
   });
 
   const antes = ana.vista;
   const ordenes: Accion[] = [
-    { tipo: 'colocar', territorio: uno!, tropas: 2 },
-    { tipo: 'colocar', territorio: otro!, tropas: 1 },
+    { tipo: 'reforzar', territorio: uno!, tropas: primeras },
+    { tipo: 'reforzar', territorio: otro!, tropas: 1 },
   ];
   for (const orden of ordenes) await ana.ordenar(orden);
-  await ana.foto('tras-colocar');
+  await ana.foto('tras-reforzar');
   expect(enviadas(ana)).toEqual(ordenes);
   const debida = segunElMotor(antes, ordenes);
   expect(ana.vista.jugadores).toEqual(debida.jugadores);
   expect(ana.vista.territorios).toEqual(debida.territorios);
-  if (total > 3) {
-    await ana.cerrarTarjeta();
-    await quedan(total - 3);
+  if (total > primeras + 1) {
+    await ana.cerrarRueda();
+    await quedan(total - primeras - 1);
   }
   comprobarLimpieza([ana]);
 });
@@ -60,7 +61,7 @@ for (const [aparato, opciones] of [
   ['escritorio', ESCRITORIO],
   ['móvil', MOVIL],
 ] as const) {
-  test(`si faltan tropas, un solo botón las coloca y conquista, en ${aparato}`, async ({
+  test(`si faltan tropas, un solo botón refuerza y conquista, en ${aparato}`, async ({
     browser,
   }) => {
     test.setTimeout(240_000);
@@ -76,32 +77,32 @@ for (const [aparato, opciones] of [
       opcion = buscar();
     }
     const antes = enviadas(ana).length;
-    expect(opcion, 'algo se conquista solo colocando antes').toBeDefined();
+    expect(opcion, 'algo se conquista solo reforzando antes').toBeDefined();
     const { origen, destino, coste, libres } = opcion!;
-    const habia = porColocar(ana.vista);
+    const habia = tropasNuevas(ana.vista);
     await ana.prepararConquista({ origen, destino, tropas: coste });
-    await ana.foto(`colocar-y-conquistar-${ana.movil ? 'movil' : 'escritorio'}`);
-    await ana.cerrarTarjeta();
+    await ana.foto(`reforzar-y-conquistar-${ana.movil ? 'movil' : 'escritorio'}`);
+    await ana.cerrarRueda();
     await ana.atacar({ origen, destino, tropas: coste });
     expect(enviadas(ana).slice(antes)).toEqual([
-      { tipo: 'colocar', territorio: origen, tropas: coste - libres },
+      { tipo: 'reforzar', territorio: origen, tropas: coste - libres },
       { tipo: 'atacar', origen, destino, tropas: coste },
     ]);
     expect(ana.vista.territorios[destino].dueno).toBe(ana.jugadorId);
-    expect(porColocar(ana.vista)).toBe(habia - (coste - libres));
+    expect(tropasNuevas(ana.vista)).toBe(habia - (coste - libres));
     comprobarLimpieza([ana]);
   });
 }
 
-test('las tropas que no se colocan se colocan solas al terminar', async ({ browser }) => {
+test('las tropas nuevas que no se usan van solas a la frontera al terminar', async ({ browser }) => {
   const ana = await Persona.nueva(browser, 'Ana');
   await empezarPartida([ana], 3);
   await ana.esperarTurno();
-  const quedan = porColocar(ana.vista);
+  const quedan = tropasNuevas(ana.vista);
   await ana.pulsarOrden('Terminar turno');
   ana.anotarCambio();
-  await expect(ana.barra).toContainText(/Si terminas ahora, se colocarán? solas? en tu frontera\./);
-  await ana.foto('terminar-con-tropas-sin-colocar');
+  await expect(ana.barra).toContainText(/Si terminas ahora, irán? solas? a tu frontera\./);
+  await ana.foto('terminar-con-tropas-sin-reforzar');
   await ana.pulsarOrden('Seguir jugando');
   ana.anotarCambio();
   const desde = ana.mensajes.length;
@@ -109,7 +110,7 @@ test('las tropas que no se colocan se colocan solas al terminar', async ({ brows
   const solas = ana
     .eventos(desde)
     .flatMap((e) =>
-      e.tipo === 'colocacion' && e.automatica && e.jugadorId === ana.jugadorId ? [e.tropas] : [],
+      e.tipo === 'refuerzo' && e.automatica && e.jugadorId === ana.jugadorId ? [e.tropas] : [],
     );
   expect(solas.reduce((a, b) => a + b, 0)).toBe(quedan);
   comprobarLimpieza([ana]);

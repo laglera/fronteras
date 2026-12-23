@@ -1,39 +1,35 @@
-import { MAPA, type TerritorioId } from '@fronteras/shared';
+import { MAPA, TERRITORIO_IDS } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import {
   conquistables,
   conquistasPosibles,
-  costeDe,
-  fraseEsperada,
   fronterasAbiertas,
-  porColocar,
+  motivoEsperado,
+  tropas,
+  tropasNuevas,
 } from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida, jugarTurno } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
 
-/** Los precios que se leen en el mapa. */
-async function precios(p: Persona): Promise<Record<string, string>> {
-  return p.mapa
-    .locator('button:has([data-coste])')
-    .evaluateAll((botones) =>
+/** Los números del mapa: uno por territorio, el de sus tropas. */
+const numeros = (p: Persona): Promise<Record<string, string>> =>
+  p.mapa
+    .locator('button[data-territorio] .pastilla')
+    .evaluateAll((pastillas) =>
       Object.fromEntries(
-        botones.map((b) => [
-          (b as HTMLElement).dataset.territorio!,
-          b.querySelector('[data-coste]')!.textContent!,
+        pastillas.map((e) => [
+          e.closest<HTMLElement>('[data-territorio]')!.dataset.territorio!,
+          e.textContent!.replace(/\D/g, ''),
         ]),
       ),
     );
-}
-
-const esperados = (p: Persona, ids: readonly TerritorioId[]) =>
-  Object.fromEntries(ids.map((id) => [id, `Cuesta ${costeDe(p.vista, id)}`]));
 
 for (const [aparato, opciones] of [
   ['escritorio', ESCRITORIO],
   ['móvil', MOVIL],
 ] as const) {
-  test(`brilla lo que se puede conquistar y se lee su precio, en ${aparato}`, async ({ browser }) => {
+  test(`brilla lo que se puede conquistar y solo se leen las tropas, en ${aparato}`, async ({ browser }) => {
     test.setTimeout(300_000);
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await empezarPartida([ana], 1);
@@ -42,9 +38,11 @@ for (const [aparato, opciones] of [
       await ana.esperarTurno();
       const alcanzables = conquistables(ana.vista);
       expect(await ana.activos()).toEqual(alcanzables);
-      expect(await precios(ana)).toEqual(esperados(ana, alcanzables));
+      expect(await numeros(ana)).toEqual(
+        Object.fromEntries(TERRITORIO_IDS.map((id) => [id, String(ana.vista.territorios[id].tropas)])),
+      );
       await expect(ana.page.locator('main > header')).toContainText(
-        new RegExp(`Por colocar\\s*${porColocar(ana.vista)}`),
+        new RegExp(`Tropas nuevas\\s*${tropasNuevas(ana.vista)}`),
       );
       await ana.foto(`precios-${ana.movil ? 'movil' : 'escritorio'}-${turno}`);
       vistos += alcanzables.length;
@@ -64,9 +62,9 @@ test('si no llegan las tropas se dice cuántas faltan y no se puede atacar', asy
   const ana = await Persona.nueva(browser, 'Ana');
   await empezarPartida([ana], 3);
   await ana.esperarTurno();
-  // Sin nada por colocar, algún vecino queda fuera de alcance.
+  // Sin tropas nuevas, algún vecino queda fuera de alcance.
   const [propia] = conquistasPosibles(ana.vista);
-  await ana.colocar(propia!.origen, porColocar(ana.vista));
+  await ana.reforzar(propia!.origen, tropasNuevas(ana.vista));
   const caros = fronterasAbiertas(ana.vista).filter(
     (o) => !conquistables(ana.vista).includes(o.destino),
   );
@@ -77,14 +75,14 @@ test('si no llegan las tropas se dice cuántas faltan y no se puede atacar', asy
       .filter((o) => o.destino === destino)
       .sort((a, b) => b.maximo - a.maximo);
     await ana.elegir(destino);
-    await expect(ana.frase).toHaveText(fraseEsperada(ana.vista, mejor!));
-    await expect(ana.boton(/onquistar$/)).toHaveCount(0);
+    await ana.comprobarMotivo(`Conquistar ${tropas(mejor!.coste)}`, motivoEsperado(mejor!));
   }
   await ana.foto('faltan-tropas');
   comprobarLimpieza([ana]);
 });
 
 test('se pueden enviar tropas de más, y el resultado no hay que cerrarlo', async ({ browser }) => {
+  test.setTimeout(240_000);
   const ana = await Persona.nueva(browser, 'Ana');
   await empezarPartida([ana], 3);
   await ana.esperarTurno();
@@ -93,8 +91,8 @@ test('se pueden enviar tropas de más, y el resultado no hay que cerrarlo', asyn
   await test.step('el precio no cambia con la cantidad y las de más se quedan allí', async () => {
     const { origen, destino, coste } = conquistasPosibles(ana.vista).find((o) => o.maximo > o.coste)!;
     await ana.atacar({ origen, destino, tropas: coste + 1 });
-    expect(ana.vista.territorios[destino].tropas).toBe(MAPA[destino].poblacion + 1);
-    expect(ana.vista.territorios[destino].agotadas).toBe(MAPA[destino].poblacion + 1);
+    expect(ana.vista.territorios[destino].tropas).toBe(2);
+    expect(ana.vista.territorios[destino].agotadas).toBe(2);
     await ana.foto('resultado-en-el-mapa');
   });
 
@@ -103,13 +101,18 @@ test('se pueden enviar tropas de más, y el resultado no hay que cerrarlo', asyn
     // El toque que lo cierra no puede ser el final de un doble clic.
     await ana.page.waitForTimeout(650);
     await ana.elegir(ana.conquistas[0]!.origen);
-    await expect(ana.tarjeta).toBeVisible();
+    await expect(ana.rueda).toHaveCount(1);
     await expect(resultado).toHaveCount(0);
-    await ana.cerrarTarjeta();
+    await ana.cerrarRueda();
   });
 
   await test.step('y si no se toca nada, se va solo', async () => {
-    const otra = conquistasPosibles(ana.vista)[0];
+    let otra = conquistasPosibles(ana.vista)[0];
+    for (let turno = 0; turno < 3 && !otra; turno++) {
+      await ana.terminarTurno();
+      await ana.esperarTurno();
+      otra = conquistasPosibles(ana.vista)[0];
+    }
     expect(otra, 'queda algo más que conquistar').toBeDefined();
     await ana.atacar({ origen: otra!.origen, destino: otra!.destino, tropas: otra!.coste });
     await expect(resultado).toHaveCount(0, { timeout: 9_000 });

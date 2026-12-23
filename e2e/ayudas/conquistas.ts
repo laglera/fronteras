@@ -18,14 +18,14 @@ import type { Persona } from './persona';
 export type Ataque = Extract<Accion, { tipo: 'atacar' }>;
 export type Conquista = Extract<Evento, { tipo: 'conquista' }>;
 
-const tropas = (n: number) => `${n} ${n === 1 ? 'tropa' : 'tropas'}`;
+export const tropas = (n: number) => `${n} ${n === 1 ? 'tropa' : 'tropas'}`;
 
-/** Lo que cuesta conquistar un territorio: sus tropas y su población. */
+/** Lo que cuesta conquistar un territorio: sus tropas y una más. */
 export const costeDe = (vista: VistaPartida, id: TerritorioId) =>
-  vista.territorios[id].tropas + MAPA[id].poblacion;
+  vista.territorios[id].tropas + 1;
 
-export const porColocar = (vista: VistaPartida): number =>
-  vista.jugadores.find((j) => j.id === vista.yo)!.porColocar;
+export const tropasNuevas = (vista: VistaPartida): number =>
+  vista.jugadores.find((j) => j.id === vista.yo)!.tropasNuevas;
 
 export const misTerritorios = (vista: VistaPartida): TerritorioId[] =>
   TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo);
@@ -33,7 +33,7 @@ export const misTerritorios = (vista: VistaPartida): TerritorioId[] =>
 /** Tropas que pueden salir ahora de un territorio propio. */
 export const libresEn = (vista: VistaPartida, id: TerritorioId): number => {
   const { tropas: hay, agotadas } = vista.territorios[id];
-  return hay - Math.max(agotadas, MAPA[id].poblacion);
+  return hay - Math.max(agotadas, 1);
 };
 
 export interface Opcion {
@@ -42,7 +42,7 @@ export interface Opcion {
   coste: number;
   /** Las que pueden salir ya del origen. */
   libres: number;
-  /** Las que pueden salir si antes se colocan ahí todas las que quedan. */
+  /** Las que pueden salir si antes se refuerza con todas las que quedan. */
   maximo: number;
 }
 
@@ -57,7 +57,7 @@ export function fronterasAbiertas(vista: VistaPartida): Opcion[] {
       })
       .map((destino) => {
         const libres = libresEn(vista, origen);
-        const maximo = libres + porColocar(vista);
+        const maximo = libres + tropasNuevas(vista);
         return { origen, destino, coste: costeDe(vista, destino), libres, maximo };
       }),
   );
@@ -90,16 +90,24 @@ export function movimientoPosible(vista: VistaPartida) {
   return null;
 }
 
-/** Frase que debe leerse antes de confirmar. */
-export function fraseEsperada(vista: VistaPartida, o: Opcion): RegExp {
-  const defienden = vista.territorios[o.destino].tropas;
-  if (o.maximo >= o.coste) {
-    return new RegExp(
-      `^Cuesta ${o.coste}: ${defienden} por sus tropas y ${MAPA[o.destino].poblacion} por su población\\.`,
-    );
-  }
-  const n = o.coste - o.maximo;
-  return new RegExp(`^Te ${n === 1 ? 'falta' : 'faltan'} ${tropas(n)}: cuesta ${o.coste} `);
+/** El botón que conquista, con lo que cuesta o con las tropas nuevas que faltan antes. */
+export const botonConquistar = ({ libres }: Opcion, enviadas: number): string =>
+  enviadas > libres ? `Reforzar ${enviadas - libres} y conquistar` : `Conquistar ${tropas(enviadas)}`;
+
+/** Lo que se lee antes de confirmar. */
+export function consecuenciaEsperada(vista: VistaPartida, { destino }: Opcion, enviadas: number) {
+  const mueren = vista.territorios[destino].tropas;
+  const quedan = enviadas - mueren;
+  return `Pierdes ${tropas(mueren)} y ${quedan === 1 ? 'queda' : 'quedan'} ${quedan} allí.`;
+}
+
+/** Por qué no se puede conquistar algo que cuesta demasiado. */
+export function motivoEsperado({ origen, coste, maximo }: Opcion): string {
+  const n = coste - maximo;
+  return (
+    `Te ${n === 1 ? 'falta' : 'faltan'} ${tropas(n)}: ` +
+    `cuesta ${coste} y desde ${MAPA[origen].nombre} puedes enviar ${maximo}.`
+  );
 }
 
 /** Lo que se lee sobre el mapa después de conquistar. */

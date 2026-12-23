@@ -44,7 +44,7 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
   await test.step('fuera de turno', async () => {
     for (const accion of [
       terminar,
-      { tipo: 'colocar', territorio: ajeno, tropas: 1 } as const,
+      { tipo: 'reforzar', territorio: ajeno, tropas: 1 } as const,
     ]) {
       expect(await otros[0].rechazo(() => otros[0].accion(accion))).toBe('noEsTuTurno');
     }
@@ -58,7 +58,7 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
     const { origen, destino } = fronterasAbiertas(activo.vista)[0]!;
     const frontera = { origen, destino };
     const casos: [Accion, string][] = [
-      [{ tipo: 'colocar', territorio: ajeno, tropas: 1 }, 'territorioAjeno'],
+      [{ tipo: 'reforzar', territorio: ajeno, tropas: 1 }, 'territorioAjeno'],
       [{ tipo: 'mover', origen: ajeno, destino: mio, tropas: 1 }, 'territorioAjeno'],
       [{ tipo: 'atacar', origen: ajeno, destino: mio, tropas: 1 }, 'territorioAjeno'],
       [{ tipo: 'atacar', origen: mio, destino: lejano, tropas: 1 }, 'noSonVecinos'],
@@ -66,7 +66,7 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
       [{ tipo: 'atacar', ...frontera, tropas: 1 }, 'tropasInsuficientes'],
       [{ tipo: 'atacar', ...frontera, tropas: 999 }, 'tropasInsuficientes'],
       [{ tipo: 'mover', origen: mio, destino: vecino, tropas: 999 }, 'tropasInsuficientes'],
-      [{ tipo: 'colocar', territorio: mio, tropas: 999 }, 'sinTropasPorColocar'],
+      [{ tipo: 'reforzar', territorio: mio, tropas: 999 }, 'sinTropasNuevas'],
     ];
     for (const [accion, codigoError] of casos) {
       expect(await activo.rechazo(() => activo.accion(accion)), JSON.stringify(accion)).toBe(
@@ -94,9 +94,9 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
       '[]',
       '"terminarTurno"',
       JSON.stringify({ ...base, accion: terminar, jugadorId: otros[0].jugadorId }),
-      JSON.stringify({ ...base, accion: { tipo: 'colocar', territorio: mio, tropas: -5 } }),
-      JSON.stringify({ ...base, accion: { tipo: 'colocar', territorio: mio, tropas: 1.5 } }),
-      JSON.stringify({ ...base, accion: { tipo: 'colocar', territorio: 'xx-z', tropas: 1 } }),
+      JSON.stringify({ ...base, accion: { tipo: 'reforzar', territorio: mio, tropas: -5 } }),
+      JSON.stringify({ ...base, accion: { tipo: 'reforzar', territorio: mio, tropas: 1.5 } }),
+      JSON.stringify({ ...base, accion: { tipo: 'reforzar', territorio: 'xx-z', tropas: 1 } }),
       JSON.stringify({ ...base, accion: { tipo: 'rendirse' } }),
       JSON.stringify({ t: 'vista', version: 99 }),
     ];
@@ -131,16 +131,16 @@ test('una orden repetida se aplica una sola vez', async () => {
   const id = nuevoId();
   // Tres veces seguidas sin esperar respuesta, y otra con la versión ya actualizada.
   for (let i = 0; i < 3; i++) {
-    activo.accion({ tipo: 'colocar', territorio: mio, tropas: 1 }, { id, version });
+    activo.accion({ tipo: 'reforzar', territorio: mio, tropas: 1 }, { id, version });
   }
   const respuestas = () =>
     activo.mensajes.slice(desde).filter((m) => m.t === 'vista' && m.idAccion === id).length;
   await activo.esperar('tres respuestas', () => respuestas() === 3);
-  activo.accion({ tipo: 'colocar', territorio: mio, tropas: 1 }, { id });
+  activo.accion({ tipo: 'reforzar', territorio: mio, tropas: 1 }, { id });
   await activo.esperar('la cuarta', () => respuestas() === 4);
   expect(activo.version).toBe(version + 1);
   expect(activo.vista.territorios[mio].tropas).toBe(antes.tropas + 1);
-  expect(activo.eventos(desde).filter((e) => e.tipo === 'colocacion')).toHaveLength(1);
+  expect(activo.eventos(desde).filter((e) => e.tipo === 'refuerzo')).toHaveLength(1);
   for (const j of jugadores) j.cerrar();
 });
 
