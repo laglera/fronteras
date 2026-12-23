@@ -1,40 +1,28 @@
-import { BALANCE, MAPA, type TerritorioId, type VistaPartida } from '@fronteras/shared';
-import { useEffect, useRef, type ReactNode } from 'react';
-import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
-import { useConsultas } from '../motor/consultas';
-import { faltanTropas, seQuedara, tropas } from '../textos';
+import { MAPA, type TerritorioId, type VistaPartida } from '@fronteras/shared';
+import { useEffect, useRef } from 'react';
+import { EtiquetaBot, jugadorDe, nombreCorto, Simbolo } from '../jugadores';
+import { faltanTropas, tropas } from '../textos';
 import { BotonSeguro } from './BotonSeguro';
 import { Cantidad } from './Cantidad';
 import { IconoCerrar } from './Iconos';
-import { motivoSinAtaque, motivoSinReclutar, socioDe, tropasLibres } from './ordenes';
-import { problemaDe } from './problemas';
-import { fraseAtaque, porcentaje } from './pronostico';
+import { alcanza, aliadoEn, planesDesde } from './ordenes';
 import type { Orden, Turno } from './useTurno';
 
 interface Props {
   vista: VistaPartida;
   turno: Turno;
   orden: Orden;
-  detallesAbiertos: boolean;
-  alVerDetalles: () => void;
-  alVerPactos: () => void;
+  alVerAlianzas: () => void;
 }
-
-const { oroPorTropa } = BALANCE.reclutar;
-const { oroPorNivel, nivelMaximo } = BALANCE.fortificar;
-const deOro = (n: number) => `${n * oroPorTropa} de oro`;
 
 /** Territorio del que habla la tarjeta: junto a él se pone. */
 export const territorioDe = (orden: Orden): TerritorioId =>
   orden.tipo === 'mover' ? (orden.destino ?? orden.origen) : orden.id;
 
 /** Todo lo que se puede hacer con el territorio tocado, con su precio y su consecuencia. */
-export function Tarjeta(p: Props) {
-  const { vista, turno, orden } = p;
+export function Tarjeta({ vista, turno, orden, alVerAlianzas }: Props) {
   const id = territorioDe(orden);
-  const t = vista.territorios[id];
-  const dueno = jugadorDe(vista, t.dueno);
-  const problema = problemaDe(vista, id);
+  const dueno = jugadorDe(vista, vista.territorios[id].dueno);
   const caja = useRef<HTMLElement>(null);
   useEffect(() => {
     // Quien elige el territorio con el teclado sigue en la tarjeta. El ratón y el dedo, en el mapa.
@@ -54,20 +42,14 @@ export function Tarjeta(p: Props) {
           <p className="flex min-w-0 items-center gap-1.5 text-[15px] leading-5 text-niebla">
             {dueno && <Simbolo asiento={dueno.asiento} tamano={14} />}
             <span className="truncate">
-              {!dueno ? 'Neutral' : dueno.id === vista.yo ? 'Tuyo' : dueno.apodo}
+              {!dueno ? 'Neutral' : dueno.id === vista.yo ? 'Tuyo' : nombreCorto(dueno)}
             </span>
             {dueno?.esBot && <EtiquetaBot />}
-            <span className="whitespace-nowrap">· {tropas(t.tropas)}</span>
+            <span className="whitespace-nowrap">
+              · {tropas(vista.territorios[id].tropas)} · {MAPA[id].poblacion} de población
+            </span>
           </p>
         </div>
-        <button
-          type="button"
-          className="boton -mt-1 min-h-11 shrink-0 px-3 text-[15px]"
-          aria-expanded={p.detallesAbiertos}
-          onClick={p.alVerDetalles}
-        >
-          Detalles
-        </button>
         <button
           type="button"
           className="boton -mt-1 -mr-1 size-11 shrink-0 px-0"
@@ -77,31 +59,15 @@ export function Tarjeta(p: Props) {
           <IconoCerrar />
         </button>
       </header>
-      {orden.tipo === 'propio' && (
-        <Propio vista={vista} turno={turno} orden={orden} problema={problema} />
-      )}
-      {orden.tipo === 'atacar' && (
-        <Atacar vista={vista} turno={turno} orden={orden} />
-      )}
-      {orden.tipo === 'mover' && <Mover vista={vista} turno={turno} orden={orden} />}
-      {orden.tipo === 'ajeno' && (
-        <>
-          <p className="frase">{motivoSinAtaque(vista, turno.opciones, id)}</p>
-          {socioDe(vista, id) && (
-            <div className="fila">
-              <button type="button" className="boton flex-1 px-3 text-ocaso" onClick={p.alVerPactos}>
-                Romper el pacto…
-              </button>
-            </div>
-          )}
-        </>
-      )}
+      {orden.tipo === 'propio' && <Propio vista={vista} turno={turno} orden={orden} />}
+      {orden.tipo === 'atacar' && <Atacar vista={vista} turno={turno} orden={orden} />}
+      {orden.tipo === 'mover' && <Mover turno={turno} orden={orden} />}
+      {orden.tipo === 'ajeno' && <Ajeno vista={vista} id={id} alVerAlianzas={alVerAlianzas} />}
     </section>
   );
 }
 
 interface Parte<T extends Orden['tipo']> {
-  vista: VistaPartida;
   turno: Turno;
   orden: Extract<Orden, { tipo: T }>;
 }
@@ -110,145 +76,89 @@ function Propio({
   vista,
   turno,
   orden: { id, maximo },
-  problema,
-}: Parte<'propio'> & { problema: string | null }) {
+}: Parte<'propio'> & { vista: VistaPartida }) {
   const { cantidad, ocupado, opciones } = turno;
-  const t = vista.territorios[id];
-  const o = opciones.get(id)!;
-  const oro = jugadorDe(vista, vista.yo)?.oro ?? 0;
-  const falta = oroPorNivel - oro;
-  const ataca = o.atacar.destinos.some(({ motivo }) => !motivo);
+  const { mover, atacar } = opciones.get(id)!;
+  const { poblacion } = MAPA[id];
+  const libres = Math.max(mover.maximo, atacar.maximo);
+  const ataca = planesDesde(opciones, id).some(alcanza);
+  const { agotadas } = vista.territorios[id];
   return (
     <>
-      {problema ? (
-        <p className="frase text-ocaso">{problema}.</p>
-      ) : (
-        <p className="frase">
-          {ataca ? 'Para atacar desde aquí, toca un vecino.' : 'Desde aquí no hay ataques ahora.'}
-        </p>
-      )}
-      {maximo > 0 ? (
+      <p className="frase">
+        {libres
+          ? `${libres === 1 ? 'Puede' : 'Pueden'} salir ${ataca ? libres : tropas(libres)}.`
+          : 'De aquí no puede salir ninguna tropa ahora.'}
+        {ataca && ' Para atacar, toca lo que brille.'}
+        <span className="nota">
+          {agotadas
+            ? `${agotadas === 1 ? '1 acaba de llegar y descansa' : `${agotadas} acaban de llegar y descansan`} hasta tu próximo turno.`
+            : `Aquí siempre ${poblacion === 1 ? 'se queda 1, por' : `se quedan ${poblacion}, tantas como`} su población.`}
+        </span>
+      </p>
+      {maximo > 0 && (
         <div className="fila">
           <Cantidad
-            etiqueta="Tropas que reclutas"
+            etiqueta="Tropas que colocas"
             valor={cantidad}
             maximo={maximo}
-            pie={`máximo ${maximo}`}
             alCambiar={turno.alCantidad}
           />
           <BotonSeguro
-            asunto={`reclutar-${id}-${t.reclutadasEsteTurno}`}
+            asunto={`colocar-${id}-${maximo}`}
             ocupado={ocupado}
-            className="boton-brasa flex-1 px-2"
-            alPulsar={() => turno.reclutar(id, cantidad)}
+            className="boton-brasa flex-1 px-2 text-lg"
+            alPulsar={() => turno.colocar(id)}
+          >
+            Colocar {cantidad}
+          </BotonSeguro>
+        </div>
+      )}
+      {!mover.motivo && (
+        <div className="fila">
+          <BotonSeguro
+            asunto={`mover-${id}`}
+            ocupado={ocupado}
+            className="flex-1 px-2"
+            alPulsar={() => turno.empezarAMover(id)}
           >
             <span>
-              Reclutar {cantidad}
-              <Precio>{deOro(cantidad)}</Precio>
+              Mover tropas a otro territorio tuyo
+              <span className="block text-[15px] leading-4.5 font-normal text-niebla">
+                Al llegar descansan: este turno ya no atacan
+              </span>
             </span>
           </BotonSeguro>
         </div>
-      ) : (
-        <p className="dato text-[15px] leading-5 text-niebla">{motivoSinReclutar(opciones, id)}</p>
       )}
-      <div className="fila">
-        <BotonSeguro
-          asunto={`mover-${id}`}
-          ocupado={ocupado || o.mover.motivo !== null}
-          className="flex-1 px-2"
-          alPulsar={() => turno.empezarAMover(id)}
-        >
-          <span>
-            Mover tropas
-            <Precio>
-              {!o.mover.motivo
-                ? `${o.mover.maximo} ${o.mover.maximo === 1 ? 'libre' : 'libres'}`
-                : tropasLibres(vista, id) > 0
-                  ? 'nada tuyo al lado'
-                  : 'ninguna libre'}
-            </Precio>
-          </span>
-        </BotonSeguro>
-        <BotonSeguro
-          asunto={`fortificar-${id}-${t.fortificacion}`}
-          ocupado={ocupado || o.fortificar.motivo !== null}
-          className="flex-1 px-2"
-          alPulsar={() => turno.fortificar(id)}
-        >
-          <span>
-            Fortificar
-            <Precio>
-              {t.fortificacion >= nivelMaximo
-                ? 'ya al máximo'
-                : falta > 0
-                  ? `faltan ${falta} de oro`
-                  : `${oroPorNivel} de oro`}
-            </Precio>
-          </span>
-        </BotonSeguro>
-      </div>
     </>
   );
 }
 
-/** Segunda línea de un botón: lo que cuesta o por qué no se puede. */
-const Precio = ({ children }: { children: ReactNode }) => (
-  <>
-    {' '}
-    <span className="block text-[13px] leading-4 font-normal">{children}</span>
-  </>
-);
-
-function Atacar({ vista, turno, orden }: Parte<'atacar'>) {
-  const consultas = useConsultas();
-  const { plan, planes, id, maximo } = orden;
-  const { cantidad, ocupado } = turno;
-  const { origen, alcance, reclutar, seguras, libres } = plan;
-  const { nombre } = MAPA[origen];
-  const eligiendo = alcance === 'ya' || alcance === 'suerte';
-  const c = eligiendo
-    ? consultas.vistaPreviaCombate(vista, vista.yo, { origen, destino: id, tropas: cantidad })
-    : null;
-  const previa = c?.ok ? c.previa : null;
-  const faltan = faltanTropas(seguras - libres);
-  const t = vista.territorios[origen];
-  const enviadas = eligiendo ? cantidad : plan.tropas;
-  const quedan = t.tropas + (alcance === 'reclutando' ? reclutar : 0) - enviadas;
-  const descuida = alcance !== 'no' && quedan < t.guarnicion;
-
-  const atacarYa = plan.previa && !eligiendo && (
-    <BotonSeguro
-      asunto="atacar-ya"
-      ocupado={ocupado}
-      className="flex-1 px-2"
-      alPulsar={() => turno.atacar(plan, libres)}
-    >
-      <span>
-        Atacar con {libres}
-        <Precio>
-          {plan.previa.ocupacion === 'posible'
-            ? `${porcentaje(plan.previa)} % de conquistar`
-            : 'sin conquistar'}
-        </Precio>
-      </span>
-    </BotonSeguro>
-  );
-
+function Atacar({ vista, turno, orden }: Parte<'atacar'> & { vista: VistaPartida }) {
+  const { plan, planes, id } = orden;
+  const { cantidad, ocupado, porColocar } = turno;
+  const { origen, coste, libres, maximo } = plan;
+  const puede = alcanza(plan);
+  const { tropas: defienden } = vista.territorios[id];
+  const { poblacion } = MAPA[id];
+  const quedan = cantidad - defienden;
+  const colocar = Math.max(0, cantidad - libres);
+  // De dónde sale el máximo: las demás se quedan por su población o descansan.
+  const salen = `${libres === 1 ? 'puede salir 1' : `pueden salir ${libres}`}${porColocar ? `, y te ${porColocar === 1 ? 'queda 1' : `quedan ${porColocar}`} por colocar` : ''}.`;
   return (
     <>
       <p className="frase" aria-live="polite">
-        {previa
-          ? fraseAtaque(previa, id)
-          : alcance === 'reclutando'
-            ? `${faltan}, pero puedes reclutar${reclutar === 1 ? 'la' : 'las'} ahora.`
-            : reclutar
-              ? `${faltan} y ahí ahora solo puedes reclutar ${reclutar}.`
-              : `${faltan} y ahí ahora no puedes reclutar.`}
-        {descuida && (
-          <span className="block text-[15px] leading-5 font-normal text-ocaso">
-            {seQuedara(origen)} con {tropas(quedan)}: hacen falta {t.guarnicion} para mantener el control.
-          </span>
-        )}
+        {puede
+          ? `Cuesta ${coste}: ${defienden} por sus tropas y ${poblacion} por su población.`
+          : `${faltanTropas(coste - maximo)}: cuesta ${coste} y desde ${MAPA[origen].nombre} puedes enviar ${maximo}.`}
+        <span className="nota">
+          {puede
+            ? `Pierdes ${defienden} y ${quedan === 1 ? 'queda 1 allí, que este turno descansa' : `quedan ${quedan} allí, que este turno descansan`}.`
+            : porColocar
+              ? 'Ya cuenta las que te quedan por colocar.'
+              : 'En tu próximo turno recibirás más tropas.'}
+        </span>
       </p>
       <div className="fila">
         {planes.length > 1 ? (
@@ -262,84 +172,79 @@ function Atacar({ vista, turno, orden }: Parte<'atacar'>) {
             >
               {planes.map((otro) => (
                 <option key={otro.origen} value={otro.origen}>
-                  {MAPA[otro.origen].nombre} ({otro.libres})
+                  {MAPA[otro.origen].nombre} (pueden salir {otro.libres})
                 </option>
               ))}
             </select>
           </label>
         ) : (
           <p className="min-w-0 flex-1 basis-32 text-[15px] leading-5 text-niebla">
-            Desde <b className="text-white">{nombre}</b>
+            Desde <b className="text-white">{MAPA[origen].nombre}</b>
+            {puede && `: ${salen}`}
           </p>
         )}
-        {eligiendo && (
-          <Cantidad
-            etiqueta="Tropas que envías"
-            valor={cantidad}
-            maximo={maximo}
-            alCambiar={turno.alCantidad}
-          />
-        )}
       </div>
-      <div className="fila">
-        {atacarYa}
-        {eligiendo ? (
+      {puede && (
+        <div className="fila">
+          {maximo > coste && (
+            <Cantidad
+              etiqueta="Tropas que envías"
+              valor={cantidad}
+              minimo={coste}
+              maximo={maximo}
+              alCambiar={turno.alCantidad}
+            />
+          )}
           <BotonSeguro
-            asunto={`atacar-${origen}-${id}`}
-            ocupado={ocupado || !previa}
-            className="boton-fuego flex-[2] text-lg"
-            alPulsar={() => turno.atacar(plan, cantidad)}
-          >
-            Atacar con {cantidad}
-          </BotonSeguro>
-        ) : alcance === 'reclutando' ? (
-          <BotonSeguro
-            asunto={`reclutar-atacar-${origen}-${id}`}
+            asunto={`conquistar-${origen}-${id}`}
             ocupado={ocupado}
-            className="boton-fuego flex-[2] px-2"
-            alPulsar={() => turno.reclutarYAtacar(plan)}
+            className="boton-fuego min-h-12 flex-1 px-2 text-lg"
+            alPulsar={() => turno.conquistar(plan)}
           >
-            <span>
-              Reclutar {reclutar} y atacar
-              <Precio>{deOro(reclutar)}</Precio>
-            </span>
+            {colocar ? `Colocar ${colocar} y conquistar` : 'Conquistar'}
           </BotonSeguro>
-        ) : (
-          reclutar > 0 && (
-            <BotonSeguro
-              asunto={`reclutar-${origen}-${t.reclutadasEsteTurno}`}
-              ocupado={ocupado}
-              className="boton-brasa flex-[2] px-2"
-              alPulsar={() => turno.reclutar(origen, reclutar)}
-            >
-              <span>
-                Reclutar {reclutar}
-                <Precio>{deOro(reclutar)}</Precio>
-              </span>
-            </BotonSeguro>
-          )
-        )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Ajeno({
+  vista,
+  id,
+  alVerAlianzas,
+}: {
+  vista: VistaPartida;
+  id: TerritorioId;
+  alVerAlianzas: () => void;
+}) {
+  const aliado = aliadoEn(vista, id);
+  if (!aliado) return <p className="frase">No tienes ningún territorio al lado.</p>;
+  return (
+    <>
+      <p className="frase">Tienes una alianza con {aliado.apodo}: no podéis atacaros.</p>
+      <div className="fila">
+        <button type="button" className="boton flex-1 px-3" onClick={alVerAlianzas}>
+          Ver la alianza
+        </button>
       </div>
     </>
   );
 }
 
-function Mover({ vista, turno, orden: { origen, destino, maximo } }: Parte<'mover'>) {
+function Mover({ turno, orden: { origen, destino, maximo } }: Parte<'mover'>) {
   const { cantidad, ocupado } = turno;
-  if (!destino) return <p className="frase">Toca en el mapa adónde van las tropas.</p>;
-  const t = vista.territorios[origen];
-  const quedan = t.tropas - cantidad;
+  if (!destino) return (
+      <p className="frase">
+        Toca en el mapa adónde van las tropas.
+        <span className="nota">Al llegar descansan: este turno ya no atacan.</span>
+      </p>
+    );
   return (
     <>
       <p className="frase">
         {cantidad === 1 ? 'Llegará' : 'Llegarán'} {tropas(cantidad)} desde {MAPA[origen].nombre}.
-        <span
-          className={`block text-[15px] leading-5 font-normal ${quedan < t.guarnicion ? 'text-ocaso' : 'text-niebla'}`}
-        >
-          {quedan < t.guarnicion
-            ? `${seQuedara(origen)} con ${tropas(quedan)}: hacen falta ${t.guarnicion} para mantener el control.`
-            : 'No podrán hacer nada más en este turno.'}
-        </span>
+        <span className="nota">Descansarán allí hasta tu próximo turno.</span>
       </p>
       <div className="fila">
         <Cantidad
@@ -351,7 +256,7 @@ function Mover({ vista, turno, orden: { origen, destino, maximo } }: Parte<'move
         <BotonSeguro
           asunto={`mover-${origen}-${destino}`}
           ocupado={ocupado}
-          className="boton-brasa flex-1 text-lg"
+          className="boton-brasa flex-1 px-2 text-lg"
           alPulsar={() => turno.mover(origen, destino)}
         >
           Mover {cantidad}

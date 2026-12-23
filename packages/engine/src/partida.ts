@@ -2,7 +2,6 @@ import {
   BALANCE,
   CUADRANTES_POR_JUGADORES,
   MAPA,
-  POSICION_CAPITAL,
   POSICIONES_INICIALES,
   TERRITORIO_IDS,
   type Cuadrante,
@@ -15,8 +14,7 @@ import {
   type TerritorioId,
 } from '@fronteras/shared';
 import { barajar } from './azar';
-import { guarnicion } from './tablero';
-import { iniciarTurno } from './turno';
+import { extraPrimerTurno, iniciarTurno } from './turno';
 
 function cuadrantesPara(numJugadores: number): readonly Cuadrante[] {
   if (numJugadores === 2 || numJugadores === 4) {
@@ -30,26 +28,16 @@ function crearTerritorio(
   jugadores: readonly Jugador[],
   cuadrantes: readonly Cuadrante[],
 ): Territorio {
-  const { cuadrante, posicion, poblacionInicial: poblacion } = MAPA[id];
-  const { inicio } = BALANCE;
-  const comun = { id, poblacion, agotadas: 0, fortificacion: 0, reclutadasEsteTurno: 0 };
-  const asiento = cuadrantes.indexOf(cuadrante);
-  const dueno = jugadores[asiento];
-
-  if (!dueno || !POSICIONES_INICIALES.includes(posicion)) {
-    return {
-      ...comun,
-      dueno: null,
-      tropas: guarnicion({ poblacion }) + inicio.extraTropasNeutral,
-      lealtad: inicio.lealtadNeutral,
-    };
-  }
-  let tropas: number = inicio.tropasTerritorio;
-  if (posicion === POSICION_CAPITAL) {
-    tropas = inicio.tropasCapital;
-    if (jugadores.length === 2 && asiento === 1) tropas += inicio.extraCapitalSegundoDeDos;
-  }
-  return { ...comun, dueno: dueno.id, tropas, lealtad: inicio.lealtad };
+  const { cuadrante, posicion, poblacion } = MAPA[id];
+  const { extraPropio, extraNeutral } = BALANCE.inicio;
+  const inicial = POSICIONES_INICIALES.includes(posicion);
+  const dueno = inicial ? jugadores[cuadrantes.indexOf(cuadrante)] : undefined;
+  return {
+    id,
+    dueno: dueno?.id ?? null,
+    tropas: poblacion + (dueno ? extraPropio : extraNeutral),
+    agotadas: 0,
+  };
 }
 
 export function crearPartida(opciones: OpcionesPartida): Exito {
@@ -69,14 +57,12 @@ export function crearPartidaEn(
   }
 
   const semilla = recibida >>> 0;
-  const sorteo = barajar(participantes, semilla);
-  const jugadores = sorteo.lista.map(({ id, apodo, esBot }, asiento): Jugador => ({
+  const jugadores = barajar(participantes, semilla).map(({ id, apodo, esBot }, asiento): Jugador => ({
     id,
     apodo,
     esBot,
     asiento,
-    capital: `${cuadrantes[asiento] as Cuadrante}-${POSICION_CAPITAL}`,
-    oro: BALANCE.inicio.oro,
+    porColocar: 0,
     eliminado: false,
     turnosTerminados: 0,
     sinPactosHastaRonda: null,
@@ -94,11 +80,10 @@ export function crearPartidaEn(
     pactos: [],
     resultado: null,
     semilla,
-    azar: sorteo.azar,
     propuestas: [],
     siguienteId: 1,
   };
   const eventos: Evento[] = [{ tipo: 'partidaIniciada', orden: jugadores.map((j) => j.id) }];
-  iniciarTurno(estado, eventos);
+  iniciarTurno(estado, eventos, extraPrimerTurno(estado, primero.asiento));
   return { ok: true, estado, eventos };
 }

@@ -70,58 +70,57 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('reclutar y atacar con mala conexión', () => {
+describe('colocar y conquistar con mala conexión', () => {
   const ordenar = () => {
     entrar();
-    tocar('México');
-    pulsar('Reclutar 3 y atacar 6 de oro');
+    tocar('Colombia y Venezuela');
+    pulsar('Colocar 2 y conquistar');
   };
-  const dueno = () => servidor.partida.territorios['so-d'].dueno;
+  const dueno = () => servidor.partida.territorios['so-e'].dueno;
 
-  it('un corte a mitad no compra dos veces ni pierde el ataque', () => {
+  it('un corte a mitad no coloca dos veces ni pierde el ataque', () => {
     ordenar();
-    const { oro } = servidor.partida.jugadores[0]!;
-    // Se recluta, pero la respuesta se pierde con la conexión.
+    // Se colocan, pero la respuesta se pierde con la conexión.
     atender({ callado: true });
     act(() => SocketFalso.ultimo.caer());
     expect(screen.getByText(/Sin conexión/)).toBeTruthy();
     pasar(TIEMPOS.esperaMinimaMs * 1.5);
     act(() => servidor.entrar());
     atenderTodo();
-    expect(servidor.compras).toEqual(['no-d 3']);
-    expect(servidor.partida.jugadores[0]!.oro).toBe(oro - 3 * BALANCE.reclutar.oroPorTropa);
+    expect(servidor.colocadas).toEqual(['no-e 2']);
+    expect(servidor.partida.jugadores[0]!.porColocar).toBe(2);
     expect(dueno()).toBe('j1');
   });
 
-  it('si la partida cambia antes de reclutar, lo repite contra lo nuevo sin contarlo como fallo', () => {
+  it('si la partida cambia antes de colocar, lo repite contra lo nuevo sin contarlo como fallo', () => {
     ordenar();
     act(() => servidor.cambiar(() => {}));
     atenderTodo();
-    expect(servidor.compras).toEqual(['no-d 3']);
+    expect(servidor.colocadas).toEqual(['no-e 2']);
     expect(dueno()).toBe('j1');
     expect(screen.queryByText(/No se ha podido|Ha cambiado/)).toBeNull();
   });
 
-  it('si cambia después de reclutar, el ataque no se repite solo: queda listo para confirmarlo', () => {
+  it('si cambia después de colocar, el ataque no se repite solo: queda listo para confirmarlo', () => {
     ordenar();
     atender();
     act(() => servidor.cambiar(() => {}));
     atenderTodo();
-    expect(servidor.compras).toEqual(['no-d 3']);
+    expect(servidor.colocadas).toEqual(['no-e 2']);
     expect(dueno()).toBe('j3');
     expect(screen.getByText(/^Algo ha cambiado justo cuando dabas la orden/)).toBeTruthy();
-    pulsar('Atacar con 6');
+    pulsar('Conquistar');
     atenderTodo();
     expect(dueno()).toBe('j1');
   });
 
-  it('si otra pestaña gasta el oro, no ataca y lo dice', () => {
+  it('si otra pestaña coloca las tropas, no ataca y lo dice', () => {
     ordenar();
-    servidor.cambiar((p) => (p.jugadores[0]!.oro = 3));
+    servidor.cambiar((p) => (p.jugadores[0]!.porColocar = 1));
     atenderTodo();
-    expect(servidor.compras).toEqual([]);
+    expect(servidor.colocadas).toEqual([]);
     expect(dueno()).toBe('j3');
-    expect(screen.getByText(/^No se ha podido reclutar 3 tropas .* no se ha atacado\.$/)).toBeTruthy();
+    expect(screen.getByText(/^No se han podido colocar 2 tropas .* no se ha atacado\.$/)).toBeTruthy();
   });
 
   it('si el turno acaba entre las dos órdenes, el ataque no sale', () => {
@@ -140,13 +139,13 @@ describe('fin del tiempo', () => {
   it('con un ataque sin confirmar no envía nada y deja la barra limpia', () => {
     entrar(undefined, 30_000);
     tocar('Rusia');
-    expect(screen.getByText('Conquistarás Rusia.')).toBeTruthy();
+    expect(screen.getByText(/^Cuesta 3: /)).toBeTruthy();
     const enviados = SocketFalso.ultimo.enviados.length;
     pasar(29_000);
     vencer();
     expect(SocketFalso.ultimo.enviados).toHaveLength(enviados);
     expect(titular()).toBe('Leo está pensando');
-    expect(screen.queryByRole('button', { name: /^Atacar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /onquistar$/ })).toBeNull();
   });
 });
 
@@ -161,9 +160,9 @@ describe('relevo por un bot', () => {
     tocar('Rusia');
     relevar(true);
     expect(titular()).toBe('Un bot juega tu turno');
-    expect(screen.queryByRole('button', { name: /^Atacar|^Terminar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /onquistar$|^Terminar/ })).toBeNull();
     relevar(false);
-    expect(titular()).toMatch(/^Puedes conquistar 4 territorios/);
+    expect(titular()).toBe('Te quedan 4 tropas por colocar.');
     expect(boton('Terminar turno')).toBeTruthy();
   });
 

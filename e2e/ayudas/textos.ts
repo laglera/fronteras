@@ -2,20 +2,19 @@ import { BALANCE } from '@fronteras/shared';
 
 /*
  * Frases de la pantalla que comprueban varias pruebas o que es probable que se reescriban. Solo la
- * parte que importa. Las de los ataques están en `pronostico.ts`.
+ * parte que importa. Las de las conquistas están en `conquistas.ts`.
  */
 
 export const TEXTOS = {
-  socio: (apodo: string) => new RegExp(`pacto con ${apodo}`, 'i'),
-  sinAtaqueEnLaPrimeraRonda: /quien empieza no puede atacar en la primera ronda/i,
-  /** Hay enemigos al lado, pero no con qué atacarlos. */
-  sinTropasParaAtacar: /al lado, pero sin tropas libres para atacar(la|lo|los)\.$/,
+  aliado: (apodo: string) => `Tienes una alianza con ${apodo}: no podéis atacaros.`,
   resumen: /Desde tu turno anterior/,
   /** Lo imprescindible de «Cómo se juega». */
   reglas: [
     new RegExp(`${BALANCE.partida.territoriosParaGanar} territorios`),
-    new RegExp(`${BALANCE.partida.rondas} rondas`),
-    new RegExp(`${BALANCE.turno.duracionMs / 1000} segundos`),
-    /tropas suficientes para controlar a su población/,
+    new RegExp(`ronda ${BALANCE.partida.rondas}`),
+    new RegExp(`1 tropa por cada ${BALANCE.turno.poblacionPorTropa} de población`),
+    /las colocas donde quieras/,
+    /cuesta sus tropas más su población/,
+    /tantas tropas como población/,
   ],
 } as const;

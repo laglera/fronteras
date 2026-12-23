@@ -20,13 +20,20 @@ export const chocan = (a: Caja, b: Caja) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 <
 
 export type Nivel = 'lejos' | 'medio' | 'cerca';
 
-/** Lo que ocupan en pantalla la pastilla de un territorio, con su corona, y su nombre. */
+/** Alto del segundo número, que va encima de la pastilla. De lejos solo se enseña el precio. */
+const ALTO_SEGUNDO = 17;
+/** El precio lleva algo de aire, para no quedar bajo el brillo de la pastilla. */
+const ALTO_COSTE = 22;
+
+/**
+ * Lo que ocupan en pantalla la pastilla de un territorio, con el segundo número encima, y su nombre.
+ */
 export function cajasDe(
   id: TerritorioId,
   nivel: Nivel,
   [x, y]: Punto,
   cifras = 1,
-  capital = false,
+  conCoste = false,
 ): { pastilla: Caja; nombre: Caja | null } {
   const { lineas } = TERRITORIOS[id];
   const [mitadAncho, mitadAlto] = {
@@ -34,11 +41,11 @@ export function cajasDe(
     medio: [16 + cifras * 5.5, 15],
     cerca: [16 + cifras * 5.5, 19],
   }[nivel] as [number, number];
-  const corona = capital ? (nivel === 'lejos' ? 11 : 18) : 0;
+  const mitad = Math.max(mitadAncho, conCoste ? 36 : 0);
   const pastilla = {
-    x1: x - mitadAncho,
-    x2: x + mitadAncho,
-    y1: y - mitadAlto - corona,
+    x1: x - mitad,
+    x2: x + mitad,
+    y1: y - mitadAlto - (conCoste ? ALTO_COSTE : nivel === 'lejos' ? 0 : ALTO_SEGUNDO),
     y2: y + mitadAlto,
   };
   if (nivel === 'lejos') return { pastilla, nombre: null };
@@ -46,8 +53,8 @@ export function cajasDe(
     const ancho = 34 + lineas.join(' ').length * ANCHO_LETRA_TERRITORIO;
     return { pastilla, nombre: { x1: x, x2: x + ancho, y1: y - 18, y2: y + 18 } };
   }
-  const mitad = Math.max(...lineas.map((l) => l.length)) * 3.7;
-  const nombre = { x1: x - mitad, x2: x + mitad, y1: y + 18, y2: y + 14 + lineas.length * 15 };
+  const letras = Math.max(...lineas.map((l) => l.length)) * 3.7;
+  const nombre = { x1: x - letras, x2: x + letras, y1: y + 18, y2: y + 14 + lineas.length * 15 };
   return { pastilla, nombre };
 }
 

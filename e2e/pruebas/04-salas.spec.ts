@@ -95,7 +95,7 @@ test('cuatro personas que buscan partida empiezan al momento', async ({ browser 
   comprobarLimpieza(personas);
 });
 
-test('un pacto se puede rechazar y también cancelar con aviso', async ({ browser }) => {
+test('una alianza se puede rechazar y también cancelar con aviso', async ({ browser }) => {
   test.setTimeout(300_000);
   const ana = await Persona.nueva(browser, 'Ana');
   const leo = await Persona.nueva(browser, 'Leo');
@@ -107,14 +107,14 @@ test('un pacto se puede rechazar y también cancelar con aviso', async ({ browse
 
   await test.step('rechazar', async () => {
     const desde = ana.mensajes.length;
-    await ana.proponer('Leo', 'alianza');
+    await ana.proponer('Leo');
     await leo.responder('Ana', 'Rechazar');
     await ana.esperar('el rechazo', () =>
       ana.eventos(desde).some((e) => e.tipo === 'pactoRechazado'),
     );
     await expect(ana.rival('Leo').getByRole('button', { name: 'Proponer alianza' })).toBeVisible();
     for (const p of [ana, leo]) expect(nuestros(p)).toEqual([]);
-    await ana.cerrarPanel('Pactos');
+    await ana.cerrarPanel('Alianzas');
     await ana.page.getByRole('button', { name: /^Crónica/ }).click();
     await expect(ana.panel('Crónica')).toContainText('Leo ha rechazado tu propuesta.');
     await ana.cerrarPanel('Crónica');
@@ -122,30 +122,25 @@ test('un pacto se puede rechazar y también cancelar con aviso', async ({ browse
 
   let ultima = 0;
   await test.step('cancelar con aviso no tiene castigo', async () => {
-    await ana.proponer('Leo', 'alianza');
+    await ana.proponer('Leo');
     await leo.responder('Ana', 'Aceptar');
-    await ana.esperar('el pacto', () => nuestros(ana).length === 1);
-    const lealtades = (p: Persona) =>
-      Object.values(p.vista.territorios).map((t) => [t.id, t.lealtad]);
+    await ana.esperar('la alianza', () => nuestros(ana).length === 1);
     const { ronda } = ana.vista;
-    const antes = lealtades(ana);
-    const turno = ana.vista.turno.numero;
     await ana.rival('Leo').getByRole('button', { name: 'Cancelar con aviso' }).click();
-    await expect(ana.rival('Leo')).toContainText('Lo has cancelado tú.');
-    if (ana.vista.turno.numero === turno) expect(lealtades(ana)).toEqual(antes);
+    await expect(ana.rival('Leo')).toContainText('La has cancelado tú.');
     ultima = nuestros(ana)[0]!.hastaRonda;
     expect(ultima).toBe(ronda + 1);
     expect(ana.jugador(ana.jugadorId!).sinPactosHastaRonda).toBeNull();
-    await ana.foto('pacto-cancelado');
-    await leo.abrirPactos();
+    await ana.foto('alianza-cancelada');
+    await leo.abrirAlianzas();
     await expect(leo.rival('Ana')).toContainText(
-      `El pacto ya está cancelado: termina al acabar la ronda ${ultima}.`,
+      `La alianza ya está cancelada: termina al acabar la ronda ${ultima}.`,
     );
-    await ana.cerrarPanel('Pactos');
-    await leo.cerrarPanel('Pactos');
+    await ana.cerrarPanel('Alianzas');
+    await leo.cerrarPanel('Alianzas');
   });
 
-  await test.step('el pacto cancelado termina al acabar la ronda anunciada', async () => {
+  await test.step('la alianza cancelada termina al acabar la ronda anunciada', async () => {
     while (Math.max(ana.vista.ronda, leo.vista.ronda) <= ultima) {
       for (const p of [ana, leo]) {
         if (p.vista.ronda <= ultima) expect(nuestros(p)).toHaveLength(1);

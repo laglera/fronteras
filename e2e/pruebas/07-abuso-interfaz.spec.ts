@@ -1,9 +1,13 @@
 import { motor } from '@fronteras/engine';
-import { TERRITORIO_IDS } from '@fronteras/shared';
 import { expect, type Locator } from '@playwright/test';
+import {
+  conquistasPosibles,
+  misTerritorios,
+  movimientoPosible,
+  porColocar,
+} from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
-import { ataquesPosibles, frontera, porReclutar } from '../ayudas/pronostico';
 import { test } from '../ayudas/prueba';
 
 /** Doble clic con el ritmo de una persona, aunque el botón desaparezca con el primero. */
@@ -15,9 +19,6 @@ async function dobleClic(p: Persona, boton: Locator, pausaMs: number): Promise<v
   await p.page.waitForTimeout(pausaMs);
   await p.page.mouse.click(x, y);
 }
-
-const combates = (p: Persona) =>
-  p.eventos().filter((e) => e.tipo === 'combate' && e.informe.atacante === p.jugadorId);
 
 // Tras cada orden, donde estaba el botón queda otro o el mapa: el segundo clic no debe hacer nada.
 for (const [pausaMs, aparato, opciones] of [
@@ -33,7 +34,6 @@ for (const [pausaMs, aparato, opciones] of [
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await empezarPartida([ana], 3);
     await ana.esperarTurno();
-    const origen = frontera(ana);
     const pulsarDosVeces = async (nombre: string | RegExp) => {
       await ana.leerBoton();
       const desde = ana.mensajes.length;
@@ -42,33 +42,34 @@ for (const [pausaMs, aparato, opciones] of [
       expect(ana.leToca).toBe(true);
     };
 
-    await test.step('Reclutar compra una vez', async () => {
-      await ana.elegir(origen);
-      await ana.poner(2);
-      await pulsarDosVeces(/^Reclutar 2 /);
+    await test.step('Colocar coloca una vez', async () => {
+      // Lejos de lo que se va a conquistar después.
+      await ana.elegir(misTerritorios(ana.vista)[0]!);
+      await ana.poner(1);
+      await pulsarDosVeces('Colocar 1');
     });
 
-    await test.step('Atacar ataca una vez y deja el resultado a la vista', async () => {
-      const ataque = ataquesPosibles(ana.vista).findLast((a) => a.accion.origen === origen)!.accion;
-      const { boton } = await ana.prepararAtaque({ ...ataque, tropas: 1 });
-      await pulsarDosVeces(new RegExp(`^${boton}\\b`));
-      await ana.foto(`doble-clic-en-atacar-${pausaMs}-${ana.movil ? 'movil' : 'escritorio'}`);
-      await ana.comprobarResultado(ana.ultimoCombate(0));
+    await test.step('Conquistar ataca una vez y deja el resultado a la vista', async () => {
+      const [barata] = conquistasPosibles(ana.vista)
+        .filter((o) => o.coste <= o.libres)
+        .sort((a, b) => a.coste - b.coste);
+      const { origen, destino, coste } = barata!;
+      const { boton } = await ana.prepararConquista({ origen, destino, tropas: coste });
+      await pulsarDosVeces(boton);
+      await ana.foto(`doble-clic-en-conquistar-${pausaMs}-${ana.movil ? 'movil' : 'escritorio'}`);
+      await ana.comprobarResultado(ana.ultimaConquista(0));
       await expect(ana.elegido).toHaveCount(0);
     });
 
     await test.step('Mover mueve una vez', async () => {
-      const [mueve] = TERRITORIO_IDS.filter((id) => ana.vista.territorios[id].dueno === ana.jugadorId)
-        .map((id) => ({ id, ...motor.opcionesTerritorio(ana.vista, ana.jugadorId!, id).mover }))
-        .filter((o) => !o.motivo);
-      const destino = mueve!.destinos[0]!;
-      await ana.prepararMovimiento({ tipo: 'mover', origen: mueve!.id, destino, tropas: 1 });
+      const { origen, destino } = movimientoPosible(ana.vista)!;
+      await ana.prepararMovimiento({ tipo: 'mover', origen, destino, tropas: 1 });
       await pulsarDosVeces('Mover 1');
       await expect(ana.elegido).toHaveCount(0);
     });
 
-    await test.step('Terminar pregunta por el oro que queda y no se contesta solo', async () => {
-      expect(porReclutar(ana.vista)).toBeGreaterThanOrEqual(3);
+    await test.step('Terminar pregunta por las tropas sin colocar y no se contesta solo', async () => {
+      expect(porColocar(ana.vista)).toBeGreaterThan(0);
       await ana.leerBoton();
       await dobleClic(ana, ana.boton('Terminar turno'), pausaMs);
       await expect(ana.boton('Terminar igualmente')).toBeVisible();
@@ -81,12 +82,11 @@ for (const [pausaMs, aparato, opciones] of [
     await ana.esperarAplicadas(desde);
     await ana.esperar('que juegue el siguiente', () => ana.vista.turno.numero > turno + 1, 70_000);
     expect(ana.enviados.flatMap((m) => m.accion?.tipo ?? [])).toEqual([
-      'reclutar',
+      'colocar',
       'atacar',
       'mover',
       'terminarTurno',
     ]);
-    expect(combates(ana)).toHaveLength(1);
     comprobarLimpieza([ana]);
   });
 }
@@ -105,7 +105,7 @@ test('dos pestañas con el mismo jugador comparten sitio y no duplican órdenes'
 
   await ana.esperarTurno();
   await segunda.esperar('el mismo turno', () => segunda.leToca);
-  const accion = motor.elegirAccionBot(ana.vista);
+  const accion = motor.elegirAccionBot(ana.vista, 1);
   await ana.ordenar(accion);
   await segunda.esperar('la orden dada en la otra', () => segunda.version === ana.version);
   expect(segunda.vista).toEqual(ana.vista);
@@ -113,7 +113,7 @@ test('dos pestañas con el mismo jugador comparten sitio y no duplican órdenes'
   await test.step('terminar el turno a la vez en las dos', async () => {
     const turno = ana.vista.turno.numero;
     const desde = pestanas.map((p) => p.mensajes.length);
-    const pregunta = porReclutar(ana.vista) >= 3;
+    const pregunta = porColocar(ana.vista) > 0;
     if (pregunta) for (const p of pestanas) await p.pulsarOrden('Terminar turno');
     const botones = pestanas.map((p) => p.boton(pregunta ? 'Terminar igualmente' : 'Terminar turno'));
     for (const boton of botones) await expect(boton).toBeEnabled();

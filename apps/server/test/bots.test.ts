@@ -10,10 +10,10 @@ import {
   objeto,
   partidaConBots,
   partidaEmpezada,
-  reclutar,
+  colocar,
   terminar,
 } from './ayudas';
-import { DETALLE_INTERNO, motorFalso } from './motorFalso';
+import { AJENO, DETALLE_INTERNO, motorFalso } from './motorFalso';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -29,7 +29,7 @@ const repetirAlarma = (codigo: string) =>
 describe('turno de un bot', () => {
   it('hace cada acción tras una pausa, y repetir la alarma no la duplica', async () => {
     vi.spyOn(motorFalso, 'elegirAccionBot').mockImplementation((v) =>
-      v.territorios['no-a'].tropas < 3 ? reclutar() : terminar,
+      v.territorios['no-a'].tropas < 3 ? colocar() : terminar,
     );
     const { codigo, ana } = await partidaConBots(1);
     ana.actuar(terminar);
@@ -59,7 +59,7 @@ describe('turno de un bot', () => {
     const { codigo, ana } = await partidaConBots(1);
     ana.actuar(terminar);
     await ana.recibir('vista');
-    ana.actuar(reclutar());
+    ana.actuar(colocar());
     expect((await ana.recibir('error')).codigo).toBe('noEsTuTurno');
     await evictDurableObject(objeto(codigo));
     await avanzarHastaAlarma(codigo);
@@ -67,7 +67,7 @@ describe('turno de un bot', () => {
   });
 
   it('nunca pasa de la hora límite', async () => {
-    vi.spyOn(motorFalso, 'elegirAccionBot').mockReturnValue(reclutar());
+    vi.spyOn(motorFalso, 'elegirAccionBot').mockReturnValue(colocar());
     const { codigo, ana } = await partidaConBots(1);
     ana.actuar(terminar);
     const { finTurnoMs } = await ana.recibir('vista');
@@ -79,7 +79,7 @@ describe('turno de un bot', () => {
   });
 
   it.each<[string, () => Accion]>([
-    ['rechaza el motor', () => ({ tipo: 'fortificar', territorio: 'no-a' })],
+    ['rechaza el motor', () => ({ tipo: 'colocar', territorio: AJENO, tropas: 1 })],
     ['no cumple el contrato', () => ({ tipo: 'inventada' }) as unknown as Accion],
     ['lanza un error', () => { throw new Error('fallo del bot'); }],
   ])('pierde el turno si su acción %s', async (_, elegir) => {
@@ -105,7 +105,7 @@ describe('diplomacia de los bots', () => {
   it('responde al recibir una propuesta, también fuera de su turno', async () => {
     vi.spyOn(motorFalso, 'elegirDiplomaciaBot').mockImplementation(aceptarTodo);
     const { ana, vista } = await partidaConBots(3);
-    const id = ana.negociar({ tipo: 'proponer', para: 'j3', pacto: 'alianza' });
+    const id = ana.negociar({ tipo: 'proponer', para: 'j3' });
     expect(await ana.recibir('vista')).toMatchObject({ version: vista.version, idAccion: id });
     expect(await ana.recibir('vista')).toMatchObject({
       version: vista.version + 1,
@@ -114,10 +114,10 @@ describe('diplomacia de los bots', () => {
   });
 
   it('propone al empezar su turno y otro bot le contesta, sin que se entere nadie más', async () => {
-    vi.spyOn(motorFalso, 'elegirDiplomaciaBot').mockImplementation((vista) => {
-      if (vista.yo !== 'j2') return aceptarTodo(vista);
+    vi.spyOn(motorFalso, 'elegirDiplomaciaBot').mockImplementation((vista, semilla) => {
+      if (vista.yo !== 'j2') return aceptarTodo(vista, semilla);
       return vista.pactos.length + vista.propuestas.length === 0
-        ? { tipo: 'proponer', para: 'j3', pacto: 'alianza' }
+        ? { tipo: 'proponer', para: 'j3' }
         : null;
     });
     const { codigo, ana } = await partidaConBots(3);
@@ -134,7 +134,7 @@ describe('diplomacia de los bots', () => {
     await cloe.recibir('vista', (v) => v.vista.turno.jugadorId === 'j4');
     const antes = await alarmaDe(codigo);
     vi.setSystemTime(Date.now() + 500);
-    blas.negociar({ tipo: 'proponer', para: 'j3', pacto: 'alianza' });
+    blas.negociar({ tipo: 'proponer', para: 'j3' });
     await cloe.recibir('vista');
     expect(await alarmaDe(codigo)).toBe(antes);
   });
@@ -145,7 +145,6 @@ describe('diplomacia de los bots', () => {
       .mockImplementation(({ yo }) => ({
         tipo: 'proponer',
         para: yo === 'j2' ? 'j3' : 'j2',
-        pacto: 'alianza',
       }));
     const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { codigo, ana } = await partidaConBots(3);
@@ -154,7 +153,7 @@ describe('diplomacia de los bots', () => {
     expect(elegir).toHaveBeenCalledTimes(TOPE_DIPLOMACIA_BOTS);
 
     elegir.mockReturnValue({ tipo: 'cancelar', pactoId: 'p99' });
-    ana.negociar({ tipo: 'proponer', para: 'j4', pacto: 'alianza' });
+    ana.negociar({ tipo: 'proponer', para: 'j4' });
     expect((await ana.recibir('vista')).vista.propuestas).toHaveLength(1);
     await avanzarHastaAlarma(codigo);
     await ana.recibir('vista', (v) => v.vista.turno.jugadorId === 'j3');

@@ -11,17 +11,17 @@ interface Props {
   textoRef: Ref<HTMLDivElement>;
   vista: VistaPartida;
   turno: Turno;
-  pactos: ReactNode;
+  alianzas: ReactNode;
   /** En un móvil, la tarjeta del territorio tocado ocupa el sitio de la barra. */
   tarjeta: ReactNode;
 }
 
 /** La barra durante el turno propio: qué se puede hacer y el botón para terminar. */
 export function BarraTurno({ vista, turno, ...p }: Props) {
-  const { ocupado, dudando, alcanzables, porReclutar } = turno;
-  const { titulo, detalle, grave } = fraseDe(vista, turno);
+  const { ocupado, dudando, alcanzables, porColocar } = turno;
+  const { titulo, detalle, grave } = fraseDe(turno);
   const yo = jugadorDe(vista, vista.yo);
-  const acabado = !alcanzables.size && !porReclutar;
+  const acabado = !alcanzables.size && !porColocar;
   return (
     <BarraInferior
       ref={p.ref}
@@ -35,7 +35,7 @@ export function BarraTurno({ vista, turno, ...p }: Props) {
       }
       titulo={titulo}
       detalle={<span className={grave ? 'text-ocaso' : ''}>{detalle}</span>}
-      pactos={p.pactos}
+      alianzas={p.alianzas}
       secundario={
         dudando && (
           <BotonSeguro

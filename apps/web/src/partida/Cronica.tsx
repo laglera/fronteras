@@ -21,7 +21,9 @@ export function Cronica({
       {lineas.toReversed().map(({ id, evento, texto }) => {
         const jugador = jugadorDe(vista, autorDe(evento));
         const turno = evento.tipo === 'turnoIniciado';
-        const grave = evento.tipo === 'pactoTraicionado' || evento.tipo === 'revuelta';
+        const grave =
+          evento.tipo === 'pactoTraicionado' ||
+          (evento.tipo === 'conquista' && evento.defensor === vista.yo);
         return (
           <li
             key={id}

@@ -5,7 +5,7 @@ import { ESCENARIOS } from '../src/demo/escenarios';
 import { Inicio } from '../src/pantallas/Inicio';
 import { mostrar, territorio } from './mostrar';
 
-const AVISO = 'Toca un territorio';
+const AVISO = 'Toca un territorio que brille';
 const boton = (name: string | RegExp) => screen.getByRole('button', { name });
 const conTiempo = (nombre: keyof typeof ESCENARIOS) =>
   mostrar({ ...ESCENARIOS[nombre], segundos: 86_400 });
@@ -31,7 +31,7 @@ describe('aviso de la primera partida', () => {
   it('dice también cómo se gana', () => {
     conTiempo('miTurno');
     expect(
-      screen.getByText('Ganas con 15 territorios o con más puntos tras 10 rondas.'),
+      screen.getByText('Ganas con 15 territorios o si tienes más que nadie tras 10 rondas.'),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: /^triángulo: Tú/ }).textContent).toContain('5 de 15');
   });
@@ -71,8 +71,7 @@ describe('aviso de la primera partida', () => {
 });
 
 describe('«Cómo se juega»', () => {
-  const REGLA =
-    'Para quedarte un territorio necesitas tropas suficientes para controlar a su población.';
+  const REGLA = 'cuesta sus tropas más su población';
 
   it('se abre en la partida sin tapar el reloj y deja repetir el aviso', async () => {
     localStorage.setItem('fronteras:avisos', 'ordenes');

@@ -1,5 +1,4 @@
 import {
-  MAPA,
   TERRITORIO_IDS,
   type CodigoMotor,
   type EstadoPartida,
@@ -10,10 +9,14 @@ import {
 } from '@fronteras/shared';
 
 /*
- * Motor con las reglas justas para probar el servidor: se recluta sin límites, los turnos rotan,
+ * Motor con las reglas justas para probar el servidor: se coloca sin límites salvo
+ * en `AJENO`, los turnos rotan,
  * los pactos no tienen condiciones y cualquier ataque gana la partida. `mover` falla a propósito.
  * Los bots solo terminan su turno.
  */
+
+/** Colocar aquí siempre se rechaza. */
+export const AJENO: TerritorioId = 'se-f';
 
 export const DETALLE_INTERNO = 'detalle interno del motor';
 
@@ -40,8 +43,7 @@ export const motorFalso: Motor = {
       jugadores: participantes.map((p, asiento) => ({
         ...p,
         asiento,
-        capital: null,
-        oro: 10,
+        porColocar: 10,
         eliminado: false,
         turnosTerminados: 0,
         sinPactosHastaRonda: null,
@@ -51,15 +53,10 @@ export const motorFalso: Motor = {
         dueno: null,
         tropas: 1,
         agotadas: 0,
-        poblacion: MAPA[id].poblacionInicial,
-        lealtad: 60,
-        fortificacion: 0,
-        reclutadasEsteTurno: 0,
       })),
       pactos: [],
       resultado: null,
       semilla,
-      azar: semilla,
       propuestas: [],
       siguienteId: 1,
     };
@@ -68,7 +65,7 @@ export const motorFalso: Motor = {
       estado,
       eventos: [
         { tipo: 'partidaIniciada', orden: participantes.map((p) => p.id) },
-        { tipo: 'turnoIniciado', jugadorId: primero, ronda: 1, oro: 0 },
+        { tipo: 'turnoIniciado', jugadorId: primero, ronda: 1, tropas: 0 },
       ],
     };
   },
@@ -79,17 +76,17 @@ export const motorFalso: Motor = {
     const estado = structuredClone(previo);
     const eventos: Evento[] = [];
     switch (accion.tipo) {
-      case 'reclutar':
+      case 'colocar':
+        if (accion.territorio === AJENO) return fallo('territorioAjeno');
         estado.territorios[accion.territorio].tropas += accion.tropas;
         eventos.push({
-          tipo: 'reclutamiento',
+          tipo: 'colocacion',
           jugadorId,
           territorio: accion.territorio,
           tropas: accion.tropas,
+          automatica: false,
         });
         break;
-      case 'fortificar':
-        return fallo('oroInsuficiente');
       case 'mover':
         throw new Error(`${DETALLE_INTERNO}, semilla ${previo.semilla}`);
       case 'atacar':
@@ -105,7 +102,7 @@ export const motorFalso: Motor = {
         estado.turno = { jugadorId: siguiente, numero: previo.turno.numero + 1 };
         eventos.push(
           { tipo: 'turnoTerminado', jugadorId },
-          { tipo: 'turnoIniciado', jugadorId: siguiente, ronda: estado.ronda, oro: 0 },
+          { tipo: 'turnoIniciado', jugadorId: siguiente, ronda: estado.ronda, tropas: 0 },
         );
         break;
       }
@@ -119,7 +116,6 @@ export const motorFalso: Motor = {
       case 'proponer': {
         const propuesta = {
           id: `p${estado.siguienteId++}`,
-          tipo: operacion.pacto,
           de: jugadorId,
           para: operacion.para,
           caducaConTurnos: 1,
@@ -138,7 +134,6 @@ export const motorFalso: Motor = {
         }
         const pacto: EstadoPartida['pactos'][number] = {
           id: propuesta.id,
-          tipo: propuesta.tipo,
           jugadores: [propuesta.de, propuesta.para],
           hastaRonda: 4,
           canceladoPor: null,
@@ -151,23 +146,15 @@ export const motorFalso: Motor = {
     }
   },
 
-  vistaPara({ semilla: _semilla, azar: _azar, siguienteId: _id, ...publico }, yo) {
+  vistaPara({ semilla: _semilla, siguienteId: _id, ...publico }, yo) {
     return {
       ...publico,
       yo,
       jugadores: publico.jugadores.map((j) => ({
         ...j,
-        puntos: 0,
         numTerritorios: 0,
         numTropas: 0,
-        poblacionTotal: 0,
-        prevision: { oro: 0 },
-      })),
-      territorios: porTerritorio((id) => ({
-        ...publico.territorios[id],
-        guarnicion: 1,
-        milicia: 0,
-        conSuministro: false,
+        tropasPorTurno: 0,
       })),
       propuestas: publico.propuestas.filter((p) => p.de === yo || p.para === yo),
     };
@@ -181,8 +168,7 @@ export const motorFalso: Motor = {
   },
 
   comprobarDiplomacia: sinUsar,
-  prever: sinUsar,
-  vistaPreviaCombate: sinUsar,
+  coste: sinUsar,
   opcionesTerritorio: sinUsar,
   // Cada prueba los cambia si necesita otra cosa.
   elegirAccionBot: () => ({ tipo: 'terminarTurno' }),

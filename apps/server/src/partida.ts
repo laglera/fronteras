@@ -532,7 +532,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
   private accionBot(estado: EstadoPartida, jugadorId: JugadorId): Exito | null {
     try {
       const accion: Accion = esquemaAccion.parse(
-        this.motor.elegirAccionBot(this.motor.vistaPara(estado, jugadorId)),
+        this.motor.elegirAccionBot(this.motor.vistaPara(estado, jugadorId), estado.semilla),
       );
       return exito(this.motor.aplicarAccion(estado, jugadorId, accion));
     } catch (error) {
@@ -553,7 +553,10 @@ export abstract class PartidaBase extends DurableObject<Env> {
         if (!id) return;
         const sala = empezada(this.almacen.sala()!);
         const operacion = this.juegaBot(id)
-          ? this.motor.elegirDiplomaciaBot(this.motor.vistaPara(sala.estado, id))
+          ? this.motor.elegirDiplomaciaBot(
+              this.motor.vistaPara(sala.estado, id),
+              sala.estado.semilla,
+            )
           : null;
         if (!operacion) {
           pendientes.shift();

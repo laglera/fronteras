@@ -1,7 +1,7 @@
-import { MAPA, type TerritorioId, type VistaPartida } from '@fronteras/shared';
+import { MAPA, type TerritorioId } from '@fronteras/shared';
 import type { Enfoque } from '../mapa/Capas';
-import { jugadorDe } from '../jugadores';
 import { plural, tropas } from '../textos';
+import { alcanza, planesDesde } from './ordenes';
 import type { Turno } from './useTurno';
 
 /*
@@ -16,11 +16,8 @@ export function enfoqueDe({ mio, orden, elegido, opciones, alcanzables }: Situac
   const comun = { atenuar: true, origen: null, destino: null, mirado: null, activos: NADIE };
   switch (orden?.tipo) {
     case 'propio': {
-      const objetivos = opciones
-        .get(orden.id)!
-        .atacar.destinos.filter(({ motivo }) => !motivo)
-        .map((d) => d.territorio);
-      return { ...comun, mirado: orden.id, activos: new Set(objetivos) };
+      const objetivos = planesDesde(opciones, orden.id).filter(alcanza);
+      return { ...comun, mirado: orden.id, activos: new Set(objetivos.map((p) => p.destino)) };
     }
     case 'atacar':
       return { ...comun, origen: orden.plan.origen, destino: orden.id };
@@ -39,10 +36,8 @@ export function enfoqueDe({ mio, orden, elegido, opciones, alcanzables }: Situac
 }
 
 /** Qué significa el brillo, para quien usa un lector de pantalla. */
-export function significado(orden: Turno['orden']): string {
-  if (orden?.tipo === 'mover') return 'puedes mover tropas aquí';
-  return orden ? 'puedes atacarlo' : 'puedes conquistarlo';
-}
+export const significado = (orden: Turno['orden']): string =>
+  orden?.tipo === 'mover' ? 'puedes mover tropas aquí' : 'puedes conquistarlo';
 
 export interface Frase {
   titulo: string;
@@ -51,14 +46,16 @@ export interface Frase {
   grave?: boolean;
 }
 
+export const quedanPorColocar = (n: number) =>
+  `Te ${n === 1 ? 'queda' : 'quedan'} ${tropas(n)} por colocar.`;
+
 /** Lo que dice la barra durante el turno propio. */
-export function fraseDe(vista: VistaPartida, turno: Turno): Frase {
-  const { orden, alcanzables, opciones, porReclutar, nota, dudando } = turno;
-  const oro = jugadorDe(vista, vista.yo)?.oro ?? 0;
+export function fraseDe(turno: Turno): Frase {
+  const { orden, alcanzables, opciones, porColocar, nota, dudando } = turno;
   if (dudando)
     return {
-      titulo: `Te quedan ${oro} de oro: puedes reclutar ${tropas(porReclutar)}.`,
-      detalle: 'Toca un territorio tuyo para reclutar en él.',
+      titulo: quedanPorColocar(porColocar),
+      detalle: `Si terminas ahora, se ${porColocar === 1 ? 'colocará sola' : 'colocarán solas'} en tu frontera.`,
     };
   if (orden?.tipo === 'mover' && !orden.destino)
     return {
@@ -66,26 +63,26 @@ export function fraseDe(vista: VistaPartida, turno: Turno): Frase {
       detalle: 'Brillan los territorios a los que llegan.',
     };
 
-  const recursos = porReclutar
-    ? `Tienes ${oro} de oro: puedes reclutar ${tropas(porReclutar)}.`
-    : `Tienes ${oro} de oro: no puedes reclutar más en este turno.`;
-  const detalle = nota ?? recursos;
-  const grave = nota !== null;
-  if (alcanzables.size)
-    return {
-      titulo: `Puedes conquistar ${plural(alcanzables.size, 'territorio', 'territorios')}. Toca uno de los que brillan.`,
-      detalle,
-      grave,
-    };
-  const [prohibido] = [...opciones.values()].flatMap(({ atacar: { motivo } }) =>
-    motivo?.codigo === 'ataqueProhibidoPrimeraRonda' ? [motivo.mensaje] : [],
-  );
-  if (prohibido) return { titulo: prohibido, detalle, grave };
-  return {
-    titulo: porReclutar
-      ? 'Ninguna conquista es segura ahora. Refuerza tus territorios.'
-      : 'Ya no hay conquistas seguras. Mueve tropas o termina el turno.',
-    detalle,
-    grave,
-  };
+  const n = alcanzables.size;
+  const brillan = `${n === 1 ? 'Brilla el territorio' : `Brillan los ${n} territorios`} que puedes conquistar ahora: toca ${n === 1 ? 'el que brilla' : 'uno'}`;
+  const puedeMover = [...opciones.values()].some(({ mover }) => !mover.motivo);
+  const { titulo, detalle } = porColocar
+    ? {
+        titulo: quedanPorColocar(porColocar),
+        detalle: n
+          ? `${brillan} o refuerza uno tuyo.`
+          : 'No llegan para conquistar nada: toca un territorio tuyo para reforzarlo.',
+      }
+    : n
+      ? {
+          titulo: `Aún puedes conquistar ${plural(n, 'territorio', 'territorios')}.`,
+          detalle: `Toca ${n === 1 ? 'el' : 'uno de los'} que ${n === 1 ? 'brilla' : 'brillan'} o termina el turno.`,
+        }
+      : {
+          titulo: 'Ya no puedes conquistar nada más.',
+          detalle: puedeMover
+            ? 'Puedes mover tropas entre tus territorios o terminar el turno.'
+            : 'Termina el turno.',
+        };
+  return { titulo, detalle: nota ?? detalle, grave: nota !== null };
 }

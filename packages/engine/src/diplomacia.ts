@@ -13,7 +13,7 @@ import {
 } from '@fronteras/shared';
 import { error, errorDeParticipante } from './errores';
 import { errorDeFirma, retirarPropuestasImposibles } from './pactos';
-import { clonarEstado, jugadorDe, limitarLealtad, territoriosDe } from './tablero';
+import { clonarEstado, jugadorDe } from './tablero';
 
 const REGLAS = BALANCE.pactos;
 
@@ -34,13 +34,12 @@ const pactoPropio = (mesa: Mesa, yo: JugadorId, id: string) =>
 function errorDeProponer(
   mesa: Mesa,
   yo: JugadorId,
-  { para, pacto: tipo }: OperacionDe<'proponer'>,
+  { para }: OperacionDe<'proponer'>,
 ): ErrorMotor | null {
-  const previo = errorDeFirma(mesa, yo, para, tipo);
+  const previo = errorDeFirma(mesa, yo, para);
   if (previo) return previo;
   const { apodo } = jugadorDe(mesa, para);
   for (const p of mesa.propuestas) {
-    if (p.tipo !== tipo) continue;
     if (p.de === yo && p.para === para) {
       return error('propuestaDuplicada', `Ya se lo has propuesto a ${apodo}: espera su respuesta.`);
     }
@@ -66,16 +65,16 @@ function validarDiplomacia(
       // El mismo mensaje si no existe o si es de otros: no se dice nada de propuestas ajenas.
       const propuesta = propuestaRecibida(mesa, yo, operacion.propuestaId);
       if (!propuesta) return error('propuestaDesconocida', 'Esa propuesta ya no está disponible.');
-      return operacion.aceptar ? errorDeFirma(mesa, yo, propuesta.de, propuesta.tipo) : null;
+      return operacion.aceptar ? errorDeFirma(mesa, yo, propuesta.de) : null;
     }
     case 'cancelar':
     case 'traicionar': {
       const pacto = pactoPropio(mesa, yo, operacion.pactoId);
-      if (!pacto) return error('pactoDesconocido', 'No tienes ese pacto o ya ha terminado.');
+      if (!pacto) return error('pactoDesconocido', 'No tienes esa alianza o ya ha terminado.');
       return operacion.tipo === 'cancelar' && pacto.canceladoPor !== null
         ? error(
             'pactoYaCancelado',
-            `El pacto ya está cancelado: termina al acabar la ronda ${pacto.hastaRonda}.`,
+            `La alianza ya está cancelada: termina al acabar la ronda ${pacto.hastaRonda}.`,
           )
         : null;
     }
@@ -92,15 +91,14 @@ export function comprobarDiplomacia(
 function proponer(
   estado: EstadoPartida,
   de: JugadorId,
-  { para, pacto: tipo }: OperacionDe<'proponer'>,
+  { para }: OperacionDe<'proponer'>,
   eventos: Evento[],
 ): void {
   // Si ya está jugando su turno, cuenta el siguiente: debe tener uno entero para pensarlo.
   const turnosDePlazo = estado.turno.jugadorId === para ? 2 : 1;
   const propuesta: Propuesta = {
     // Sin contador: un salto en la numeración delataría a los demás que hay propuestas ajenas.
-    id: `${tipo}-${de}-${para}-${estado.turno.numero}`,
-    tipo,
+    id: `alianza-${de}-${para}-${estado.turno.numero}`,
     de,
     para,
     caducaConTurnos: jugadorDe(estado, para).turnosTerminados + turnosDePlazo,
@@ -120,12 +118,11 @@ function responder(
     eventos.push({ tipo: 'pactoRechazado', propuesta });
     return;
   }
-  const { tipo, de, para } = propuesta;
+  const { de, para } = propuesta;
   const pacto: Pacto = {
     id: `pacto-${estado.siguienteId++}`,
-    tipo,
     jugadores: [de, para],
-    hastaRonda: estado.ronda + REGLAS.rondasExtra[tipo],
+    hastaRonda: estado.ronda + REGLAS.rondasExtra,
     canceladoPor: null,
   };
   estado.pactos.push(pacto);
@@ -142,9 +139,6 @@ function cancelar(estado: EstadoPartida, yo: JugadorId, pacto: Pacto, eventos: E
 
 function traicionar(estado: EstadoPartida, yo: JugadorId, pacto: Pacto, eventos: Evento[]): void {
   estado.pactos = estado.pactos.filter((p) => p !== pacto);
-  for (const territorio of territoriosDe(estado, yo)) {
-    territorio.lealtad = limitarLealtad(territorio.lealtad - REGLAS.lealtadPerdidaPorTraicion);
-  }
   jugadorDe(estado, yo).sinPactosHastaRonda = estado.ronda + REGLAS.rondasSinPactosPorTraicion;
   eventos.push({ tipo: 'pactoTraicionado', pacto, por: yo });
   retirarPropuestasImposibles(estado, eventos);

@@ -19,27 +19,6 @@ export const esquemaTipoMensajeRapido = z.enum([
 ]);
 export type TipoMensajeRapido = z.infer<typeof esquemaTipoMensajeRapido>;
 
-export const esquemaInformeCombate = z.strictObject({
-  atacante: jugadorId,
-  /** null = territorio neutral */
-  defensor: jugadorId.nullable(),
-  origen: territorio,
-  destino: territorio,
-  enviadas: natural,
-  /** Valores finales de A y D, redondeados a un decimal para mostrarlos. */
-  ataque: z.number().nonnegative(),
-  defensa: z.number().nonnegative(),
-  tropasDefensoras: natural,
-  milicia: natural,
-  apoyoAliado: natural,
-  guarnicionNecesaria: z.number().int().min(1),
-  resultado: z.enum(['conquista', 'victoriaSinOcupacion', 'derrota']),
-  bajasAtacante: natural,
-  bajasDefensor: natural,
-  supervivientes: natural,
-});
-export type InformeCombate = z.infer<typeof esquemaInformeCombate>;
-
 /** Lo que ha pasado, en orden. Sirve para el historial y las animaciones, no para el estado. */
 export const esquemaEvento = z.discriminatedUnion('tipo', [
   z.strictObject({ tipo: z.literal('partidaIniciada'), orden: z.array(jugadorId) }),
@@ -47,19 +26,18 @@ export const esquemaEvento = z.discriminatedUnion('tipo', [
     tipo: z.literal('turnoIniciado'),
     jugadorId,
     ronda: z.number().int().min(1),
-    oro: natural,
+    /** Tropas que recibe para colocar. */
+    tropas: natural,
   }),
   z.strictObject({ tipo: z.literal('turnoTerminado'), jugadorId }),
-  z.strictObject({ tipo: z.literal('capitalPerdida'), jugadorId, territorio }),
-  z.strictObject({ tipo: z.literal('capitalTrasladada'), jugadorId, territorio }),
-  z.strictObject({ tipo: z.literal('revuelta'), jugadorId, territorio }),
   z.strictObject({
-    tipo: z.literal('reclutamiento'),
+    tipo: z.literal('colocacion'),
     jugadorId,
     territorio,
     tropas: natural,
+    /** Terminó el turno sin colocarlas y se han colocado solas. */
+    automatica: z.boolean(),
   }),
-  z.strictObject({ tipo: z.literal('fortificacion'), jugadorId, territorio, nivel: natural }),
   z.strictObject({
     tipo: z.literal('movimiento'),
     jugadorId,
@@ -67,7 +45,17 @@ export const esquemaEvento = z.discriminatedUnion('tipo', [
     destino: territorio,
     tropas: natural,
   }),
-  z.strictObject({ tipo: z.literal('combate'), informe: esquemaInformeCombate }),
+  z.strictObject({
+    tipo: z.literal('conquista'),
+    jugadorId,
+    /** null = territorio neutral */
+    defensor: jugadorId.nullable(),
+    origen: territorio,
+    destino: territorio,
+    enviadas: natural,
+    /** Las que pierde cada bando: todas las que defendían. */
+    bajas: natural,
+  }),
   z.strictObject({ tipo: z.literal('jugadorEliminado'), jugadorId }),
 
   // Privados: solo para `propuesta.de` y `propuesta.para`.

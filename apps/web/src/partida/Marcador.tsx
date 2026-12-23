@@ -1,11 +1,12 @@
 import { BALANCE, type VistaPartida } from '@fronteras/shared';
-import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
+import { EtiquetaBot, Simbolo } from '../jugadores';
 
 /** Cómo va cada jugador y qué hace falta para ganar. */
 export function Marcador({ vista }: { vista: VistaPartida }) {
-  const { territoriosParaGanar, rondas, puntosPorTerritorio, divisorPuntosPoblacion } =
-    BALANCE.partida;
-  const orden = [...vista.jugadores].sort((a, b) => b.puntos - a.puntos);
+  const { territoriosParaGanar, rondas } = BALANCE.partida;
+  const orden = [...vista.jugadores].sort(
+    (a, b) => b.numTerritorios - a.numTerritorios || b.numTropas - a.numTropas,
+  );
   return (
     <div className="grid gap-5">
       <table className="w-full text-lg">
@@ -21,9 +22,6 @@ export function Marcador({ vista }: { vista: VistaPartida }) {
             <th scope="col" className="pb-1.5 pl-2 font-normal">
               Tropas
             </th>
-            <th scope="col" className="pb-1.5 pl-2 font-normal">
-              Puntos
-            </th>
           </tr>
         </thead>
         <tbody>
@@ -38,9 +36,8 @@ export function Marcador({ vista }: { vista: VistaPartida }) {
                   {j.esBot && <EtiquetaBot />}
                 </span>
               </th>
-              <td>{j.numTerritorios}</td>
+              <td className="font-bold">{j.numTerritorios}</td>
               <td>{j.numTropas}</td>
-              <td className="font-bold">{j.puntos}</td>
             </tr>
           ))}
         </tbody>
@@ -51,9 +48,8 @@ export function Marcador({ vista }: { vista: VistaPartida }) {
           territorios o se quede solo en el mapa.
         </p>
         <p>
-          <b className="text-white">Al acabar la ronda {rondas}</b> gana quien tenga más puntos:{' '}
-          {puntosPorTerritorio} por territorio y 1 por cada {divisorPuntosPoblacion} habitantes. Tú
-          tienes {jugadorDe(vista, vista.yo)?.poblacionTotal ?? 0}.
+          <b className="text-white">Al acabar la ronda {rondas}</b> gana quien tenga más territorios. Si
+          hay empate, quien tenga más tropas.
         </p>
       </div>
     </div>

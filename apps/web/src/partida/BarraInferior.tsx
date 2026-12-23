@@ -7,11 +7,9 @@ interface Props {
   pasos?: ReactNode;
   titulo: ReactNode;
   detalle?: ReactNode;
-  /** Controles de lo que se ha tocado. */
-  contexto?: ReactNode;
   principal?: ReactNode;
   secundario?: ReactNode;
-  pactos: ReactNode;
+  alianzas: ReactNode;
   /** Si la hay, ocupa el sitio de todo lo demás. */
   tarjeta?: ReactNode;
 }
@@ -36,8 +34,7 @@ function Contenido(p: Omit<Props, 'ref' | 'tarjeta'>) {
       <div
         ref={p.textoRef}
         tabIndex={-1}
-        // En un móvil, sin controles debajo, un texto largo ocupa su hueco y la barra no crece.
-        className={`min-w-0 self-center [grid-area:texto] focus:shadow-none focus:outline-none ${p.contexto ? '' : 'estrecha:max-h-16.5'}`}
+        className="min-w-0 self-center [grid-area:texto] focus:shadow-none focus:outline-none"
       >
         <h2
           aria-live="polite"
@@ -54,11 +51,8 @@ function Contenido(p: Omit<Props, 'ref' | 'tarjeta'>) {
           </div>
         )}
       </div>
-      <div className="flex max-w-110 flex-wrap max-[1200px]:max-w-80 items-center justify-end gap-2 self-center px-4 [grid-area:contexto] estrecha:max-w-none estrecha:flex-nowrap estrecha:justify-start estrecha:px-0 baja:max-w-54 baja:flex-wrap baja:justify-end baja:px-2">
-        {p.contexto}
-      </div>
       <div className="grid [grid-area:principal]">{p.principal}</div>
-      <div className="grid [grid-area:pactos]">{p.pactos}</div>
+      <div className="grid [grid-area:alianzas]">{p.alianzas}</div>
       <div className="grid [grid-area:secundario]">{p.secundario}</div>
     </>
   );

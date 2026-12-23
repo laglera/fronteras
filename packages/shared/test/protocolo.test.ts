@@ -22,7 +22,7 @@ describe('mensajes del cliente', () => {
       valido({
         t: 'diplomacia',
         idAccion: 'accion-0002',
-        operacion: { tipo: 'proponer', para: 'j3', pacto: 'alianza' },
+        operacion: { tipo: 'proponer', para: 'j3' },
       }),
     ).toBe(true);
   });

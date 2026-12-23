@@ -7,20 +7,20 @@ import {
   type Tablero,
 } from '@fronteras/shared';
 import { disolverPactos } from './pactos';
-import { jugadorDe, recuento, territoriosDe } from './tablero';
+import { recuento, territoriosDe } from './tablero';
 
 type Puesto = Resultado['clasificacion'][number];
 
 function comparar(a: Puesto, b: Puesto): number {
-  return b.puntos - a.puntos || b.territorios - a.territorios || b.tropas - a.tropas;
+  return b.territorios - a.territorios || b.tropas - a.tropas;
 }
 
 /** De mejor a peor. Los empates completos conservan el orden de asiento. */
 function clasificar(tablero: Tablero): Puesto[] {
   return tablero.jugadores
     .map(({ id }): Puesto => {
-      const { puntos, territorios, tropas } = recuento(tablero, id);
-      return { jugadorId: id, puntos, territorios, tropas };
+      const { territorios, tropas } = recuento(tablero, id);
+      return { jugadorId: id, territorios, tropas };
     })
     .sort(comparar);
 }
@@ -37,11 +37,7 @@ function ganaAlInstante(
   motivo: 'dominio' | 'ultimoEnPie',
   eventos: Evento[],
 ): void {
-  // Quien gana va primero aunque otro sume más puntos.
-  const clasificacion = clasificar(tablero).sort(
-    (a, b) => Number(b.jugadorId === ganador) - Number(a.jugadorId === ganador),
-  );
-  cerrar(tablero, { ganador, motivo, clasificacion }, eventos);
+  cerrar(tablero, { ganador, motivo, clasificacion: clasificar(tablero) }, eventos);
 }
 
 /**
@@ -54,7 +50,6 @@ export function comprobarFinal(tablero: EstadoPartida, eventos: Evento[]): void 
     if (jugador.eliminado || territoriosDe(tablero, jugador.id).length > 0) continue;
     hayEliminados = true;
     jugador.eliminado = true;
-    jugador.capital = null;
     eventos.push({ tipo: 'jugadorEliminado', jugadorId: jugador.id });
   }
   if (hayEliminados) disolverPactos(tablero, eventos);
@@ -70,8 +65,8 @@ export function comprobarFinal(tablero: EstadoPartida, eventos: Evento[]): void 
   }
 }
 
-/** Cierre al acabar la última ronda. */
-export function terminarPorPuntos(tablero: Tablero, eventos: Evento[]): void {
+/** Cierre al acabar la última ronda: gana quien tenga más territorios. */
+export function terminarPorRondas(tablero: Tablero, eventos: Evento[]): void {
   const clasificacion = clasificar(tablero);
   const [primero, segundo] = clasificacion;
   if (!primero) throw new Error('Una partida no puede terminar sin jugadores.');
@@ -80,15 +75,7 @@ export function terminarPorPuntos(tablero: Tablero, eventos: Evento[]): void {
     tablero,
     empate
       ? { ganador: null, motivo: 'empate', clasificacion }
-      : { ganador: primero.jugadorId, motivo: 'puntos', clasificacion },
+      : { ganador: primero.jugadorId, motivo: 'rondas', clasificacion },
     eventos,
   );
-}
-
-/** El jugador se queda sin capital, y por tanto sin suministro, hasta su siguiente turno. */
-export function perderCapital(tablero: Tablero, jugadorId: JugadorId, eventos: Evento[]): void {
-  const jugador = jugadorDe(tablero, jugadorId);
-  if (jugador.capital === null) return;
-  eventos.push({ tipo: 'capitalPerdida', jugadorId, territorio: jugador.capital });
-  jugador.capital = null;
 }

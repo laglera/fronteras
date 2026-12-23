@@ -1,14 +1,13 @@
 import { BALANCE, type JugadorVista, type VistaPartida } from '@fronteras/shared';
 import type { Ref } from 'react';
 import { useSegundos } from '../ganchos';
-import { EtiquetaBot, jugadorDe, nombreSimbolo, Simbolo } from '../jugadores';
+import { EtiquetaBot, jugadorDe, nombreCorto, nombreSimbolo, Simbolo } from '../jugadores';
 import type { Sala } from '../red/tipos';
-import { conSigno, NOMBRE_PACTO, plural, reloj } from '../textos';
-import { IconoPacto } from './Iconos';
+import { plural, reloj } from '../textos';
+import { IconoAlianza } from './Iconos';
 
 interface Props {
   ref: Ref<HTMLElement>;
-  /** Contando ya las tropas marcadas para reclutar. */
   vista: VistaPartida;
   sala: Sala | null;
   finTurnoMs: number | null;
@@ -17,9 +16,6 @@ interface Props {
 }
 
 const APURO_S = 10;
-
-/** Sin «Bot»: ya lo dice la etiqueta de su ficha. */
-const nombreCorto = (j: JugadorVista) => (j.esBot ? j.apodo.replace(/^Bot /, '') : j.apodo);
 
 export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrirMarcador }: Props) {
   const segundos = useSegundos(finTurnoMs, desfaseMs);
@@ -63,9 +59,13 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
 
       <dl className="flex items-baseline gap-5.5 text-lg estrecha:gap-3 estrecha:text-base">
         <Dato nombre="Ronda" valor={vista.ronda} nota={`de ${BALANCE.partida.rondas}`} />
-        {yo && !yo.eliminado && (
-          <Dato nombre="Oro" valor={yo.oro} nota={conSigno(yo.prevision.oro)} previsto />
-        )}
+        {yo &&
+          !yo.eliminado &&
+          (mio ? (
+            <Dato nombre="Por colocar" valor={yo.porColocar} destacado={yo.porColocar > 0} />
+          ) : (
+            <Dato nombre="Recibirás" valor={yo.tropasPorTurno} />
+          ))}
       </dl>
     </header>
   );
@@ -74,21 +74,17 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
 function Dato(p: {
   nombre: string;
   valor: number;
-  nota: string;
-  previsto?: boolean;
+  nota?: string;
+  destacado?: boolean;
 }) {
   return (
-    <div
-      className="flex items-baseline gap-1.5 estrecha:flex-col estrecha:gap-0"
-      title={p.previsto ? 'Previsión para tu próximo turno' : undefined}
-    >
+    <div className="flex items-baseline gap-1.5 estrecha:flex-col estrecha:gap-0">
       <dt className="estrecha:text-[13px] estrecha:leading-none estrecha:text-niebla">
         {p.nombre}
       </dt>
       <dd className="whitespace-nowrap">
-        <b>{p.valor}</b>{' '}
-        <span className="ml-0.5">{p.nota}</span>
-        {p.previsto && <span className="sr-only"> en tu próximo turno</span>}
+        <b className={p.destacado ? 'rounded-[4px] bg-brasa px-1.5 text-noche' : ''}>{p.valor}</b>
+        {p.nota ? ` ${p.nota}` : <span className="sr-only"> tropas</span>}
       </dd>
     </div>
   );
@@ -104,7 +100,7 @@ interface PropsFicha {
 function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
   const presencia = sala?.participantes.find((p) => p.id === j.id);
   const turno = vista.turno.jugadorId === j.id && vista.fase === 'enCurso';
-  const pactos = vista.pactos.filter(
+  const aliado = vista.pactos.some(
     (p) => j.id !== vista.yo && p.jugadores.includes(vista.yo) && p.jugadores.includes(j.id),
   );
   const situacion = j.eliminado
@@ -120,7 +116,7 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
     plural(j.numTerritorios, 'territorio', 'territorios') +
       (j.id === vista.yo ? ` de los ${BALANCE.partida.territoriosParaGanar} que dan la victoria` : ''),
     situacion,
-    ...pactos.map((p) => NOMBRE_PACTO[p.tipo]),
+    aliado && 'Alianza contigo',
   ];
   return (
     <li className={j.id === vista.yo ? 'baja:shrink-0' : 'min-w-0'}>
@@ -145,16 +141,12 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
           </b>
           {j.esBot && <EtiquetaBot claro={turno} />}
           {situacion && <span className="truncate">{situacion}</span>}
-          {pactos.map((p) => (
-            <span
-              key={p.id}
-              className="flex min-w-0 items-center gap-1"
-              title={NOMBRE_PACTO[p.tipo]}
-            >
-              <IconoPacto tipo={p.tipo} />
-              <span className="truncate max-xl:hidden">{NOMBRE_PACTO[p.tipo]}</span>
+          {aliado && (
+            <span className="flex min-w-0 items-center gap-1" title="Alianza">
+              <IconoAlianza />
+              <span className="truncate max-xl:hidden">Alianza</span>
             </span>
-          ))}
+          )}
         </span>
       </button>
     </li>

@@ -9,9 +9,9 @@ import { guardarAvisos, leerAvisos } from '../red/almacen';
 const { territoriosParaGanar, rondas } = BALANCE.partida;
 
 export const AVISO = {
-  objetivo: `Ganas con ${territoriosParaGanar} territorios o con más puntos tras ${rondas} rondas.`,
-  titulo: 'Toca un territorio',
-  texto: 'Uno ajeno, para atacarlo. Uno tuyo, para reclutar.',
+  objetivo: `Ganas con ${territoriosParaGanar} territorios o si tienes más que nadie tras ${rondas} rondas.`,
+  titulo: 'Toca un territorio que brille',
+  texto: 'Cuesta sus tropas más su población.',
 } as const;
 
 const VISTO = 'ordenes';

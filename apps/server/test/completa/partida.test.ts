@@ -37,12 +37,12 @@ async function jugarHastaElFinal(codigo: string, ana: Cliente) {
       continue;
     }
     vi.setSystemTime(Date.now() + RITMO_MS);
-    const operacion = motor.elegirDiplomaciaBot(vista);
+    const operacion = motor.elegirDiplomaciaBot(vista, estado.semilla);
     if (operacion) {
       await ana.confirmar(ana.negociar(operacion));
       continue;
     }
-    const accion = motor.elegirAccionBot(vista);
+    const accion = motor.elegirAccionBot(vista, estado.semilla);
     if (accion.tipo === 'terminarTurno') turnosPropios++;
     await ana.confirmar(ana.actuar(accion, version));
   }

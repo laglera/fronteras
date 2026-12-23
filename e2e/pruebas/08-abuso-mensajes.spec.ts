@@ -2,6 +2,7 @@ import { LIMITES, TERRITORIO_IDS, VECINOS, type Accion, type TerritorioId } from
 import { expect, test } from '@playwright/test';
 import { comprobarPrivacidad } from '../ayudas/buzon';
 import { Conexion, crearSala, nuevoId } from '../ayudas/conexion';
+import { fronterasAbiertas, misTerritorios } from '../ayudas/conquistas';
 
 const terminar: Accion = { tipo: 'terminarTurno' };
 
@@ -30,7 +31,7 @@ async function turno(jugadores: readonly Conexion[]) {
   return { activo, otros: jugadores.filter((j) => j !== activo) as [Conexion, Conexion] };
 }
 
-const propio = (j: Conexion): TerritorioId => j.vista.jugadores.find((x) => x.id === j.jugadorId)!.capital!;
+const propio = (j: Conexion): TerritorioId => misTerritorios(j.vista)[0]!;
 
 test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async () => {
   const { codigo, jugadores } = await partida();
@@ -43,7 +44,7 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
   await test.step('fuera de turno', async () => {
     for (const accion of [
       terminar,
-      { tipo: 'reclutar', territorio: ajeno, tropas: 1 } as const,
+      { tipo: 'colocar', territorio: ajeno, tropas: 1 } as const,
     ]) {
       expect(await otros[0].rechazo(() => otros[0].accion(accion))).toBe('noEsTuTurno');
     }
@@ -54,15 +55,18 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
     const lejano = TERRITORIO_IDS.find(
       (t) => activo.vista.territorios[t].dueno === null && !VECINOS[mio].includes(t),
     )!;
+    const { origen, destino } = fronterasAbiertas(activo.vista)[0]!;
+    const frontera = { origen, destino };
     const casos: [Accion, string][] = [
-      [{ tipo: 'reclutar', territorio: ajeno, tropas: 1 }, 'territorioAjeno'],
-      [{ tipo: 'fortificar', territorio: ajeno }, 'territorioAjeno'],
+      [{ tipo: 'colocar', territorio: ajeno, tropas: 1 }, 'territorioAjeno'],
       [{ tipo: 'mover', origen: ajeno, destino: mio, tropas: 1 }, 'territorioAjeno'],
       [{ tipo: 'atacar', origen: ajeno, destino: mio, tropas: 1 }, 'territorioAjeno'],
       [{ tipo: 'atacar', origen: mio, destino: lejano, tropas: 1 }, 'noSonVecinos'],
       [{ tipo: 'atacar', origen: mio, destino: vecino, tropas: 1 }, 'territorioPropio'],
+      [{ tipo: 'atacar', ...frontera, tropas: 1 }, 'tropasInsuficientes'],
+      [{ tipo: 'atacar', ...frontera, tropas: 999 }, 'tropasInsuficientes'],
       [{ tipo: 'mover', origen: mio, destino: vecino, tropas: 999 }, 'tropasInsuficientes'],
-      [{ tipo: 'reclutar', territorio: mio, tropas: 999 }, 'limiteReclutamiento'],
+      [{ tipo: 'colocar', territorio: mio, tropas: 999 }, 'sinTropasPorColocar'],
     ];
     for (const [accion, codigoError] of casos) {
       expect(await activo.rechazo(() => activo.accion(accion)), JSON.stringify(accion)).toBe(
@@ -90,9 +94,9 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
       '[]',
       '"terminarTurno"',
       JSON.stringify({ ...base, accion: terminar, jugadorId: otros[0].jugadorId }),
-      JSON.stringify({ ...base, accion: { tipo: 'reclutar', territorio: mio, tropas: -5 } }),
-      JSON.stringify({ ...base, accion: { tipo: 'reclutar', territorio: mio, tropas: 1.5 } }),
-      JSON.stringify({ ...base, accion: { tipo: 'reclutar', territorio: 'xx-z', tropas: 1 } }),
+      JSON.stringify({ ...base, accion: { tipo: 'colocar', territorio: mio, tropas: -5 } }),
+      JSON.stringify({ ...base, accion: { tipo: 'colocar', territorio: mio, tropas: 1.5 } }),
+      JSON.stringify({ ...base, accion: { tipo: 'colocar', territorio: 'xx-z', tropas: 1 } }),
       JSON.stringify({ ...base, accion: { tipo: 'rendirse' } }),
       JSON.stringify({ t: 'vista', version: 99 }),
     ];
@@ -127,27 +131,27 @@ test('una orden repetida se aplica una sola vez', async () => {
   const id = nuevoId();
   // Tres veces seguidas sin esperar respuesta, y otra con la versión ya actualizada.
   for (let i = 0; i < 3; i++) {
-    activo.accion({ tipo: 'reclutar', territorio: mio, tropas: 1 }, { id, version });
+    activo.accion({ tipo: 'colocar', territorio: mio, tropas: 1 }, { id, version });
   }
   const respuestas = () =>
     activo.mensajes.slice(desde).filter((m) => m.t === 'vista' && m.idAccion === id).length;
   await activo.esperar('tres respuestas', () => respuestas() === 3);
-  activo.accion({ tipo: 'reclutar', territorio: mio, tropas: 1 }, { id });
+  activo.accion({ tipo: 'colocar', territorio: mio, tropas: 1 }, { id });
   await activo.esperar('la cuarta', () => respuestas() === 4);
   expect(activo.version).toBe(version + 1);
   expect(activo.vista.territorios[mio].tropas).toBe(antes.tropas + 1);
-  expect(activo.eventos(desde).filter((e) => e.tipo === 'reclutamiento')).toHaveLength(1);
+  expect(activo.eventos(desde).filter((e) => e.tipo === 'colocacion')).toHaveLength(1);
   for (const j of jugadores) j.cerrar();
 });
 
-test('las propuestas y los pactos ajenos no se ven ni se tocan', async () => {
+test('las propuestas y las alianzas ajenas no se ven ni se tocan', async () => {
   const { codigo, jugadores } = await partida();
   const [ana, leo, eva] = jugadores as [Conexion, Conexion, Conexion];
   await turno(jugadores);
 
   const desdeEva = eva.mensajes.length;
   const versionAntes = ana.version;
-  ana.diplomacia({ tipo: 'proponer', para: leo.jugadorId!, pacto: 'alianza' });
+  ana.diplomacia({ tipo: 'proponer', para: leo.jugadorId! });
   await leo.esperar('la propuesta', () => leo.vista.propuestas.length > 0);
   const propuesta = leo.vista.propuestas.find((p) => p.de === ana.jugadorId)!;
   // Una respuesta de Eva demuestra que ya ha recibido todo lo anterior.
@@ -168,7 +172,7 @@ test('las propuestas y los pactos ajenos no se ven ni se tocan', async () => {
 
   leo.diplomacia({ tipo: 'responder', propuestaId: propuesta.id, aceptar: true });
   const suyo = () => eva.vista.pactos.find((p) => p.jugadores.includes(ana.jugadorId!));
-  await eva.esperar('el pacto, que es público', () => suyo() !== undefined);
+  await eva.esperar('la alianza, que es pública', () => suyo() !== undefined);
   for (const tipo of ['cancelar', 'traicionar'] as const) {
     expect(await eva.rechazo(() => eva.diplomacia({ tipo, pactoId: suyo()!.id }))).toBe(
       'pactoDesconocido',

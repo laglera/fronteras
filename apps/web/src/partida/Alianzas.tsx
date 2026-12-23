@@ -1,27 +1,18 @@
 import {
   BALANCE,
-  type ErrorMotor,
   type JugadorId,
   type JugadorVista,
   type OperacionDiplomatica,
   type Pacto,
   type TipoMensajeRapido,
-  type TipoPacto,
   type VistaPartida,
 } from '@fronteras/shared';
 import { useEffect, useRef, useState } from 'react';
 import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
 import { useConsultas } from '../motor/consultas';
-import { NOMBRE_PACTO, plural, textoMensajeRapido } from '../textos';
-import { IconoPacto } from './Iconos';
+import { plural, textoMensajeRapido } from '../textos';
+import { IconoAlianza } from './Iconos';
 import { BotonesRespuesta } from './Propuestas';
-
-const TIPOS: readonly TipoPacto[] = ['noAgresion', 'alianza'];
-
-export const VENTAJAS: Record<TipoPacto, string> = {
-  noAgresion: 'No podéis atacaros.',
-  alianza: `No podéis atacaros, compartís suministro y las tropas vecinas del otro ayudan a defender con un ${BALANCE.pactos.apoyoDefensivo * 100} %.`,
-};
 
 interface Props {
   vista: VistaPartida;
@@ -31,22 +22,16 @@ interface Props {
   sinConexion: boolean;
 }
 
-export function Pactos({ vista, alOperar, alDecir, ocupado, sinConexion }: Props) {
+export function Alianzas({ vista, alOperar, alDecir, ocupado, sinConexion }: Props) {
   const consultas = useConsultas();
   const [traicion, setTraicion] = useState<Pacto | null>(null);
   const rivales = vista.jugadores.filter((j) => j.id !== vista.yo && !j.eliminado);
   const ajenos = vista.pactos.filter((p) => !p.jugadores.includes(vista.yo));
 
-  const motivos = rivales.flatMap(({ id }) =>
-    TIPOS.map((pacto) =>
-      consultas.comprobarDiplomacia(vista, {
-        tipo: 'proponer',
-        para: id,
-        pacto,
-      }),
-    ),
+  const motivos = rivales.map(({ id }) =>
+    consultas.comprobarDiplomacia(vista, { tipo: 'proponer', para: id }),
   );
-  // Lo que impide cualquier pacto se dice una vez, y no con cada jugador.
+  // Lo que impide cualquier alianza se dice una vez, y no con cada jugador.
   const general =
     motivos[0] && motivos.every((m) => m?.mensaje === motivos[0]?.mensaje) ? motivos[0] : null;
 
@@ -56,8 +41,8 @@ export function Pactos({ vista, alOperar, alDecir, ocupado, sinConexion }: Props
         <p className="rounded-[6px] bg-noche-2 px-4 py-3">{general.mensaje}</p>
       ) : (
         <p className="text-niebla">
-          Negocia cuando quieras, aunque no sea tu turno. Las propuestas son privadas; los pactos
-          firmados los ve todo el mundo.
+          Mientras dura una alianza no podéis atacaros. Solo puedes tener una, y al final gana una
+          sola persona.
         </p>
       )}
 
@@ -77,17 +62,17 @@ export function Pactos({ vista, alOperar, alDecir, ocupado, sinConexion }: Props
 
       {ajenos.length > 0 && (
         <section>
-          <h3 className="font-bold">Pactos entre los demás</h3>
+          <h3 className="font-bold">Alianzas entre los demás</h3>
           <ul className="mt-1.5 grid gap-1.5">
             {ajenos.map((p) => (
               <li key={p.id} className="flex gap-2 text-niebla">
                 <span className="mt-0.5">
-                  <IconoPacto tipo={p.tipo} />
+                  <IconoAlianza />
                 </span>
                 <span>
-                  {p.jugadores.map((j) => jugadorDe(vista, j)?.apodo).join(' y ')}:{' '}
-                  {NOMBRE_PACTO[p.tipo].toLowerCase()} hasta que acabe la ronda {p.hastaRonda}
-                  {p.canceladoPor && ', ya cancelado'}.
+                  {p.jugadores.map((j) => jugadorDe(vista, j)?.apodo).join(' y ')}, hasta que acabe la
+                  ronda {p.hastaRonda}
+                  {p.canceladoPor && ', ya cancelada'}.
                 </span>
               </li>
             ))}
@@ -96,21 +81,6 @@ export function Pactos({ vista, alOperar, alDecir, ocupado, sinConexion }: Props
       )}
 
       <Mensajes rivales={rivales} alDecir={alDecir} bloqueado={sinConexion} />
-
-      <details>
-        <summary className="flex min-h-11 items-center font-bold underline underline-offset-4">
-          Qué da cada pacto
-        </summary>
-        <div className="grid gap-2 text-niebla">
-          {TIPOS.map((tipo) => (
-            <p key={tipo}>
-              <b className="text-white">{NOMBRE_PACTO[tipo]}.</b> {VENTAJAS[tipo]} Dura esta ronda y{' '}
-              {BALANCE.pactos.rondasExtra[tipo]} más.
-            </p>
-          ))}
-          <p>Solo puedes tener uno de cada tipo. Aunque te alíes, solo gana una persona.</p>
-        </div>
-      </details>
 
       {traicion && (
         <ConfirmarTraicion
@@ -139,21 +109,11 @@ interface PropsRival {
 
 function Rival({ vista, rival, sinPropuestas, ocupado, alOperar, alTraicionar }: PropsRival) {
   const consultas = useConsultas();
-  const vigentes = vista.pactos.filter(
+  const pacto = vista.pactos.find(
     (p) => p.jugadores.includes(vista.yo) && p.jugadores.includes(rival.id),
   );
-  const recibidas = vista.propuestas.filter((p) => p.de === rival.id && p.para === vista.yo);
-  const opciones: { tipo: TipoPacto; motivo: ErrorMotor | null }[] = TIPOS.filter(
-    (tipo) => !vigentes.some((p) => p.tipo === tipo) && !recibidas.some((p) => p.tipo === tipo),
-  ).map((tipo) => ({
-    tipo,
-    motivo: consultas.comprobarDiplomacia(vista, {
-      tipo: 'proponer',
-      para: rival.id,
-      pacto: tipo,
-    }),
-  }));
-  const explicaciones = [...new Set(opciones.flatMap(({ motivo }) => motivo?.mensaje ?? []))];
+  const recibida = vista.propuestas.find((p) => p.de === rival.id && p.para === vista.yo);
+  const motivo = consultas.comprobarDiplomacia(vista, { tipo: 'proponer', para: rival.id });
   return (
     <li className="border-t border-noche-3 py-3.5">
       <h3 className="flex items-center gap-2 text-xl font-bold">
@@ -161,62 +121,50 @@ function Rival({ vista, rival, sinPropuestas, ocupado, alOperar, alTraicionar }:
         <span className="min-w-0 [overflow-wrap:anywhere]">{rival.apodo}</span>
         {rival.esBot && <EtiquetaBot />}
       </h3>
-      {recibidas.map((p) => (
-        <div key={p.id} className="mt-2 rounded-[6px] bg-white p-3 text-noche">
+      {recibida && (
+        <div className="mt-2 rounded-[6px] bg-white p-3 text-noche">
           <p>
-            Te propone <b>{NOMBRE_PACTO[p.tipo].toLowerCase()}</b> hasta que acabe la ronda{' '}
-            {vista.ronda + BALANCE.pactos.rondasExtra[p.tipo]}. {VENTAJAS[p.tipo]}
+            Te propone una <b>alianza</b> hasta que acabe la ronda{' '}
+            {vista.ronda + BALANCE.pactos.rondasExtra}.
           </p>
-          <BotonesRespuesta vista={vista} propuesta={p} ocupado={ocupado} alOperar={alOperar} />
+          <BotonesRespuesta
+            vista={vista}
+            propuesta={recibida}
+            ocupado={ocupado}
+            alOperar={alOperar}
+          />
         </div>
-      ))}
-      {vigentes.map((pacto) => (
-        <PactoVigente
-          key={pacto.id}
+      )}
+      {pacto && (
+        <Vigente
           vista={vista}
           pacto={pacto}
           ocupado={ocupado}
           alCancelar={() => alOperar({ tipo: 'cancelar', pactoId: pacto.id })}
           alTraicionar={() => alTraicionar(pacto)}
         />
-      ))}
-      {!sinPropuestas && (
-        <>
-          <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
-            {opciones.map(
-              ({ tipo, motivo }) =>
-                !motivo && (
-                  <button
-                    key={tipo}
-                    type="button"
-                    className="boton px-4"
-                    disabled={ocupado}
-                    onClick={() =>
-                      alOperar({
-                        tipo: 'proponer',
-                        para: rival.id,
-                        pacto: tipo,
-                      })
-                    }
-                  >
-                    <IconoPacto tipo={tipo} />
-                    Proponer {NOMBRE_PACTO[tipo].toLowerCase()}
-                  </button>
-                ),
-            )}
-          </div>
-          {explicaciones.map((texto) => (
-            <p key={texto} className="mt-2 text-[15px] text-niebla">
-              {texto}
-            </p>
-          ))}
-        </>
       )}
+      {!pacto &&
+        !recibida &&
+        !sinPropuestas &&
+        (motivo ? (
+          <p className="mt-2 text-[15px] text-niebla">{motivo.mensaje}</p>
+        ) : (
+          <button
+            type="button"
+            className="boton mt-2 px-4"
+            disabled={ocupado}
+            onClick={() => alOperar({ tipo: 'proponer', para: rival.id })}
+          >
+            <IconoAlianza />
+            Proponer alianza
+          </button>
+        ))}
     </li>
   );
 }
 
-function PactoVigente(props: {
+function Vigente(props: {
   vista: VistaPartida;
   pacto: Pacto;
   ocupado: boolean;
@@ -232,16 +180,16 @@ function PactoVigente(props: {
   return (
     <div className="mt-2 rounded-[6px] bg-noche-2 p-3">
       <p className="flex items-center gap-2">
-        <IconoPacto tipo={pacto.tipo} />
-        <b>{NOMBRE_PACTO[pacto.tipo]}</b>
+        <IconoAlianza />
+        <b>Alianza</b>
         <span className="text-niebla">hasta que acabe la ronda {pacto.hastaRonda}</span>
       </p>
       <p className="mt-1 text-[15px] text-niebla">
         {sinCancelar
           ? pacto.canceladoPor === vista.yo
-            ? 'Lo has cancelado tú.'
+            ? 'La has cancelado tú.'
             : sinCancelar.mensaje
-          : `Cancelar no tiene castigo: el pacto sigue ${plural(BALANCE.pactos.rondasAviso, 'ronda más', 'rondas más')}.`}
+          : `Cancelar no tiene castigo: la alianza sigue ${plural(BALANCE.pactos.rondasAviso, 'ronda más', 'rondas más')}.`}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {!sinCancelar && (
@@ -278,16 +226,8 @@ function ConfirmarTraicion(props: {
   const dialogo = useRef<HTMLDialogElement>(null);
   const socio = pacto.jugadores.find((j) => j !== vista.yo) ?? vista.yo;
   const nombre = jugadorDe(vista, socio)?.apodo;
-  const otroPacto = vista.pactos.find(
-    (p) => p.id !== pacto.id && p.jugadores.includes(vista.yo) && p.jugadores.includes(socio),
-  );
-  // El pacto puede terminar solo mientras se piensa.
+  // La alianza puede terminar solo mientras se piensa.
   const vigente = vista.pactos.some((p) => p.id === pacto.id);
-  const { lealtadPerdidaPorTraicion, rondasSinPactosPorTraicion } = BALANCE.pactos;
-  const { umbralRevuelta } = BALANCE.lealtad;
-  const enPeligro = Object.values(vista.territorios).filter(
-    (t) => t.dueno === vista.yo && t.lealtad - lealtadPerdidaPorTraicion < umbralRevuelta,
-  ).length;
 
   useEffect(() => {
     const d = dialogo.current;
@@ -314,28 +254,13 @@ function ConfirmarTraicion(props: {
         ¿Traicionar a {nombre}?
       </h2>
       <p className="mt-3 text-lg text-niebla">
-        {otroPacto
-          ? `Se rompe ${pacto.tipo === 'alianza' ? 'la alianza' : 'la no agresión'}, pero seguís teniendo ${otroPacto.tipo === 'alianza' ? 'una alianza' : 'un pacto de no agresión'}: aún no podréis atacaros.`
-          : 'El pacto se rompe ahora mismo y podréis atacaros.'}
+        La alianza se rompe ahora mismo y podréis atacaros. A cambio, no podrás aliarte con nadie
+        hasta que acabe la ronda {vista.ronda + BALANCE.pactos.rondasSinPactosPorTraicion}, y todos
+        los jugadores se enteran.
       </p>
-      <p className="mt-3">A cambio:</p>
-      <ul className="mt-1 list-disc space-y-1 pl-5">
-        <li>Pierdes {lealtadPerdidaPorTraicion} de lealtad en todos tus territorios.</li>
-        {enPeligro > 0 && (
-          <li className="text-ocaso">
-            {plural(enPeligro, 'territorio quedará', 'territorios quedarán')} por debajo de{' '}
-            {umbralRevuelta} de lealtad y puede rebelarse al empezar tu turno.
-          </li>
-        )}
-        <li>
-          No podrás firmar pactos hasta que acabe la ronda{' '}
-          {vista.ronda + rondasSinPactosPorTraicion}.
-        </li>
-        <li>Todos los jugadores se enteran.</li>
-      </ul>
       <div className="mt-6 flex flex-wrap gap-3">
         <button type="button" className="boton min-h-12 flex-1" onClick={alCerrar}>
-          Mantener el pacto
+          Mantener la alianza
         </button>
         <button
           type="button"

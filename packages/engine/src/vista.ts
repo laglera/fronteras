@@ -1,23 +1,15 @@
 import {
-  TERRITORIO_IDS,
   type EstadoPartida,
   type Evento,
   type JugadorId,
   type JugadorVista,
-  type TerritorioId,
   type VistaPartida,
 } from '@fronteras/shared';
-import { territoriosConSuministro } from './suministro';
-import { clonarTablero, guarnicion, milicia, recuento } from './tablero';
-import { prever } from './turno';
+import { clonarTablero, recuento } from './tablero';
 
 /** Lo que ve un jugador. Se construye campo a campo para no filtrar datos internos. */
 export function vistaPara(estado: EstadoPartida, jugadorId: JugadorId): VistaPartida {
   const publico = clonarTablero(estado);
-  const conSuministro = new Set<TerritorioId>(
-    publico.jugadores.flatMap((j) => [...territoriosConSuministro(publico, j.id)]),
-  );
-
   return {
     fase: publico.fase,
     ronda: publico.ronda,
@@ -26,30 +18,15 @@ export function vistaPara(estado: EstadoPartida, jugadorId: JugadorId): VistaPar
     resultado: publico.resultado,
     yo: jugadorId,
     jugadores: publico.jugadores.map((jugador): JugadorVista => {
-      const { puntos, territorios, tropas, poblacion } = recuento(publico, jugador.id);
+      const { territorios, tropas, tropasPorTurno } = recuento(publico, jugador.id);
       return {
         ...jugador,
-        puntos,
         numTerritorios: territorios,
         numTropas: tropas,
-        poblacionTotal: poblacion,
-        prevision: prever(publico, jugador.id),
+        tropasPorTurno,
       };
     }),
-    territorios: Object.fromEntries(
-      TERRITORIO_IDS.map((id) => {
-        const territorio = publico.territorios[id];
-        return [
-          id,
-          {
-            ...territorio,
-            guarnicion: guarnicion(territorio),
-            milicia: milicia(territorio),
-            conSuministro: conSuministro.has(id),
-          },
-        ];
-      }),
-    ) as VistaPartida['territorios'],
+    territorios: publico.territorios,
     propuestas: estado.propuestas
       .filter((p) => p.de === jugadorId || p.para === jugadorId)
       .map((p) => ({ ...p })),

@@ -1,5 +1,5 @@
 import { motor } from '@fronteras/engine';
-import type { EstadoPartida, Evento, InformeCombate, JugadorId, Territorio, TerritorioId } from '@fronteras/shared';
+import type { EstadoPartida, Evento, JugadorId, Territorio, TerritorioId } from '@fronteras/shared';
 import type { Sala } from '../red/tipos';
 
 /** Partidas preparadas para ver la interfaz sin servidor. Las reglas son las del juego. */
@@ -46,7 +46,7 @@ function avanzada(
 ): EstadoPartida {
   const estado = crearPartida(4, cambios, apodos);
   estado.jugadores.forEach((j, i) => {
-    j.oro = [14, 9, 11, 6][i]!;
+    j.porColocar = i === turno ? [4, 5, 4, 5][i]! : 0;
     j.turnosTerminados = RONDA - 1 + (i < turno ? 1 : 0);
   });
   return {
@@ -74,115 +74,85 @@ function crearSala(n: number, fase: Sala['fase'] = 'enCurso', apodos = APODOS): 
 }
 
 const AVANCE: Cambios = {
-  'no-a': { tropas: 6, fortificacion: 1, poblacion: 14 },
+  'no-a': { tropas: 6 },
   'no-b': { tropas: 5 },
-  'no-c': { dueno: 'j1', tropas: 11, lealtad: 45 },
+  'no-c': { dueno: 'j1', tropas: 4 },
   'no-d': { tropas: 4 },
-  'no-e': { tropas: 6 },
-  'ne-c': { dueno: 'j2', tropas: 2, lealtad: 45 },
+  'no-e': { tropas: 4 },
+  'ne-c': { dueno: 'j2', tropas: 2 },
   'ne-b': { tropas: 5 },
 };
 
 const conquista = (
-  atacante: JugadorId,
+  jugadorId: JugadorId,
   origen: TerritorioId,
   destino: TerritorioId,
   defensor: JugadorId | null = null,
-  cambios: Partial<InformeCombate> = {},
-): Evento => ({
-  tipo: 'combate',
-  informe: {
-    atacante,
-    defensor,
-    origen,
-    destino,
-    enviadas: 6,
-    ataque: 6.3,
-    defensa: 3.7,
-    tropasDefensoras: 3,
-    milicia: 0,
-    apoyoAliado: 0,
-    guarnicionNecesaria: 2,
-    resultado: 'conquista',
-    bajasAtacante: 3,
-    bajasDefensor: 3,
-    supervivientes: 3,
-    ...cambios,
-  },
+): Evento => ({ tipo: 'conquista', jugadorId, defensor, origen, destino, enviadas: 6, bajas: 4 });
+const empieza = (jugadorId: JugadorId, ronda: number, tropas: number): Evento => ({
+  tipo: 'turnoIniciado',
+  jugadorId,
+  ronda,
+  tropas,
+});
+const coloca = (jugadorId: JugadorId, territorio: TerritorioId, tropas: number): Evento => ({
+  tipo: 'colocacion',
+  jugadorId,
+  territorio,
+  tropas,
+  automatica: false,
 });
 
 const TURNO_DE_LEO: Evento[] = [
-  { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: 3, oro: 9 },
-  { tipo: 'reclutamiento', jugadorId: 'j2', territorio: 'ne-b', tropas: 2 },
+  empieza('j2', 3, 5),
+  coloca('j2', 'ne-b', 2),
   conquista('j2', 'ne-b', 'ne-c'),
   { tipo: 'turnoTerminado', jugadorId: 'j2' },
 ];
-const MI_TURNO: Evento[] = [
-  ...TURNO_DE_LEO,
-  { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: RONDA, oro: 11 },
-];
+const MI_TURNO: Evento[] = [...TURNO_DE_LEO, empieza('j1', RONDA, 4)];
 const TURNO_DE_BOT: Evento[] = [
   ...MI_TURNO,
   { tipo: 'turnoTerminado', jugadorId: 'j1' },
-  { tipo: 'turnoIniciado', jugadorId: 'j4', ronda: RONDA, oro: 7 },
-  { tipo: 'reclutamiento', jugadorId: 'j4', territorio: 'se-e', tropas: 3 },
+  empieza('j4', RONDA, 5),
+  coloca('j4', 'se-e', 3),
   conquista('j4', 'se-e', 'se-f'),
 ];
 
-const negociando = (turno: number) =>
-  avanzada(
-    AVANCE,
-    {
-      pactos: [
-        { id: 'p1', tipo: 'alianza', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
-        { id: 'p2', tipo: 'alianza', jugadores: ['j3', 'j4'], hastaRonda: 5, canceladoPor: 'j4' },
-      ],
-      propuestas: [
-        { id: 'q1', tipo: 'noAgresion', de: 'j3', para: 'j1', caducaConTurnos: 5 },
-        { id: 'q2', tipo: 'noAgresion', de: 'j4', para: 'j2', caducaConTurnos: 5 },
-      ],
-    },
-    turno,
-  );
+const ALIANZAS: EstadoPartida['pactos'] = [
+  { id: 'p1', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
+  { id: 'p2', jugadores: ['j3', 'j4'], hastaRonda: 5, canceladoPor: 'j4' },
+];
+const PROPUESTAS: EstadoPartida['propuestas'] = [
+  { id: 'q1', de: 'j3', para: 'j1', caducaConTurnos: 5 },
+  { id: 'q2', de: 'j4', para: 'j1', caducaConTurnos: 5 },
+];
 
 const CERCO: Cambios = {
   'no-a': { tropas: 6 },
-  'no-b': { tropas: 1 },
-  'no-c': { dueno: 'j2', tropas: 6, lealtad: 45 },
-  'no-d': { tropas: 5, lealtad: 12, poblacion: 24 },
-  'no-e': { dueno: 'j3', tropas: 2, lealtad: 45 },
-  'no-f': { dueno: 'j1', tropas: 9, lealtad: 45 },
+  'no-b': { tropas: 5 },
+  'no-c': { dueno: 'j2', tropas: 6 },
+  'no-d': { tropas: 5 },
+  'no-e': { dueno: 'j3', tropas: 2 },
+  'no-f': { dueno: 'j1', tropas: 9 },
   'ne-f': { tropas: 2 },
-  'so-f': { tropas: 6, fortificacion: 1 },
+  'so-f': { tropas: 8 },
 };
-
-/** He perdido terreno desde mi turno anterior. */
-const apuros = avanzada({ ...CERCO, 'no-a': { tropas: 20 } });
 
 const APODOS_LARGOS = ['Capitana Lúa', 'Guillermo García', 'WWWWWWWWWWWWWWWW', 'Bartolomé Díaz'];
 const cargada = avanzada(
   {
     ...AVANCE,
-    'no-a': { tropas: 124, agotadas: 20, fortificacion: 2, poblacion: 16 },
-    'no-b': { tropas: 1, lealtad: 15 },
-    'no-d': { tropas: 38, fortificacion: 2 },
-    'no-f': { dueno: 'j1', tropas: 2, lealtad: 40 },
+    'no-a': { tropas: 124, agotadas: 20 },
+    'no-b': { tropas: 2 },
+    'no-d': { tropas: 38 },
+    'no-f': { dueno: 'j1', tropas: 3 },
     'so-f': { dueno: 'j3', tropas: 11 },
-    'se-f': { dueno: 'j4', tropas: 27, agotadas: 27, fortificacion: 1 },
+    'se-f': { dueno: 'j4', tropas: 27, agotadas: 27 },
     'ne-f': { dueno: 'j2', tropas: 19 },
     'se-c': { dueno: 'j4', tropas: 13 },
     'so-c': { dueno: 'j3', tropas: 5 },
   },
-  {
-    pactos: [
-      ...negociando(0).pactos,
-      { id: 'p3', tipo: 'noAgresion', jugadores: ['j1', 'j2'], hastaRonda: 5, canceladoPor: 'j2' },
-    ],
-    propuestas: [
-      { id: 'q3', tipo: 'noAgresion', de: 'j3', para: 'j1', caducaConTurnos: 5 },
-      { id: 'q4', tipo: 'noAgresion', de: 'j4', para: 'j1', caducaConTurnos: 5 },
-    ],
-  },
+  { pactos: ALIANZAS },
   0,
   APODOS_LARGOS,
 );
@@ -201,17 +171,17 @@ const terminada = avanzada(
     ronda: 10,
     resultado: {
       ganador: 'j1',
-      motivo: 'puntos',
+      motivo: 'rondas',
       clasificacion: [
-        { jugadorId: 'j1', puntos: 57, territorios: 9, tropas: 46 },
-        { jugadorId: 'j2', puntos: 31, territorios: 5, tropas: 21 },
-        { jugadorId: 'j4', puntos: 24, territorios: 4, tropas: 17 },
-        { jugadorId: 'j3', puntos: 0, territorios: 0, tropas: 0 },
+        { jugadorId: 'j1', territorios: 9, tropas: 46 },
+        { jugadorId: 'j2', territorios: 5, tropas: 21 },
+        { jugadorId: 'j4', territorios: 4, tropas: 17 },
+        { jugadorId: 'j3', territorios: 0, tropas: 0 },
       ],
     },
   },
 );
-Object.assign(terminada.jugadores[2]!, { eliminado: true, capital: null });
+terminada.jugadores[2]!.eliminado = true;
 
 const enPartida = (
   nombre: string,
@@ -229,39 +199,54 @@ const enPartida = (
 export const ESCENARIOS = {
   miTurno: enPartida('Mi turno', avanzada(AVANCE)),
   cerco: enPartida('Mi turno, con cinco objetivos', avanzada(CERCO)),
-  apuros: enPartida('Mi turno, tras varios ataques', apuros, {
+  apuros: enPartida('Mi turno, tras perder territorios', avanzada({ ...CERCO, 'no-a': { tropas: 20 } }), {
     eventos: [
       { tipo: 'turnoTerminado', jugadorId: 'j1' },
-      { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: 3, oro: 9 },
+      empieza('j2', 3, 5),
       conquista('j2', 'ne-c', 'no-c', 'j1'),
-      conquista('j2', 'no-c', 'no-b', 'j1', {
-        resultado: 'victoriaSinOcupacion',
-        supervivientes: 1,
-      }),
       { tipo: 'turnoTerminado', jugadorId: 'j2' },
-      { tipo: 'turnoIniciado', jugadorId: 'j3', ronda: 3, oro: 9 },
-      conquista('j3', 'so-a', 'no-e', 'j1'),
+      empieza('j3', 3, 4),
+      conquista('j3', 'so-e', 'no-e', 'j1'),
       { tipo: 'turnoTerminado', jugadorId: 'j3' },
-      { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: RONDA, oro: 11 },
+      empieza('j1', RONDA, 4),
     ],
   }),
-  socio: enPartida('Mi turno, con una alianza', negociando(0)),
+  acabado: enPartida(
+    'Mi turno, sin nada más que conquistar',
+    avanzada({ ...AVANCE, 'no-c': { dueno: 'j1', tropas: 4, agotadas: 4 }, 'no-e': { tropas: 2 } }),
+  ),
+  socio: enPartida('Mi turno, con una alianza', avanzada(AVANCE, { pactos: ALIANZAS })),
+  propuestas: enPartida(
+    'Mi turno, con dos propuestas',
+    avanzada(AVANCE, { propuestas: PROPUESTAS }),
+  ),
   turnoAjeno: enPartida('Turno de otra persona', avanzada(AVANCE, {}, 1), {
     eventos: TURNO_DE_LEO.slice(0, 3),
   }),
   bot: enPartida(
     'Turno de un bot',
-    avanzada({ ...AVANCE, 'se-f': { dueno: 'j4', tropas: 3, agotadas: 3, lealtad: 40 } }, {}, 3),
+    avanzada({ ...AVANCE, 'se-f': { dueno: 'j4', tropas: 3, agotadas: 3 } }, {}, 3),
     { eventos: TURNO_DE_BOT },
   ),
-  pactos: enPartida('Pactos y propuestas', negociando(2), {
-    eventos: [
-      ...MI_TURNO,
-      { tipo: 'turnoTerminado', jugadorId: 'j1' },
-      { tipo: 'turnoIniciado', jugadorId: 'j3', ronda: RONDA, oro: 9 },
-      { tipo: 'mensajeRapido', de: 'j3', mensaje: 'cuidado', destino: 'j2' },
-    ],
-  }),
+  pactos: enPartida(
+    'Alianzas y propuestas',
+    avanzada(
+      AVANCE,
+      {
+        pactos: [{ id: 'p3', jugadores: ['j2', 'j4'], hastaRonda: 6, canceladoPor: null }],
+        propuestas: PROPUESTAS.slice(0, 1),
+      },
+      2,
+    ),
+    {
+      eventos: [
+        ...MI_TURNO,
+        { tipo: 'turnoTerminado', jugadorId: 'j1' },
+        empieza('j3', RONDA, 4),
+        { tipo: 'mensajeRapido', de: 'j3', mensaje: 'cuidado', destino: 'j2' },
+      ],
+    },
+  ),
   ausente: enPartida('Un bot juega por mí', avanzada(AVANCE), {
     sala: {
       ...crearSala(4),

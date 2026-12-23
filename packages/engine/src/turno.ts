@@ -1,127 +1,88 @@
 import {
   BALANCE,
   MAPA,
-  TERRITORIO_IDS,
+  VECINOS,
   type EstadoPartida,
   type Evento,
-  type Jugador,
   type JugadorId,
-  type Prevision,
   type Tablero,
   type Territorio,
+  type TerritorioId,
 } from '@fronteras/shared';
-import { comprobarFinal, perderCapital, terminarPorPuntos } from './final';
+import { terminarPorRondas } from './final';
 import { vencerPactos } from './pactos';
-import {
-  clonarTablero,
-  guarnicion,
-  jugadorDe,
-  limitarLealtad,
-  oroPorTurno,
-  territoriosDe,
-} from './tablero';
+import { jugadorDe, recuento, territoriosDe } from './tablero';
 
-/** De más a menos población. Los empates conservan el orden del mapa. */
-function porPoblacion(territorios: readonly Territorio[]): Territorio[] {
-  return [...territorios].sort((a, b) => b.poblacion - a.poblacion);
-}
-
-function trasladarCapital(tablero: Tablero, jugador: Jugador, eventos: Evento[]): void {
-  if (jugador.capital !== null) return;
-  const [nueva] = porPoblacion(territoriosDe(tablero, jugador.id));
-  if (!nueva) return;
-  jugador.capital = nueva.id;
-  eventos.push({ tipo: 'capitalTrasladada', jugadorId: jugador.id, territorio: nueva.id });
-}
-
-function actualizarLealtad(territorio: Territorio): void {
-  const { subidaConGuarnicion, bajadaSinGuarnicion } = BALANCE.lealtad;
-  const cubierta = territorio.tropas >= guarnicion(territorio);
-  territorio.lealtad = limitarLealtad(
-    territorio.lealtad + (cubierta ? subidaConGuarnicion : -bajadaSinGuarnicion),
-  );
-}
-
-function comprobarRevueltas(tablero: Tablero, jugador: Jugador, eventos: Evento[]): void {
-  for (const territorio of territoriosDe(tablero, jugador.id)) {
-    if (territorio.lealtad >= BALANCE.lealtad.umbralRevuelta) continue;
-    territorio.dueno = null;
-    territorio.tropas = guarnicion(territorio);
-    territorio.lealtad = BALANCE.lealtad.trasRevuelta;
-    eventos.push({ tipo: 'revuelta', jugadorId: jugador.id, territorio: territorio.id });
-    if (jugador.capital === territorio.id) perderCapital(tablero, jugador.id, eventos);
-  }
-}
-
-function crecer(propios: readonly Territorio[]): void {
-  const { lealtadMinimaCrecer, crecimiento } = BALANCE.poblacion;
-  for (const territorio of propios) {
-    if (territorio.lealtad < lealtadMinimaCrecer) continue;
-    const { poblacionMaxima } = MAPA[territorio.id];
-    territorio.poblacion = Math.min(poblacionMaxima, territorio.poblacion + crecimiento);
-  }
-}
-
-/** Los pasos automáticos del inicio de turno, sobre la copia de trabajo. */
-function aplicarInicioDeTurno(
+/** Pasa a un territorio tropas de las recibidas en el turno. */
+export function colocar(
   tablero: Tablero,
   jugadorId: JugadorId,
+  territorio: TerritorioId,
+  tropas: number,
+  automatica: boolean,
   eventos: Evento[],
-): Prevision {
-  const jugador = jugadorDe(tablero, jugadorId);
-  for (const id of TERRITORIO_IDS) tablero.territorios[id].reclutadasEsteTurno = 0;
+): void {
+  jugadorDe(tablero, jugadorId).porColocar -= tropas;
+  tablero.territorios[territorio].tropas += tropas;
+  eventos.push({ tipo: 'colocacion', jugadorId, territorio, tropas, automatica });
+}
 
-  trasladarCapital(tablero, jugador, eventos);
-  for (const territorio of territoriosDe(tablero, jugadorId)) {
-    territorio.agotadas = 0;
-    actualizarLealtad(territorio);
-  }
-  comprobarRevueltas(tablero, jugador, eventos);
-
+/**
+ * Al terminar el turno, las tropas sin colocar van de una en una al territorio peor defendido de la
+ * frontera: el que menos cuesta conquistar.
+ */
+export function colocarSobrantes(tablero: Tablero, jugadorId: JugadorId, eventos: Evento[]): void {
+  const { porColocar } = jugadorDe(tablero, jugadorId);
   const propios = territoriosDe(tablero, jugadorId);
-  const oro = propios.reduce((suma, t) => suma + oroPorTurno(t), 0);
-  jugador.oro += oro;
-
-  crecer(propios);
-  return { oro };
-}
-
-export function prever(tablero: Tablero, jugadorId: JugadorId): Prevision {
-  return aplicarInicioDeTurno(clonarTablero(tablero), jugadorId, []);
-}
-
-/** Empieza el turno de `tablero.turno.jugadorId` y anuncia todo lo que ha pasado. */
-export function iniciarTurno(tablero: EstadoPartida, eventos: Evento[]): void {
-  const { jugadorId } = tablero.turno;
-  const consecuencias: Evento[] = [];
-  const { oro } = aplicarInicioDeTurno(tablero, jugadorId, consecuencias);
-  eventos.push(
-    { tipo: 'turnoIniciado', jugadorId, ronda: tablero.ronda, oro },
-    ...consecuencias,
+  const frontera = propios.filter(({ id }) =>
+    VECINOS[id].some((vecino) => tablero.territorios[vecino].dueno !== jugadorId),
   );
-  comprobarFinal(tablero, eventos);
+  const candidatos = frontera.length > 0 ? frontera : propios;
+  const reparto = new Map<Territorio, number>();
+  const defensa = (t: Territorio) => t.tropas + MAPA[t.id].poblacion + (reparto.get(t) ?? 0);
+  for (let i = 0; i < porColocar; i++) {
+    const [primero, ...resto] = candidatos;
+    if (!primero) return;
+    const debil = resto.reduce((a, b) => (defensa(b) < defensa(a) ? b : a), primero);
+    reparto.set(debil, (reparto.get(debil) ?? 0) + 1);
+  }
+  for (const [{ id }, tropas] of reparto) {
+    colocar(tablero, jugadorId, id, tropas, true, eventos);
+  }
+}
+
+/** Empieza el turno de `tablero.turno.jugadorId`: descansan sus tropas y recibe las nuevas. */
+export function iniciarTurno(tablero: EstadoPartida, eventos: Evento[], extra = 0): void {
+  const { jugadorId } = tablero.turno;
+  for (const territorio of territoriosDe(tablero, jugadorId)) territorio.agotadas = 0;
+  const tropas = recuento(tablero, jugadorId).tropasPorTurno + extra;
+  jugadorDe(tablero, jugadorId).porColocar = tropas;
+  eventos.push({ tipo: 'turnoIniciado', jugadorId, ronda: tablero.ronda, tropas });
+}
+
+/** Tropas de más que recibe un asiento en la primera ronda. */
+export function extraPrimerTurno(tablero: Tablero, asiento: number): number {
+  const porAsiento = BALANCE.inicio.extraPrimerTurno[tablero.jugadores.length === 2 ? 2 : 4];
+  return porAsiento[asiento] ?? 0;
 }
 
 /** Pasa al siguiente jugador que siga en la partida, o la cierra tras la última ronda. */
 export function avanzarTurno(tablero: EstadoPartida, eventos: Evento[]): void {
-  while (tablero.fase === 'enCurso') {
-    const { asiento } = jugadorDe(tablero, tablero.turno.jugadorId);
-    const activos = tablero.jugadores.filter((j) => !j.eliminado);
-    let siguiente = activos.find((j) => j.asiento > asiento);
-    if (!siguiente) {
-      if (tablero.ronda >= BALANCE.partida.rondas) {
-        terminarPorPuntos(tablero, eventos);
-        return;
-      }
-      vencerPactos(tablero, eventos);
-      tablero.ronda++;
-      siguiente = activos[0];
+  const { asiento } = jugadorDe(tablero, tablero.turno.jugadorId);
+  const activos = tablero.jugadores.filter((j) => !j.eliminado);
+  let siguiente = activos.find((j) => j.asiento > asiento);
+  if (!siguiente) {
+    if (tablero.ronda >= BALANCE.partida.rondas) {
+      terminarPorRondas(tablero, eventos);
+      return;
     }
-    if (!siguiente) throw new Error('No queda ningún jugador en la partida.');
-
-    tablero.turno = { jugadorId: siguiente.id, numero: tablero.turno.numero + 1 };
-    iniciarTurno(tablero, eventos);
-    // Una revuelta puede eliminar a quien empieza: entonces juega el siguiente.
-    if (!siguiente.eliminado) return;
+    vencerPactos(tablero, eventos);
+    tablero.ronda++;
+    siguiente = activos[0];
   }
+  if (!siguiente) throw new Error('No queda ningún jugador en la partida.');
+
+  tablero.turno = { jugadorId: siguiente.id, numero: tablero.turno.numero + 1 };
+  const extra = tablero.ronda === 1 ? extraPrimerTurno(tablero, siguiente.asiento) : 0;
+  iniciarTurno(tablero, eventos, extra);
 }

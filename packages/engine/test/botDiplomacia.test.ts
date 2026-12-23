@@ -4,7 +4,7 @@ import { motor } from '../src/index';
 import { con, conJugador, hacer, idDe, nueva, reparto, terminar } from './ayudas';
 
 const elegir = (estado: EstadoPartida, asiento: number) =>
-  motor.elegirDiplomaciaBot(motor.vistaPara(estado, idDe(estado, asiento)));
+  motor.elegirDiplomaciaBot(motor.vistaPara(estado, idDe(estado, asiento)), estado.semilla);
 
 function operar(estado: EstadoPartida, asiento: number, operacion: OperacionDiplomatica) {
   const r = motor.aplicarDiplomacia(estado, idDe(estado, asiento), operacion);
@@ -12,8 +12,8 @@ function operar(estado: EstadoPartida, asiento: number, operacion: OperacionDipl
   return r.estado;
 }
 
-const proponer = (estado: EstadoPartida, de: number, para: number, pacto = 'alianza' as const) =>
-  operar(estado, de, { tipo: 'proponer', para: idDe(estado, para), pacto });
+const proponer = (estado: EstadoPartida, de: number, para: number) =>
+  operar(estado, de, { tipo: 'proponer', para: idDe(estado, para) });
 
 /** Firma una alianza sin preguntar al bot. */
 function aliar(estado: EstadoPartida, de: number, para: number) {
@@ -85,20 +85,23 @@ describe('propuestas del bot', () => {
   });
 });
 
-describe('el bot con socios', () => {
-  // El primero solo tiene al lado a su socio; no-a queda en el interior.
+describe('el bot con aliados', () => {
+  // El primero solo tiene al lado a su aliado; no-a queda en el interior.
   const rodeado = (cambios: Partial<Territorio>) => {
     const estado = con(
       reparto(4, [['no-a', 'no-b', 'no-d'], ['no-c', 'no-e', 'so-d'], ['se-a'], ['ne-a']]),
       { 'no-b': { tropas: 30 }, 'no-d': { tropas: 30 }, 'no-a': cambios },
     );
-    return aliar(estado, 0, 1);
+    return aliar(conJugador(estado, 0, { porColocar: 3 }), 0, 1);
   };
   const jugarTurno = (estado: EstadoPartida) => {
     const { numero } = estado.turno;
     const acciones = [];
     while (estado.turno.numero === numero && estado.fase === 'enCurso') {
-      const accion = motor.elegirAccionBot(motor.vistaPara(estado, estado.turno.jugadorId));
+      const accion = motor.elegirAccionBot(
+        motor.vistaPara(estado, estado.turno.jugadorId),
+        estado.semilla,
+      );
       acciones.push(accion);
       expect(acciones.length).toBeLessThan(100);
       estado = hacer(estado, accion).estado;
@@ -106,32 +109,36 @@ describe('el bot con socios', () => {
     return { estado, acciones };
   };
 
-  it('no ataca a su socio, pero sigue preparándose y termina el turno', () => {
+  it('no ataca a su aliado, pero sigue preparándose y termina el turno', () => {
     const { acciones } = jugarTurno(rodeado({ tropas: 20 }));
     const usadas = acciones.map((a) => a.tipo);
     expect(usadas).not.toContain('atacar');
-    expect(usadas).toContain('reclutar');
+    expect(usadas).toContain('colocar');
     expect(usadas).toContain('mover');
     expect(usadas.at(-1)).toBe('terminarTurno');
   });
 
-  it('vuelve a atacarle cuando vence el pacto', () => {
+  it('vuelve a atacarle cuando vence la alianza', () => {
     let estado = rodeado({ tropas: 20 });
     while (estado.pactos.length > 0) estado = terminar(estado).estado;
     expect(jugarTurno(estado).acciones[0]?.tipo).toBe('atacar');
   });
 
-  it('recluta donde puede atacar y no junto a su socio', () => {
-    // Desde no-d solo se llega a so-d, del socio; no-c y no-f son neutrales.
+  it('coloca donde puede atacar y no junto a su aliado', () => {
+    // Desde no-d solo se llega a so-d, del aliado; no-c y no-f son neutrales.
     const estado = aliar(
-      reparto(4, [['no-a', 'no-b', 'no-d', 'no-e'], ['ne-a'], ['so-d', 'so-e'], ['se-a']]),
+      conJugador(
+        reparto(4, [['no-a', 'no-b', 'no-d', 'no-e'], ['ne-a'], ['so-d', 'so-e'], ['se-a']]),
+        0,
+        { porColocar: 4 },
+      ),
       0,
       2,
     );
     const { acciones } = jugarTurno(estado);
-    expect(acciones.map((a) => a.tipo)).toContain('reclutar');
+    expect(acciones.map((a) => a.tipo)).toContain('colocar');
     for (const accion of acciones) {
-      if (accion.tipo === 'reclutar') expect(accion.territorio).not.toBe('no-d');
+      if (accion.tipo === 'colocar') expect(accion.territorio).not.toBe('no-d');
       if (accion.tipo === 'atacar') expect(accion.destino).not.toMatch(/^so-[de]$/);
     }
   });
@@ -152,7 +159,7 @@ it('una partida entera entre bots que negocian se repite igual con la misma semi
         firmados += estado.siguienteId - antes;
       }
       const vista = motor.vistaPara(estado, estado.turno.jugadorId);
-      estado = hacer(estado, motor.elegirAccionBot(vista)).estado;
+      estado = hacer(estado, motor.elegirAccionBot(vista, estado.semilla)).estado;
     }
     return { estado, firmados };
   };

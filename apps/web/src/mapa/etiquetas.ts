@@ -2,9 +2,8 @@ import type { TerritorioId } from '@fronteras/shared';
 import type { Punto } from './datos';
 import { chocan, type Caja } from './rotulos';
 
-/** Una etiqueta que hay que poner junto a la pastilla de un territorio, en píxeles. */
-export interface Peticion {
-  id: TerritorioId;
+/** En píxeles. */
+export interface Tamano {
   ancho: number;
   alto: number;
 }
@@ -12,7 +11,7 @@ export interface Peticion {
 /** Todo lo que se ve en la pantalla y no conviene tapar. */
 export interface Escena {
   pastillas: ReadonlyMap<TerritorioId, Caja>;
-  /** Nombres de los territorios que intervienen. Si no cabe todo, se tapan y se callan. */
+  /** Nombres de los territorios. Si no cabe todo, se tapan y se callan. */
   nombres: ReadonlyMap<TerritorioId, Caja>;
   /** Botones que flotan sobre el mapa. */
   botones: readonly Caja[];
@@ -20,16 +19,9 @@ export interface Escena {
   marco: Caja;
 }
 
-export const ALTO_ETIQUETA = 26;
-export const anchoEtiqueta = (texto: string) => Math.round(texto.length * 7.6 + 20);
-
 const AIRE = 5;
 /** Distancias añadidas si no cabe pegada: entonces la une una línea a su pastilla. */
-const LEJOS = [22, 46] as const;
-/** Más cerca que esto de otra pastilla, no se sabe de cuál es la etiqueta. */
-const VECINDAD = 10;
-/** Dos etiquetas más juntas que esto parecen una sola de dos líneas. */
-const AIRE_ETIQUETAS = 8;
+const LEJOS = [22, 46, 78] as const;
 
 const solape = (a: Caja, b: Caja) =>
   chocan(a, b)
@@ -62,14 +54,7 @@ function estorbos(pastilla: Caja, etiqueta: Caja, cajas: readonly Caja[]): numbe
   ).length;
 }
 
-const ensanchar = (c: Caja, d: number): Caja => ({
-  x1: c.x1 - d,
-  x2: c.x2 + d,
-  y1: c.y1 - d,
-  y2: c.y2 + d,
-});
-
-export const cajaDe = ({ ancho, alto }: Omit<Peticion, 'id'>, [x, y]: Punto): Caja => ({
+export const cajaDe = ({ ancho, alto }: Tamano, [x, y]: Punto): Caja => ({
   x1: x - ancho / 2,
   x2: x + ancho / 2,
   y1: y - alto / 2,
@@ -78,7 +63,7 @@ export const cajaDe = ({ ancho, alto }: Omit<Peticion, 'id'>, [x, y]: Punto): Ca
 
 /** Centros posibles de una etiqueta junto a su pastilla, de más a menos natural. */
 function sitios(
-  { ancho, alto }: Peticion,
+  { ancho, alto }: Tamano,
   pastilla: Caja,
   nombre: Caja | undefined,
   marco: Caja,
@@ -112,81 +97,27 @@ function sitios(
   ];
 }
 
-/**
- * Coloca las etiquetas para que no se pisen ni tapen el número de tropas de nadie. Prueba todas las
- * combinaciones, que son pocas: un territorio no tiene más de 5 vecinos.
- */
-export function colocarEtiquetas(
-  peticiones: readonly Peticion[],
-  escena: Escena,
-): ReadonlyMap<TerritorioId, Punto> {
-  const { marco } = escena;
-  // Solo puede confundirse con las de otros territorios que también llevan etiqueta.
-  const rivales = new Set(peticiones.map((p) => p.id));
-  const opciones = peticiones.map((peticion) => {
-    const area = peticion.ancho * peticion.alto;
-    const candidatos = sitios(
-      peticion,
-      escena.pastillas.get(peticion.id)!,
-      escena.nombres.get(peticion.id),
-      marco,
-    ).map((centro, orden) => {
-      const caja = cajaDe(peticion, centro);
-      const suma = (cajas: Iterable<Caja>) => {
-        let total = 0;
-        for (const otra of cajas) total += solape(caja, otra);
-        return total / area;
-      };
-      const ajenas = [...escena.pastillas]
-        .filter(([id]) => id !== peticion.id && rivales.has(id))
-        .map(([, c]) => ensanchar(c, VECINDAD));
-      const ajenasSinAire = [...escena.pastillas]
-        .filter(([id]) => id !== peticion.id)
-        .map(([, c]) => c);
-      const fuera = 1 - solape(caja, marco) / area;
-      const coste =
-        tapar([...escena.pastillas.values()].map((otra) => solape(caja, otra) / area)) +
-        4 * suma(ajenas) +
-        5 * estorbos(escena.pastillas.get(peticion.id)!, caja, ajenasSinAire) +
-        confundir(ajenas.map((otra) => solape(caja, otra))) +
-        80 * fuera +
-        30 * suma(escena.botones) +
-        4 * suma(escena.nombres.values()) +
-        orden * 0.02;
-      return { centro, caja, coste, area, pastilla: escena.pastillas.get(peticion.id)! };
-    });
-    return { id: peticion.id, candidatos: candidatos.sort((a, b) => a.coste - b.coste) };
-  });
-
-  // Lo mínimo que costarán las que faltan por poner.
-  const minimo = opciones.map((_, i) =>
-    opciones.slice(i).reduce((suma, o) => suma + o.candidatos[0]!.coste, 0),
-  );
-  let mejor: Punto[] = opciones.map((o) => o.candidatos[0]!.centro);
-  let menor = Infinity;
-  const probar = (i: number, coste: number, puestas: { centro: Punto; caja: Caja; pastilla: Caja }[]) => {
-    const siguiente = opciones[i];
-    if (!siguiente) {
-      if (coste >= menor) return;
-      menor = coste;
-      mejor = puestas.map((p) => p.centro);
-      return;
-    }
-    for (const c of siguiente.candidatos) {
-      // Van de menor a mayor coste: las siguientes tampoco mejorarían.
-      if (coste + c.coste + (minimo[i + 1] ?? 0) >= menor) return;
-      const choque = tapar(puestas.map((p) => solape(c.caja, p.caja) / c.area));
-      const juntas = confundir(puestas.map((p) => solape(ensanchar(c.caja, AIRE_ETIQUETAS), p.caja)));
-      const cruces = puestas.reduce(
-        (suma, p) =>
-          suma + estorbos(c.pastilla, c.caja, [p.caja]) + estorbos(p.pastilla, p.caja, [c.caja]),
-        0,
-      );
-      probar(i + 1, coste + c.coste + choque + juntas + 5 * cruces, [...puestas, c]);
-    }
+/** Centro para un cuadro junto a la pastilla de un territorio, sin tapar las tropas de nadie. */
+export function colocarJunto(id: TerritorioId, tamano: Tamano, escena: Escena): Punto {
+  const { marco, botones } = escena;
+  const area = tamano.ancho * tamano.alto;
+  const pastilla = escena.pastillas.get(id)!;
+  const ajenas = [...escena.pastillas].filter(([otro]) => otro !== id).map(([, c]) => c);
+  const coste = (centro: Punto, orden: number) => {
+    const caja = cajaDe(tamano, centro);
+    const partes = (cajas: Iterable<Caja>) => [...cajas].map((otra) => solape(caja, otra) / area);
+    return (
+      tapar(partes(escena.pastillas.values())) +
+      5 * estorbos(pastilla, caja, ajenas) +
+      80 * (1 - solape(caja, marco) / area) +
+      30 * suma(partes(botones)) +
+      4 * suma(partes(escena.nombres.values())) +
+      orden * 0.02
+    );
   };
-  probar(0, 0, []);
-  return new Map(opciones.map((o, i) => [o.id, mejor[i]!]));
+  const candidatos = sitios(tamano, pastilla, escena.nombres.get(id), marco);
+  const costes = candidatos.map(coste);
+  return candidatos[costes.indexOf(Math.min(...costes))]!;
 }
 
 /** Cada cuántos píxeles se prueba un sitio para el aviso. */
@@ -208,7 +139,7 @@ const separacion = (a: Caja, b: Caja) =>
  * hay que ver. Devuelve también a cuál señala.
  */
 export function colocarAviso(
-  tamano: Omit<Peticion, 'id'>,
+  tamano: Tamano,
   activos: readonly TerritorioId[],
   { pastillas, nombres, botones, marco }: Escena,
   evitar: readonly TerritorioId[] = activos,

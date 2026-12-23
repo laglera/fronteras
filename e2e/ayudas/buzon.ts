@@ -9,7 +9,7 @@ import { expect } from '@playwright/test';
 
 type MensajeDe<T extends MensajeServidor['t']> = Extract<MensajeServidor, { t: T }>;
 
-const NOMBRES_INTERNOS = /"(semilla|azar|siguienteId)"/;
+const NOMBRES_INTERNOS = /"(semilla|siguienteId)"/;
 
 /** Lo que recibe un jugador del servidor, venga de una página o de una conexión propia. */
 export class Buzon {

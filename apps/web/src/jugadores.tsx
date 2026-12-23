@@ -1,4 +1,4 @@
-import type { JugadorId, VistaPartida } from '@fronteras/shared';
+import type { Jugador, JugadorId, VistaPartida } from '@fronteras/shared';
 
 /** Cada asiento tiene siempre el mismo color y el mismo símbolo. */
 const COLORES = [
@@ -23,6 +23,9 @@ const FORMAS = [
 export const colorDe = (asiento: number) => COLORES[asiento] ?? 'var(--color-neutral)';
 export const sobreColorDe = (asiento: number) => SOBRE_COLOR[asiento] ?? 'var(--color-noche)';
 export const nombreSimbolo = (asiento: number) => NOMBRES_SIMBOLO[asiento] ?? '';
+
+/** Sin «Bot»: ya lo dice la etiqueta que va al lado. */
+export const nombreCorto = (j: Jugador) => (j.esBot ? j.apodo.replace(/^Bot /, '') : j.apodo);
 
 interface PropsSimbolo {
   asiento: number;

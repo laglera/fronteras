@@ -146,7 +146,7 @@ export function AvisoTraicion({ traicion, vista }: { traicion: Traicion; vista: 
         >
           <p className="flex-1 leading-snug">
             <b className="block text-lg leading-6">{textoEvento(entrada.evento, vista)}</b>
-            Pierde {BALANCE.pactos.lealtadPerdidaPorTraicion} de lealtad en todos sus territorios.
+            No podrá aliarse con nadie durante {BALANCE.pactos.rondasSinPactosPorTraicion} rondas.
           </p>
           <CerrarTraicion traicion={traicion} />
         </div>

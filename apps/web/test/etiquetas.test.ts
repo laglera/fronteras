@@ -2,7 +2,7 @@ import { TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { contorno, encuadrar, verMundo, type Camara, type Zona } from '../src/mapa/camara';
 import { etiquetaDe, TERRITORIOS, type Punto } from '../src/mapa/datos';
-import { ALTO_ETIQUETA, anchoEtiqueta, cajaDe, colocarAviso, colocarEtiquetas } from '../src/mapa/etiquetas';
+import { cajaDe, colocarAviso, colocarJunto } from '../src/mapa/etiquetas';
 import { cajasDe, chocan, type Caja, type Nivel } from '../src/mapa/rotulos';
 
 const PANTALLAS: Record<string, Zona> = {
@@ -13,48 +13,32 @@ const PANTALLAS: Record<string, Zona> = {
 /** La pastilla sin su borde: rozarlo no tapa el número. */
 const numero = (p: Caja): Caja => ({ x1: p.x1 + 3, x2: p.x2 - 3, y1: p.y1 + 3, y2: p.y2 - 3 });
 
-describe('etiquetas de los objetivos', () => {
+describe('resultado de una conquista', () => {
   it.each(Object.entries(PANTALLAS))(
-    'no se pisan, no tapan tropas ni se salen, con todos los vecinos a la vez: %s',
+    'no se sale ni tapa las tropas: %s',
     (nombre, zona) => {
-      for (const origen of TERRITORIO_IDS) {
-        const vecinos = VECINOS[origen];
-        const puntos = [origen, ...vecinos].map((id) => TERRITORIOS[id].etiqueta);
+      for (const id of TERRITORIO_IDS) {
+        const puntos = [id, ...VECINOS[id]].map((v) => TERRITORIOS[v].etiqueta);
         const camara: Camara =
           nombre === 'movil' ? encuadrar(contorno(puntos), zona, 56, 1.6) : verMundo(zona);
         const nivel: Nivel = camara.s < 0.6 ? 'lejos' : 'medio';
         const pastillas = new Map(
-          TERRITORIO_IDS.map((id) => {
-            const [x, y] = etiquetaDe(id, false);
+          TERRITORIO_IDS.map((otro) => {
+            const [x, y] = etiquetaDe(otro, false);
             const centro: Punto = [x * camara.s + camara.x, y * camara.s + camara.y];
-            return [id, cajasDe(id, nivel, centro).pastilla];
+            return [otro, cajasDe(otro, nivel, centro).pastilla];
           }),
         );
-        const marco = {
-          x1: 0,
-          x2: zona.ancho,
-          y1: zona.arriba,
-          y2: zona.alto - zona.abajo,
-        };
-        const peticiones = vecinos.map((id) => ({
-          id,
-          ancho: anchoEtiqueta('Te faltan 12 tropas'),
-          alto: ALTO_ETIQUETA,
-        }));
-        const puestas = colocarEtiquetas(peticiones, {
-          pastillas,
-          nombres: new Map(),
-          botones: [],
-          marco,
-        });
-        const cajas = peticiones.map((p) => cajaDe(p, puestas.get(p.id)!));
-        cajas.forEach((caja, i) => {
-          expect([origen, caja.x1 >= 0, caja.x2 <= zona.ancho]).toEqual([origen, true, true]);
-          for (const [id, p] of pastillas)
-            expect([origen, id, chocan(caja, numero(p))]).toEqual([origen, id, false]);
-          for (const otra of cajas.slice(i + 1))
-            expect([origen, chocan(caja, otra)]).toEqual([origen, false]);
-        });
+        const marco = { x1: 0, x2: zona.ancho, y1: zona.arriba, y2: zona.alto - zona.abajo };
+        const tamano = { ancho: 250, alto: 66 };
+        const escena = { pastillas, nombres: new Map(), botones: [], marco };
+        const caja = cajaDe(tamano, colocarJunto(id, tamano, escena));
+        expect([id, caja.x1 >= 0, caja.x2 <= zona.ancho]).toEqual([id, true, true]);
+        // Encima de las tropas va la población, que sí puede quedar debajo un momento.
+        const tropas = (p: Caja) => ({ ...numero(p), y1: p.y2 - 27 });
+        const tapados = [...pastillas].filter(([, p]) => chocan(caja, tropas(p)));
+        // En un móvil no siempre queda hueco; se quita al tocar cualquier cosa.
+        expect([id, tapados.length <= (nombre === 'movil' ? 1 : 0)]).toEqual([id, true]);
       }
     },
   );

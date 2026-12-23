@@ -1,5 +1,4 @@
 import {
-  BALANCE,
   MAPA,
   VECINOS,
   sonVecinos,
@@ -12,12 +11,11 @@ import {
 } from '@fronteras/shared';
 import { error, errorDeParticipante } from './errores';
 import { bloqueoPorPacto } from './pactos';
-import { tieneSuministro } from './suministro';
-import { jugadorDe, tropasDisponibles } from './tablero';
+import { coste, jugadorDe, tropasDisponibles } from './tablero';
 
 /*
- * Única validación de las acciones. La usan el motor al aplicarlas, la vista previa, el bot y
- * las opciones que ve la interfaz, así que nunca se contradicen.
+ * Única validación de las acciones. La usan el motor al aplicarlas, el bot y las opciones
+ * que ve la interfaz, así que nunca se contradicen.
  */
 
 const nombre = (id: TerritorioId) => MAPA[id].nombre;
@@ -47,14 +45,7 @@ function errorDeCantidad(tropas: number): ErrorMotor | null {
     : error('cantidadInvalida', 'Elige al menos 1 tropa, sin decimales.');
 }
 
-function errorDeOro(tablero: Tablero, jugadorId: JugadorId, coste: number): ErrorMotor | null {
-  const { oro } = jugadorDe(tablero, jugadorId);
-  return oro >= coste
-    ? null
-    : error('oroInsuficiente', `Necesitas ${coste} de oro y tienes ${oro}.`);
-}
-
-function errorDeReclutar(
+function errorDeColocar(
   tablero: Tablero,
   jugadorId: JugadorId,
   territorio: TerritorioId,
@@ -62,65 +53,30 @@ function errorDeReclutar(
 ): ErrorMotor | null {
   const previo = errorDeDueno(tablero, jugadorId, territorio) ?? errorDeCantidad(tropas);
   if (previo) return previo;
-  if (!tieneSuministro(tablero, jugadorId, territorio)) {
-    return error(
-      'sinSuministro',
-      `${nombre(territorio)} no tiene suministro: no está conectado con tu capital.`,
-    );
-  }
-
-  const { poblacion, reclutadasEsteTurno } = tablero.territorios[territorio];
-  const maximoPorTurno = Math.floor(poblacion / BALANCE.reclutar.divisorMaximo);
-  const sinPoblacion = error(
-    'poblacionInsuficiente',
-    `${nombre(territorio)} no tiene población suficiente para reclutar tantas tropas.`,
+  const { porColocar } = jugadorDe(tablero, jugadorId);
+  if (tropas <= porColocar) return null;
+  return error(
+    'sinTropasPorColocar',
+    porColocar === 0
+      ? 'Ya has colocado todas las tropas de este turno.'
+      : `Solo te ${porColocar === 1 ? 'queda' : 'quedan'} ${cuantasTropas(porColocar)} por colocar.`,
   );
-  if (maximoPorTurno === 0) return sinPoblacion;
-  if (reclutadasEsteTurno + tropas > maximoPorTurno) {
-    const quedan = Math.max(0, maximoPorTurno - reclutadasEsteTurno);
-    return error(
-      'limiteReclutamiento',
-      quedan === 0
-        ? `${nombre(territorio)} no puede reclutar más en este turno.`
-        : `${nombre(territorio)} solo puede reclutar ${cuantasTropas(quedan)} más en este turno.`,
-    );
-  }
-  if (poblacion - poblacionGastada(tropas) < BALANCE.reclutar.poblacionMinima) return sinPoblacion;
-  return errorDeOro(tablero, jugadorId, tropas * BALANCE.reclutar.oroPorTropa);
-}
-
-/** Población que cuesta una compra. */
-export function poblacionGastada(tropas: number): number {
-  return Math.ceil(tropas / BALANCE.reclutar.divisorPoblacion);
-}
-
-function errorDeFortificar(
-  tablero: Tablero,
-  jugadorId: JugadorId,
-  territorio: TerritorioId,
-): ErrorMotor | null {
-  const previo = errorDeDueno(tablero, jugadorId, territorio);
-  if (previo) return previo;
-  if (tablero.territorios[territorio].fortificacion >= BALANCE.fortificar.nivelMaximo) {
-    return error('fortificacionMaxima', `${nombre(territorio)} ya tiene la fortificación máxima.`);
-  }
-  return errorDeOro(tablero, jugadorId, BALANCE.fortificar.oroPorNivel);
 }
 
 function errorDeTropas(tablero: Tablero, origen: TerritorioId, tropas: number): ErrorMotor | null {
   const territorio = tablero.territorios[origen];
   const disponibles = tropasDisponibles(territorio);
   if (tropas <= disponibles) return null;
-  const minimo = BALANCE.combate.tropasMinimasEnOrigen;
-  const explicacion =
-    territorio.agotadas > 0
-      ? `Siempre debe quedarse al menos ${minimo} y las agotadas descansan hasta tu próximo turno.`
-      : `Siempre debe quedarse al menos ${minimo}.`;
+  const { poblacion } = MAPA[origen];
+  const motivo =
+    territorio.agotadas > 0 && territorio.tropas > poblacion
+      ? 'Las que ya se han movido o han atacado descansan hasta tu próximo turno.'
+      : `Allí deben quedarse siempre ${poblacion}, tantas como su población.`;
   return error(
     'tropasInsuficientes',
     disponibles === 0
-      ? `En ${nombre(origen)} no hay tropas disponibles. ${explicacion}`
-      : `Desde ${nombre(origen)} puedes enviar como máximo ${cuantasTropas(disponibles)}. ${explicacion}`,
+      ? `En ${nombre(origen)} no hay tropas libres. ${motivo}`
+      : `Desde ${nombre(origen)} puedes enviar como máximo ${cuantasTropas(disponibles)}. ${motivo}`,
   );
 }
 
@@ -146,19 +102,6 @@ function errorDeMover(
   );
 }
 
-function errorDePrimeraRonda(tablero: Tablero, jugadorId: JugadorId): ErrorMotor | null {
-  const prohibido =
-    tablero.jugadores.length === 2 &&
-    jugadorDe(tablero, jugadorId).asiento === 0 &&
-    tablero.ronda <= BALANCE.inicio.rondasSinAtaquePrimeroDeDos;
-  return prohibido
-    ? error(
-        'ataqueProhibidoPrimeraRonda',
-        'Con 2 jugadores, quien empieza no puede atacar en la primera ronda.',
-      )
-    : null;
-}
-
 function errorDeAtacar(
   tablero: Tablero,
   jugadorId: JugadorId,
@@ -169,14 +112,22 @@ function errorDeAtacar(
   const previo =
     errorDeDueno(tablero, jugadorId, origen) ??
     errorDeCantidad(tropas) ??
-    errorDePrimeraRonda(tablero, jugadorId) ??
     errorDeVecinos(origen, destino);
   if (previo) return previo;
   const { dueno } = tablero.territorios[destino];
   if (dueno === jugadorId) {
     return error('territorioPropio', `${nombre(destino)} ya es tuyo.`);
   }
-  return bloqueoPorPacto(tablero, jugadorId, dueno) ?? errorDeTropas(tablero, origen, tropas);
+  const bloqueo = bloqueoPorPacto(tablero, jugadorId, dueno);
+  if (bloqueo) return bloqueo;
+  const necesarias = coste(tablero, destino);
+  if (tropas < necesarias) {
+    return error(
+      'tropasInsuficientes',
+      `Conquistar ${nombre(destino)} cuesta ${cuantasTropas(necesarias)}.`,
+    );
+  }
+  return errorDeTropas(tablero, origen, tropas);
 }
 
 /** Motivo por el que la acción no es válida, o null si se puede aplicar. */
@@ -188,10 +139,8 @@ export function validarAccion(
   const previo = errorDeTurno(tablero, jugadorId);
   if (previo) return previo;
   switch (accion.tipo) {
-    case 'reclutar':
-      return errorDeReclutar(tablero, jugadorId, accion.territorio, accion.tropas);
-    case 'fortificar':
-      return errorDeFortificar(tablero, jugadorId, accion.territorio);
+    case 'colocar':
+      return errorDeColocar(tablero, jugadorId, accion.territorio, accion.tropas);
     case 'mover':
       return errorDeMover(tablero, jugadorId, accion.origen, accion.destino, accion.tropas);
     case 'atacar':
@@ -209,10 +158,7 @@ export function opcionesTerritorio(
   const validar = (accion: Accion) => validarAccion(tablero, jugadorId, accion);
   const disponibles = tropasDisponibles(tablero.territorios[territorio]);
   const general = errorDeTurno(tablero, jugadorId) ?? errorDeDueno(tablero, jugadorId, territorio);
-
-  const reclutar = (tropas: number) => validar({ tipo: 'reclutar', territorio, tropas });
-  let maximoReclutar = 0;
-  while (reclutar(maximoReclutar + 1) === null) maximoReclutar++;
+  const motivoColocar = validar({ tipo: 'colocar', territorio, tropas: 1 });
 
   const esPropio = tablero.territorios[territorio].dueno === jugadorId;
   const propios: TerritorioId[] = [];
@@ -227,22 +173,24 @@ export function opcionesTerritorio(
       ? error('noSonVecinos', `${nombre(territorio)} no tiene al lado otro territorio tuyo.`)
       : errorDeTropas(tablero, territorio, 1));
 
-  const destinosAtacar = ajenos.map((destino) => ({
-    territorio: destino,
-    motivo: validar({ tipo: 'atacar', origen: territorio, destino, tropas: 1 }),
-  }));
+  const destinosAtacar = ajenos.map((destino) => {
+    const tropas = coste(tablero, destino);
+    return {
+      territorio: destino,
+      coste: tropas,
+      motivo: validar({ tipo: 'atacar', origen: territorio, destino, tropas }),
+    };
+  });
   const motivoAtacar =
     general ??
-    errorDePrimeraRonda(tablero, jugadorId) ??
     (ajenos.length === 0
       ? error('noSonVecinos', `${nombre(territorio)} no tiene al lado a quién atacar.`)
       : errorDeTropas(tablero, territorio, 1));
 
   return {
-    reclutar: { maximo: maximoReclutar, motivo: reclutar(1) },
-    fortificar: {
-      coste: BALANCE.fortificar.oroPorNivel,
-      motivo: validar({ tipo: 'fortificar', territorio }),
+    colocar: {
+      maximo: motivoColocar ? 0 : jugadorDe(tablero, jugadorId).porColocar,
+      motivo: motivoColocar,
     },
     mover: {
       maximo: motivoMover ? 0 : disponibles,

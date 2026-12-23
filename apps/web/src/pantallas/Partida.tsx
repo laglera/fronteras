@@ -7,6 +7,7 @@ import type { ControlMapa } from '../mapa/camara';
 import { TERRITORIOS } from '../mapa/datos';
 import { Mapamundi, type Notas } from '../mapa/Mapamundi';
 import { useConsultas } from '../motor/consultas';
+import { Alianzas } from '../partida/Alianzas';
 import {
   Ausencia,
   Aviso,
@@ -20,15 +21,10 @@ import { BarraSuperior } from '../partida/BarraSuperior';
 import { BarraTurno } from '../partida/BarraTurno';
 import { ComoSeJuega } from '../partida/ComoSeJuega';
 import { Cronica } from '../partida/Cronica';
-import { Detalles } from '../partida/Detalles';
 import { Ficha } from '../partida/Ficha';
 import { enfoqueDe, significado } from '../partida/guia';
 import { Marcador } from '../partida/Marcador';
-import { planesDesde } from '../partida/ordenes';
 import { PanelLateral } from '../partida/PanelLateral';
-import { Pactos } from '../partida/Pactos';
-import { problemasPropios } from '../partida/problemas';
-import { etiquetasDe } from '../partida/pronostico';
 import { AVISO, darPorVisto, repetirAviso, useAvisoVisto } from '../partida/primeraVez';
 import { PropuestaRecibida } from '../partida/Propuestas';
 import { IconoCronica } from '../partida/Iconos';
@@ -38,13 +34,13 @@ import { useTurno } from '../partida/useTurno';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { textoEvento } from '../textos';
 
-type Panel = 'pactos' | 'marcador' | 'cronica' | 'detalles' | 'ayuda';
+type Panel = 'alianzas' | 'marcador' | 'cronica' | 'ayuda';
 
 /** Tras un gesto, durante este tiempo el mapa no se mueve solo para seguir a los demás. */
 const RESPETO_GESTO_MS = 6_000;
-/** Cuánto se enseña el resultado de un ataque si no se toca nada. */
+/** Cuánto se enseña el resultado de una conquista si no se toca nada. */
 const RESULTADO_MS = 7_000;
-/** El toque que cierra el resultado no puede ser el final de un doble clic en «Atacar». */
+/** El toque que cierra el resultado no puede ser el final de un doble clic en «Conquistar». */
 const RESULTADO_MINIMO_MS = 600;
 
 interface Props {
@@ -69,11 +65,8 @@ export function Partida({ cliente, estado, vista }: Props) {
   const { mio, orden, elegido, opciones, alcanzables, elegir, retroceder } = turno;
   const enTarjeta = orden && territorioDe(orden);
   const [panel, setPanel] = useState<Panel | null>(null);
-  // Cambia con cada cosa que se elige. La ficha es de lo que se estaba mirando: entonces se cierra.
+  // Cambia con cada cosa que se elige.
   const momento = `${orden?.tipo}-${elegido}-${orden?.tipo === 'atacar' ? orden.plan.origen : ''}`;
-  const [momentoAnterior, setMomentoAnterior] = useState(momento);
-  if (momentoAnterior !== momento) setMomentoAnterior(momento);
-  if (panel === 'detalles' && (momentoAnterior !== momento || !elegido)) setPanel(null);
   const alternar = (p: Panel) => setPanel(panel === p ? null : p);
 
   /** Es mi turno, pero lo juega un bot. */
@@ -103,45 +96,38 @@ export function Partida({ cliente, estado, vista }: Props) {
   const conAviso = avisado && !elegido && panel === null;
   const notas = useMemo<Notas>(
     () => ({
-      alertas: problemasPropios(vista),
       aviso: conAviso ? { ...AVISO, alCerrar: darPorVisto } : undefined,
       activo: significado(orden),
-      etiquetas:
-        orden?.tipo === 'propio'
-          ? etiquetasDe(planesDesde(consultas, vista, opciones, orden.id))
-          : undefined,
+      costes: new Map(
+        orden?.tipo === 'mover'
+          ? []
+          : [...enfoque.activos, ...(orden?.tipo === 'atacar' ? [orden.id] : [])].map((id) => [
+              id,
+              consultas.coste(vista, id),
+            ]),
+      ),
     }),
-    [consultas, vista, opciones, orden, conAviso],
+    [consultas, vista, orden, enfoque, conAviso],
   );
-  const plan = orden?.tipo === 'atacar' ? orden.plan : null;
-  const cantidad = Math.max(1, turno.cantidad);
-  const previa = useMemo(() => {
-    if (!plan?.libres) return null;
-    const { origen, destino } = plan;
-    const c = consultas.vistaPreviaCombate(vista, vista.yo, { origen, destino, tropas: cantidad });
-    return c.ok ? c.previa : null;
-  }, [consultas, vista, plan, cantidad]);
-
-  // ---------- Resultado de mi último ataque ----------
+  // ---------- Resultado de mi última conquista ----------
 
   const [visto, setVisto] = useState(() => estado.cronica.at(-1)?.id ?? 0);
-  const ultimoCombate = estado.cronica.findLast(
-    ({ evento }) => evento.tipo === 'combate' && evento.informe.atacante === vista.yo,
+  const ultimaConquista = estado.cronica.findLast(
+    ({ evento }) => evento.tipo === 'conquista' && evento.jugadorId === vista.yo,
   );
   // De lo que hace el bot que juega por mí ya informa la barra.
-  if (relevado && ultimoCombate && ultimoCombate.id > visto) setVisto(ultimoCombate.id);
-  const combateNuevo =
-    mio && ultimoCombate && ultimoCombate.id > visto ? ultimoCombate : null;
+  if (relevado && ultimaConquista && ultimaConquista.id > visto) setVisto(ultimaConquista.id);
+  const conquistaNueva = mio && ultimaConquista && ultimaConquista.id > visto ? ultimaConquista : null;
   const resultado = useMemo(
     () =>
-      combateNuevo?.evento.tipo === 'combate' ? resultadoDe(combateNuevo.evento.informe) : null,
-    [combateNuevo],
+      conquistaNueva?.evento.tipo === 'conquista' ? resultadoDe(conquistaNueva.evento) : null,
+    [conquistaNueva],
   );
-  const combateId = combateNuevo?.id;
+  const conquistaId = conquistaNueva?.id;
   useEffect(() => {
-    if (combateId === undefined) return;
+    if (conquistaId === undefined) return;
     const desde = Date.now();
-    const cerrar = () => setVisto(combateId);
+    const cerrar = () => setVisto(conquistaId);
     const alTocar = () => Date.now() - desde > RESULTADO_MINIMO_MS && cerrar();
     const espera = setTimeout(cerrar, RESULTADO_MS);
     window.addEventListener('pointerdown', alTocar);
@@ -151,7 +137,7 @@ export function Partida({ cliente, estado, vista }: Props) {
       window.removeEventListener('pointerdown', alTocar);
       window.removeEventListener('keydown', alTocar);
     };
-  }, [combateId]);
+  }, [conquistaId]);
 
   // ---------- Lo que hacen los demás ----------
 
@@ -217,7 +203,7 @@ export function Partida({ cliente, estado, vista }: Props) {
     const tranquilo = Date.now() - mapa.current.ultimoGesto() > RESPETO_GESTO_MS;
     if (estrecha && ordenando && tranquilo) mapa.current.acercarse(puntos);
     else if (elegido || tranquilo) mapa.current.asegurar(puntos);
-    // Que se vaya el resultado de un ataque, o que cambie la barra, no mueve el mapa.
+    // Que se vaya el resultado de una conquista, o que cambie la barra, no mueve el mapa.
   }, [momento, elegido, ordenando, estrecha]);
 
   // ---------- Teclado ----------
@@ -243,45 +229,32 @@ export function Partida({ cliente, estado, vista }: Props) {
     .findLast((t) => t !== null);
   const cerrarPanel = useCallback(() => setPanel(null), []);
   const titulosPanel: Record<Panel, string> = {
-    pactos: 'Pactos',
+    alianzas: 'Alianzas',
     marcador: 'Marcador',
     cronica: 'Crónica',
     ayuda: 'Cómo se juega',
-    detalles: elegido ? MAPA[elegido].nombre : '',
   };
 
   /** En un móvil, con una propuesta pendiente, su botón va arriba a la derecha. */
   const botonPropuesta = estrecha && mio && recibidas > 0;
   const sobre = (botonPropuesta ? 56 : 0) + (resumen ? 76 : 0);
 
-  const masDetalles = (
-    <button
-      type="button"
-      className="boton boton-orden"
-      aria-expanded={panel === 'detalles'}
-      onClick={() => alternar('detalles')}
-    >
-      Más detalles
-    </button>
-  );
   const tarjeta = orden && (
     <Tarjeta
       vista={vista}
       turno={turno}
       orden={orden}
-      detallesAbiertos={panel === 'detalles'}
-      alVerDetalles={() => alternar('detalles')}
-      alVerPactos={() => setPanel('pactos')}
+      alVerAlianzas={() => setPanel('alianzas')}
     />
   );
-  const botonPactos = (
+  const botonAlianzas = (
     <button
       type="button"
       className="boton px-2 text-[17px] estrecha:gap-1 estrecha:px-1 estrecha:text-[15px]"
-      aria-expanded={panel === 'pactos'}
-      onClick={() => alternar('pactos')}
+      aria-expanded={panel === 'alianzas'}
+      onClick={() => alternar('alianzas')}
     >
-      Pactos
+      Alianzas
       {recibidas > 0 && (
         <span className="rounded-full bg-white px-2 text-base text-noche estrecha:px-1.5 estrecha:text-sm">
           {recibidas}
@@ -310,7 +283,7 @@ export function Partida({ cliente, estado, vista }: Props) {
         jugada={jugada}
         tarjeta={!estrecha && enTarjeta ? { id: enTarjeta, contenido: tarjeta } : null}
         sobre={sobre}
-        conPropuesta={!estrecha && recibidas > 0 && panel !== 'pactos'}
+        conPropuesta={!estrecha && recibidas > 0 && panel !== 'alianzas'}
         alElegir={elegir}
         arriba={arriba}
         abajo={abajo}
@@ -340,9 +313,9 @@ export function Partida({ cliente, estado, vista }: Props) {
             </p>
           )}
         </div>
-        {panel !== 'pactos' && !(estrecha && (mio || elegido)) && (
+        {panel !== 'alianzas' && !(estrecha && (mio || elegido)) && (
           <div className="flex justify-end ancha:-ml-40">
-            <PropuestaRecibida vista={vista} {...negociar} alVerPactos={() => setPanel('pactos')} />
+            <PropuestaRecibida vista={vista} {...negociar} alVerAlianzas={() => setPanel('alianzas')} />
           </div>
         )}
       </div>
@@ -353,10 +326,10 @@ export function Partida({ cliente, estado, vista }: Props) {
           type="button"
           className="boton boton-claro absolute right-3 z-10 max-w-44 px-3"
           style={{ top: arriba + 12 }}
-          onClick={() => setPanel('pactos')}
+          onClick={() => setPanel('alianzas')}
         >
           <span className="truncate">
-            {recibidas === 1 ? 'Propuesta de pacto' : `${recibidas} propuestas`}
+            {recibidas === 1 ? 'Propuesta de alianza' : `${recibidas} propuestas`}
           </span>
         </button>
       )}
@@ -397,7 +370,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           textoRef={texto}
           vista={vista}
           turno={turno}
-          pactos={botonPactos}
+          alianzas={botonAlianzas}
           tarjeta={estrecha ? tarjeta : null}
         />
       ) : (
@@ -428,8 +401,7 @@ export function Partida({ cliente, estado, vista }: Props) {
               {activo?.esBot && <EtiquetaBot />}
             </p>
           }
-          contexto={elegido && masDetalles}
-          pactos={botonPactos}
+          alianzas={botonAlianzas}
         />
       )}
 
@@ -441,8 +413,8 @@ export function Partida({ cliente, estado, vista }: Props) {
           abajo={abajo}
           alCerrar={cerrarPanel}
         >
-          {panel === 'pactos' && (
-            <Pactos
+          {panel === 'alianzas' && (
+            <Alianzas
               vista={vista}
               {...negociar}
               alDecir={(tipo, para) => cliente.mensajeRapido(tipo, para)}
@@ -458,9 +430,6 @@ export function Partida({ cliente, estado, vista }: Props) {
                 cerrarPanel();
               }}
             />
-          )}
-          {panel === 'detalles' && elegido && (
-            <Detalles vista={vista} id={elegido} previa={previa} />
           )}
         </PanelLateral>
       )}

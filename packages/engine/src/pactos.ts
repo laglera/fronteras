@@ -1,14 +1,11 @@
 import {
   BALANCE,
-  VECINOS,
   type ErrorMotor,
   type EstadoPartida,
   type Evento,
   type JugadorId,
   type Pacto,
   type Tablero,
-  type TerritorioId,
-  type TipoPacto,
 } from '@fronteras/shared';
 import { error } from './errores';
 import { buscarJugador, jugadorDe } from './tablero';
@@ -22,33 +19,10 @@ import { buscarJugador, jugadorDe } from './tablero';
 
 const REGLAS = BALANCE.pactos;
 
-const NOMBRE: Record<TipoPacto, string> = {
-  noAgresion: 'un pacto de no agresión',
-  alianza: 'una alianza',
-};
-
 const participa = (pacto: Pacto, jugadorId: JugadorId) => pacto.jugadores.includes(jugadorId);
 
-const pactosEntre = (tablero: Tablero, a: JugadorId, b: JugadorId) =>
-  tablero.pactos.filter((p) => participa(p, a) && participa(p, b));
-
-/** Jugador cuyos territorios también dan paso al suministro, o null si no hay alianza. */
-export function aliadoDe(tablero: Tablero, jugadorId: JugadorId): JugadorId | null {
-  const alianza = tablero.pactos.find((p) => p.tipo === 'alianza' && participa(p, jugadorId));
-  return alianza?.jugadores.find((j) => j !== jugadorId) ?? null;
-}
-
-/** Tropas que el aliado del defensor suma a la defensa de un territorio. */
-export function apoyoAliado(tablero: Tablero, atacado: TerritorioId): number {
-  const { dueno } = tablero.territorios[atacado];
-  const aliado = dueno === null ? null : aliadoDe(tablero, dueno);
-  if (aliado === null) return 0;
-  const cercanas = VECINOS[atacado]
-    .map((id) => tablero.territorios[id])
-    .filter((t) => t.dueno === aliado)
-    .reduce((suma, t) => suma + t.tropas, 0);
-  return Math.floor(cercanas * REGLAS.apoyoDefensivo);
-}
+const pactoDe = (tablero: Tablero, id: JugadorId) =>
+  tablero.pactos.find((p) => participa(p, id));
 
 /** Motivo por el que un pacto vigente impide el ataque, o null si no lo impide. */
 export function bloqueoPorPacto(
@@ -57,12 +31,12 @@ export function bloqueoPorPacto(
   defensor: JugadorId | null,
 ): ErrorMotor | null {
   if (defensor === null) return null;
-  const [pacto] = pactosEntre(tablero, atacante, defensor);
-  if (!pacto) return null;
+  const pacto = pactoDe(tablero, atacante);
+  if (!pacto || !participa(pacto, defensor)) return null;
   const { apodo } = jugadorDe(tablero, defensor);
   return error(
     'pactoVigente',
-    `Tienes ${NOMBRE[pacto.tipo]} con ${apodo}. Para atacar, antes tienes que romper el pacto.`,
+    `Tienes una alianza con ${apodo}. Para atacar, antes tienes que romperla.`,
   );
 }
 
@@ -72,19 +46,18 @@ function hayPactos(tablero: Tablero): boolean {
 }
 
 /**
- * Motivo por el que `yo` no puede firmar ahora ese pacto con `otro`, o null si puede. Se comprueba
+ * Motivo por el que `yo` no puede aliarse ahora con `otro`, o null si puede. Se comprueba
  * al proponer y al aceptar, y mira a las dos partes.
  */
 export function errorDeFirma(
   tablero: Tablero,
   yo: JugadorId,
   otro: JugadorId,
-  tipo: TipoPacto,
 ): ErrorMotor | null {
   if (!hayPactos(tablero)) {
-    return error('pactosNoDisponibles', 'Con dos jugadores no hay pactos.');
+    return error('pactosNoDisponibles', 'Con dos jugadores no hay alianzas.');
   }
-  if (yo === otro) return error('jugadorDesconocido', 'No puedes firmar un pacto contigo.');
+  if (yo === otro) return error('jugadorDesconocido', 'No puedes aliarte contigo.');
   const rival = buscarJugador(tablero, otro);
   if (!rival) return error('jugadorDesconocido', 'Ese jugador no está en la partida.');
   if (rival.eliminado) {
@@ -99,31 +72,26 @@ export function errorDeFirma(
   if (miVeto !== null) {
     return error(
       'pactosVetados',
-      `Has traicionado un pacto y no puedes firmar otro hasta que acabe la ronda ${miVeto}.`,
+      `Has traicionado una alianza y no puedes firmar otra hasta que acabe la ronda ${miVeto}.`,
     );
   }
   const suVeto = vetadoHasta(otro);
   if (suVeto !== null) {
     return error(
       'pactosVetados',
-      `${rival.apodo} ha traicionado un pacto y no puede firmar otro hasta que acabe la ronda ${suVeto}.`,
+      `${rival.apodo} ha traicionado una alianza y no puede firmar otra hasta que acabe la ronda ${suVeto}.`,
     );
   }
 
-  if (pactosEntre(tablero, yo, otro).some((p) => p.tipo === tipo)) {
-    return error('pactoDuplicado', `Ya tienes ${NOMBRE[tipo]} con ${rival.apodo}.`);
+  // Cada jugador solo puede tener una alianza.
+  const mio = pactoDe(tablero, yo);
+  if (mio) {
+    return participa(mio, otro)
+      ? error('pactoDuplicado', `Ya tienes una alianza con ${rival.apodo}.`)
+      : error('limitePactos', 'Ya tienes una alianza con otro jugador y solo puedes tener una.');
   }
-  const completo = (id: JugadorId) =>
-    tablero.pactos.filter((p) => p.tipo === tipo && participa(p, id)).length >=
-    REGLAS.maximoPorTipo;
-  if (completo(yo)) {
-    return error('limitePactos', `Ya tienes ${NOMBRE[tipo]} con otro jugador y no caben más.`);
-  }
-  if (completo(otro)) {
-    return error(
-      'limitePactos',
-      `${rival.apodo} ya tiene ${NOMBRE[tipo]} con otro jugador y no caben más.`,
-    );
+  if (pactoDe(tablero, otro)) {
+    return error('limitePactos', `${rival.apodo} ya tiene una alianza con otro jugador.`);
   }
   return null;
 }
@@ -135,7 +103,7 @@ export function errorDeFirma(
 export function retirarPropuestasImposibles(estado: EstadoPartida, eventos: Evento[]): void {
   retirarPropuestas(
     estado,
-    (p) => errorDeFirma(estado, p.para, p.de, p.tipo) !== null,
+    (p) => errorDeFirma(estado, p.para, p.de) !== null,
     eventos,
   );
 }

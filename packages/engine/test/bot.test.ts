@@ -1,19 +1,10 @@
-import { CONEXIONES, sonVecinos, type Accion } from '@fronteras/shared';
+import { MAPA, TERRITORIO_IDS, type EstadoPartida } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
-import {
-  con,
-  conJugador,
-  hacer,
-  idDe,
-  nueva,
-  reflejar,
-  reflejarEstado,
-  reparto,
-} from './ayudas';
+import { con, conJugador, hacer, idDe, nueva, reparto } from './ayudas';
 
-const decidir = (estado: ReturnType<typeof nueva>) =>
-  motor.elegirAccionBot(motor.vistaPara(estado, estado.turno.jugadorId));
+const decidir = (estado: EstadoPartida) =>
+  motor.elegirAccionBot(motor.vistaPara(estado, estado.turno.jugadorId), estado.semilla);
 
 describe('bot', () => {
   it('juega partidas completas con acciones válidas y sin eternizarse', () => {
@@ -24,80 +15,68 @@ describe('bot', () => {
         while (estado.fase === 'enCurso') {
           estado = hacer(estado, decidir(estado)).estado;
           expect(++pasos).toBeLessThan(2000);
+          for (const id of TERRITORIO_IDS) {
+            expect(estado.territorios[id].tropas).toBeGreaterThanOrEqual(MAPA[id].poblacion);
+          }
         }
         expect(estado.resultado).not.toBeNull();
       }
     }
   });
 
-  it('decide siempre lo mismo ante la misma vista', () => {
-    const vista = motor.vistaPara(nueva(4), nueva(4).turno.jugadorId);
-    expect(motor.elegirAccionBot(vista)).toEqual(motor.elegirAccionBot(structuredClone(vista)));
-  });
-
-  it('juega igual desde cualquier cuadrante', () => {
-    const reflejarAccion = (accion: Accion, reflejo: number): Accion => {
-      switch (accion.tipo) {
-        case 'mover':
-        case 'atacar':
-          return {
-            ...accion,
-            origen: reflejar(accion.origen, reflejo),
-            destino: reflejar(accion.destino, reflejo),
-          };
-        case 'reclutar':
-        case 'fortificar':
-          return { ...accion, territorio: reflejar(accion.territorio, reflejo) };
-        case 'terminarTurno':
-          return accion;
-      }
+  it('decide siempre lo mismo ante la misma vista y la misma semilla, pero cambia con ella', () => {
+    const jugar = (semilla: number) => {
+      // Mismo reparto de asientos: solo cambia la semilla que recibe el bot.
+      let estado = { ...nueva(4), semilla };
+      while (estado.fase === 'enCurso') estado = hacer(estado, decidir(estado)).estado;
+      return JSON.stringify(estado.territorios);
     };
-    for (const reflejo of [1, 2, 3]) {
-      // La prueba solo tiene sentido porque el mapa es simétrico.
-      for (const [a, b] of CONEXIONES) {
-        expect(sonVecinos(reflejar(a, reflejo), reflejar(b, reflejo))).toBe(true);
-      }
-      for (const cuantos of [2, 4]) {
-        let estado = nueva(cuantos, 11);
-        while (estado.fase === 'enCurso') {
-          const accion = decidir(estado);
-          // Quien ha perdido la capital en este turno no tiene un sitio de referencia.
-          const { capital } = estado.jugadores.find((j) => j.id === estado.turno.jugadorId)!;
-          if (capital) {
-            expect(decidir(reflejarEstado(estado, reflejo))).toEqual(
-              reflejarAccion(accion, reflejo),
-            );
-          }
-          estado = hacer(estado, accion).estado;
-        }
-      }
-    }
+    expect(jugar(1)).toBe(jugar(1));
+    expect(new Set([1, 2, 3, 4, 5].map(jugar)).size).toBe(5);
   });
 
-  const sinOro = () =>
-    conJugador(reparto(4, [['no-a', 'no-b'], ['ne-a'], ['so-a']]), 0, { oro: 0 });
+  const base = (porColocar = 0) =>
+    conJugador(reparto(4, [['no-a', 'no-b'], ['ne-a'], ['so-a']]), 0, { porColocar });
 
-  it('ocupa un neutral débil sin dejar su territorio por debajo de la guarnición', () => {
-    const estado = con(sinOro(), { 'no-a': { tropas: 14 }, 'no-d': { tropas: 2 } });
+  it('conquista cuando le llegan las tropas, mandando solo las necesarias', () => {
+    const estado = con(base(), { 'no-a': { tropas: 14 }, 'no-b': { tropas: 2 } });
+    // no-d cuesta 7. Desde no-a no hay otro enemigo: las 11 libres se adelantan.
+    expect(decidir(estado)).toEqual({
+      tipo: 'atacar',
+      origen: 'no-a',
+      destino: 'no-d',
+      tropas: 11,
+    });
+    const conMas = con(base(), { 'no-b': { tropas: 14 }, 'no-c': { tropas: 1 } });
+    expect(decidir(conMas)).toEqual({
+      tipo: 'atacar',
+      origen: 'no-b',
+      destino: 'no-c',
+      tropas: 2,
+    });
+  });
+
+  it('si le faltan tropas y las tiene por colocar, las coloca y ataca', () => {
+    // no-c cuesta 6 y no-b tiene 3 libres.
+    const estado = con(base(3), { 'no-a': { tropas: 3 }, 'no-e': { tropas: 30 } });
     const accion = decidir(estado);
-    expect(accion).toMatchObject({ tipo: 'atacar', origen: 'no-a', destino: 'no-d' });
-    expect(hacer(estado, accion).estado.territorios['no-a'].tropas).toBeGreaterThanOrEqual(3);
+    expect(accion).toEqual({ tipo: 'colocar', territorio: 'no-b', tropas: 3 });
+    expect(decidir(hacer(estado, accion).estado)).toMatchObject({
+      tipo: 'atacar',
+      destino: 'no-c',
+    });
   });
 
-  it('cubre primero las guarniciones', () => {
-    const estado = conJugador(con(sinOro(), { 'no-b': { tropas: 0 } }), 0, { oro: 20 });
-    expect(decidir(estado)).toEqual({ tipo: 'reclutar', territorio: 'no-b', tropas: 2 });
-    const pobre = conJugador(estado, 0, { oro: 0 });
-    expect(decidir(pobre)).toEqual({ tipo: 'mover', origen: 'no-a', destino: 'no-b', tropas: 2 });
-  });
-
-  it('termina el turno si no hay nada útil que hacer', () => {
-    expect(decidir(sinOro())).toEqual({ tipo: 'terminarTurno' });
+  it('coloca todo antes de terminar y termina si no hay nada útil que hacer', () => {
+    let estado = base(1);
+    expect(decidir(estado).tipo).toBe('colocar');
+    estado = con(base(), { 'no-a': { tropas: 3 }, 'no-b': { tropas: 2 } });
+    expect(decidir(estado)).toEqual({ tipo: 'terminarTurno' });
   });
 
   it('fuera de su turno solo propone terminar', () => {
     const estado = nueva(4);
     const vista = motor.vistaPara(estado, idDe(estado, 1));
-    expect(motor.elegirAccionBot(vista)).toEqual({ tipo: 'terminarTurno' });
+    expect(motor.elegirAccionBot(vista, 1)).toEqual({ tipo: 'terminarTurno' });
   });
 });

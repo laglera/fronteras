@@ -45,8 +45,9 @@ export function fronteras(vista: VistaPartida, a: JugadorId, b: JugadorId) {
 /** Juega un turno con las jugadas que haría un bot, pero dadas desde la interfaz. */
 export async function jugarTurno(p: Persona, maximo = 12): Promise<void> {
   await p.rechazarTodo();
+  const semilla = p.vista.turno.numero;
   for (let i = 0; i < maximo; i++) {
-    const accion = motor.elegirAccionBot(p.vista);
+    const accion = motor.elegirAccionBot(p.vista, semilla);
     if (accion.tipo === 'terminarTurno') break;
     await p.ordenar(accion);
     if (p.terminada) return;
@@ -108,12 +109,11 @@ export async function comprobarFinales(personas: readonly Persona[]): Promise<vo
           ? 'Has ganado'
           : `Gana ${apodo(resultado.ganador)}`,
     );
-    expect(final.filas.map((f) => [f[0], ...f.slice(-3)])).toEqual(
+    expect(final.filas.map((f) => [f[0], ...f.slice(-2)])).toEqual(
       resultado.clasificacion.map((c) => [
         apodo(c.jugadorId),
         String(c.territorios),
         String(c.tropas),
-        String(c.puntos),
       ]),
     );
     console.log(`  pantalla final de ${p.nombre}: ${final.titulo}. ${final.motivo}`);
@@ -125,7 +125,6 @@ export function comprobarLimpieza(personas: readonly Persona[]): void {
   for (const p of personas) {
     expect(p.fallos, `errores en la página de ${p.nombre}`).toEqual([]);
     expect(p.errores(), `órdenes rechazadas a ${p.nombre}`).toEqual([]);
-    const resultados = Object.groupBy(p.ataques, (a) => a.informe.resultado);
     const ordenes = Object.groupBy(p.enviados, (m) => m.accion?.tipo ?? m.t);
     console.log(
       `  ${p.nombre} ha enviado: ` +
@@ -134,10 +133,7 @@ export function comprobarLimpieza(personas: readonly Persona[]): void {
           .join(', '),
     );
     console.log(
-      `  ${p.nombre}: ${p.ataques.length} ataques ` +
-        `(${resultados.conquista?.length ?? 0} conquistas, ` +
-        `${resultados.victoriaSinOcupacion?.length ?? 0} victorias sin ocupar, ` +
-        `${resultados.derrota?.length ?? 0} derrotas); territorios elegidos ` +
+      `  ${p.nombre}: ${p.conquistas.length} conquistas; territorios elegidos ` +
         `${p.toques} veces tocando y ${p.porTeclado} con el teclado, ` +
         `con ${p.encuadres} cambios de encuadre del mapa; ` +
         `${new Set(p.avisosConsola).size} avisos distintos en la consola`,

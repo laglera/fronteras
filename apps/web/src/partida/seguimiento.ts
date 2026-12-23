@@ -1,14 +1,13 @@
 import {
   MAPA,
   type Evento,
-  type InformeCombate,
-  type TerritorioId,
+  type JugadorId,
   type VistaPartida,
 } from '@fronteras/shared';
 import { jugadorDe } from '../jugadores';
 import type { Jugada, ResultadoMapa } from '../mapa/Mapamundi';
 import type { EntradaCronica } from '../red/tipos';
-import { enumerar, pronombre, tropas } from '../textos';
+import { enumerar, tropas } from '../textos';
 
 /** Órdenes del turno en curso, si no lo juega quien mira la pantalla. La última, al final. */
 export function ordenesAjenas(
@@ -27,40 +26,28 @@ export function ordenesAjenas(
 /** Dónde ocurre una orden, para señalarla en el mapa. */
 export function jugadaDe(evento: Evento): Jugada | null {
   switch (evento.tipo) {
-    case 'combate': {
-      const { atacante, origen, destino } = evento.informe;
-      return { jugadorId: atacante, origen, destino };
-    }
+    case 'conquista':
     case 'movimiento':
       return { jugadorId: evento.jugadorId, origen: evento.origen, destino: evento.destino };
-    case 'reclutamiento':
-    case 'fortificacion':
+    case 'colocacion':
       return { jugadorId: evento.jugadorId, origen: null, destino: evento.territorio };
     default:
       return null;
   }
 }
 
-/** Resultado de un ataque propio, para enseñarlo junto al territorio. */
-export function resultadoDe(i: InformeCombate): ResultadoMapa {
-  const lo = pronombre(i.destino);
-  const { nombre } = MAPA[i.destino];
-  const faltaron = i.guarnicionNecesaria - i.supervivientes;
-  const { titulo, texto } = {
-    conquista: {
-      titulo: `Has conquistado ${nombre}`,
-      texto: `Pierdes ${tropas(i.bajasAtacante)}. ${i.supervivientes === 1 ? 'Queda' : 'Quedan'} ${i.supervivientes} allí.`,
-    },
-    victoriaSinOcupacion: {
-      titulo: `Has vencido, pero no te quedas ${nombre}`,
-      texto: `${faltaron === 1 ? 'Te faltó 1 tropa' : `Te faltaron ${faltaron} tropas`} para controlar${lo}.`,
-    },
-    derrota: {
-      titulo: `Te han rechazado en ${nombre}`,
-      texto: `Pierdes ${tropas(i.bajasAtacante)} y el defensor, ${i.bajasDefensor}.`,
-    },
-  }[i.resultado];
-  return { territorio: i.destino, titulo, texto, bueno: i.resultado === 'conquista' };
+/** Resultado de una conquista propia, para enseñarlo junto al territorio. */
+export function resultadoDe({
+  destino,
+  enviadas,
+  bajas,
+}: Extract<Evento, { tipo: 'conquista' }>): ResultadoMapa {
+  const quedan = enviadas - bajas;
+  return {
+    territorio: destino,
+    titulo: `Has conquistado ${MAPA[destino].nombre}`,
+    texto: `Pierdes ${tropas(bajas)}. ${quedan === 1 ? 'Queda' : 'Quedan'} ${quedan} allí.`,
+  };
 }
 
 /** Territorios que se nombran, como mucho, para que quepa en una línea. */
@@ -73,8 +60,8 @@ const listar = (partes: readonly string[]) =>
   );
 
 /**
- * Lo que me ha pasado desde que terminé mi turno anterior, con lo más grave primero, o null si no
- * ha pasado nada o ya he dado alguna orden en este.
+ * Lo que he perdido desde que terminé mi turno anterior, o null si no ha sido nada o ya he dado
+ * alguna orden en este.
  */
 export function resumenDe(cronica: readonly EntradaCronica[], vista: VistaPartida): string | null {
   const { yo } = vista;
@@ -86,43 +73,15 @@ export function resumenDe(cronica: readonly EntradaCronica[], vista: VistaPartid
     .findLastIndex(
       (e) => (e.tipo === 'turnoTerminado' || e.tipo === 'turnoIniciado') && e.jugadorId === yo,
     );
-
-  const nombre = (id: TerritorioId) => MAPA[id].nombre;
-  const perdidos = new Map<TerritorioId, string>();
-  const ataques: InformeCombate[] = [];
-  let capital: TerritorioId | null = null;
-  for (const e of eventos.slice(anterior + 1)) {
-    if (e.tipo === 'capitalPerdida' && e.jugadorId === yo) capital = e.territorio;
-    if (e.tipo === 'revuelta' && e.jugadorId === yo) perdidos.set(e.territorio, 'se ha rebelado');
-    if (e.tipo !== 'combate' || e.informe.defensor !== yo) continue;
-    if (e.informe.resultado === 'conquista')
-      perdidos.set(e.informe.destino, jugadorDe(vista, e.informe.atacante)?.apodo ?? '');
-    else ataques.push(e.informe);
-  }
-
-  const frases: string[] = [];
-  if (perdidos.size) {
-    const ordenados = [...perdidos].sort(([a], [b]) => Number(b === capital) - Number(a === capital));
-    const partes = ordenados.map(
-      ([id, causa]) => `${id === capital ? 'tu capital, ' : ''}${nombre(id)} (${causa})`,
-    );
-    frases.push(`Has perdido ${listar(partes)}.`);
-  }
-  // Lo que se ha perdido después de resistir ya está dicho.
-  const resistidos = ataques.filter((i) => !perdidos.has(i.destino));
-  const [peor] = resistidos.toSorted(
-    (a, b) => Number(b.resultado !== 'derrota') - Number(a.resultado !== 'derrota'),
-  );
-  const donde = [...new Set(resistidos.map((i) => i.destino))];
-  if (peor && donde.length === 1) {
-    const quien = jugadorDe(vista, peor.atacante)?.apodo ?? '';
-    const quedan = vista.territorios[peor.destino].tropas;
-    frases.push(
-      `${quien} te ha atacado en ${nombre(peor.destino)}: ${quedan === 1 ? 'queda 1 tropa' : `quedan ${quedan} tropas`}.`,
-    );
-  } else if (peor)
-    frases.push(
-      `Te han atacado en ${listar([peor.destino, ...donde.filter((id) => id !== peor.destino)].map(nombre))}.`,
-    );
-  return frases.join(' ') || null;
+  const conquistas = eventos.slice(anterior + 1).filter((e) => e.tipo === 'conquista');
+  const apodo = (id: JugadorId) => jugadorDe(vista, id)?.apodo ?? '';
+  const perdidos = conquistas
+    .filter((e) => e.defensor === yo)
+    .map(({ destino, jugadorId }) => {
+      // Si después se lo ha quitado otra persona, en el mapa ya se ve de otro color.
+      const ultima = conquistas.findLast((e) => e.destino === destino)!;
+      const ahora = ultima.jugadorId === jugadorId ? '' : `, ahora de ${apodo(ultima.jugadorId)}`;
+      return `${MAPA[destino].nombre} (${apodo(jugadorId)}${ahora})`;
+    });
+  return perdidos.length ? `Has perdido ${listar(perdidos)}.` : null;
 }

@@ -20,7 +20,7 @@ describe('situación', () => {
     mostrar(ESCENARIOS.miTurno);
     expect(screen.getByText('Tu turno')).toBeTruthy();
     expect(screen.getByRole('timer').textContent).toMatch(/^0:5\d$/);
-    for (const dato of ['Ronda', 'Oro']) expect(screen.getByText(dato)).toBeTruthy();
+    for (const dato of ['Ronda', 'Por colocar']) expect(screen.getByText(dato)).toBeTruthy();
     const jugadores = within(screen.getByRole('list', { name: 'Jugadores' }));
     expect(jugadores.getByRole('button', { name: /^triángulo: Tú, 5 territorios/ })).toBeTruthy();
     expect(
@@ -31,7 +31,7 @@ describe('situación', () => {
   it('en el turno de un bot cuenta lo que hace', () => {
     mostrar(ESCENARIOS.bot);
     expect(screen.getByText('Turno de Bruno')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /^Bruno ha atacado Egipto y Arabia/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Bruno ha conquistado Egipto y Arabia/ })).toBeTruthy();
     expect(screen.getByText('Juega Bruno')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Terminar/ })).toBeNull();
   });
@@ -40,7 +40,7 @@ describe('situación', () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(screen.getByRole('button', { name: /Crónica/ }));
     const panel = screen.getByRole('complementary', { name: 'Crónica' });
-    expect(within(panel).getByText(/Leo ha reclutado 2 tropas/)).toBeTruthy();
+    expect(within(panel).getByText(/Leo ha colocado 2 tropas/)).toBeTruthy();
     await usuario.keyboard('{Escape}');
     expect(screen.queryByRole('complementary')).toBeNull();
     await usuario.click(screen.getByRole('button', { name: /^círculo: Leo/ }));
@@ -59,48 +59,14 @@ describe('territorios', () => {
     expect(screen.getByRole('heading', { name: 'EE. UU. Este' })).toBeTruthy();
   });
 
-  it('en el turno ajeno se miran, con lo demás en «Más detalles»', async () => {
+  it('en el turno ajeno se miran, sin poder ordenar nada', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.turnoAjeno);
     await usuario.click(territorio('Canadá Oeste'));
-    expect(screen.getByText(/6 tropas · 14 de población/)).toBeTruthy();
-    expect(screen.queryByText('Guarnición')).toBeNull();
-    await usuario.click(screen.getByRole('button', { name: 'Más detalles' }));
-    const panel = within(screen.getByRole('complementary', { name: 'Canadá Oeste' }));
-    for (const dato of ['Tropas', 'Guarnición', 'Población', 'Lealtad', 'Milicia'])
-      expect(panel.getByText(dato)).toBeTruthy();
-    for (const dato of ['Suministro', 'Terreno', 'Fortificación'])
-      expect(panel.getByText(dato)).toBeTruthy();
-    await usuario.keyboard('{Escape}{Escape}');
+    expect(screen.getByText(/6 tropas · 3 de población/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Colocar/ })).toBeNull();
+    expect(document.querySelector('[data-coste]')).toBeNull();
+    await usuario.keyboard('{Escape}');
     expect(screen.queryByRole('heading', { name: 'Canadá Oeste' })).toBeNull();
     expect(acciones).not.toHaveBeenCalled();
-  });
-
-  it('«Detalles» se cierra al cambiar de orden y no vuelve solo', async () => {
-    const { usuario } = mostrar(ESCENARIOS.miTurno);
-    const panel = () => screen.queryByRole('complementary');
-    await usuario.click(territorio('Países Nórdicos'));
-    await usuario.click(screen.getByRole('button', { name: 'Detalles' }));
-    expect(panel()).toBeTruthy();
-    await usuario.click(territorio('Rusia'));
-    expect(panel()).toBeNull();
-    await usuario.click(screen.getByRole('button', { name: 'Detalles' }));
-    expect(panel()).toBeTruthy();
-    await usuario.click(screen.getByRole('button', { name: 'Cerrar la tarjeta' }));
-    expect(panel()).toBeNull();
-    await usuario.click(territorio('Rusia'));
-    expect(panel()).toBeNull();
-  });
-
-  it('avisa de los propios que tienen problemas', async () => {
-    const { usuario } = mostrar(ESCENARIOS.cerco);
-    const etiqueta = (nombre: string) => territorio(nombre).getAttribute('aria-label');
-    expect(etiqueta('Canadá Este')).toContain('faltan 2 tropas para controlarlo');
-    expect(etiqueta('EE. UU. Oeste')).toContain('a punto de rebelarse');
-    expect(etiqueta('Europa Occidental')).toContain('aislado de tu capital');
-    expect(etiqueta('Canadá Oeste')).not.toMatch(/falta|rebelarse|aislado/);
-    await usuario.click(territorio('Europa Occidental'));
-    expect(screen.getByText('Sin camino hasta tu capital, aquí no puedes reclutar.')).toBeTruthy();
-    await usuario.click(territorio('EE. UU. Oeste'));
-    expect(screen.getByText('A punto de rebelarse.')).toBeTruthy();
   });
 });

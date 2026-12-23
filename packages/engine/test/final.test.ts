@@ -11,8 +11,8 @@ describe('final inmediato', () => {
       con(reparto(4, [['no-a'], ['no-b'], ['so-a']]), { 'no-a': { tropas: 30 } }),
       atacarB,
     );
-    expect(tipos(eventos)).toEqual(['combate', 'capitalPerdida', 'jugadorEliminado']);
-    expect(estado.jugadores[1]).toMatchObject({ eliminado: true, capital: null });
+    expect(tipos(eventos)).toEqual(['conquista', 'jugadorEliminado']);
+    expect(estado.jugadores[1]).toMatchObject({ eliminado: true });
     expect(estado.fase).toBe('enCurso');
     // Ya no le toca, pero puede seguir mirando.
     expect(terminar(estado).estado.turno.jugadorId).toBe(idDe(estado, 2));
@@ -48,7 +48,7 @@ describe('final inmediato', () => {
   });
 });
 
-describe('final por puntos', () => {
+describe('final por rondas', () => {
   /** Cierra la ronda 10 con el reparto dado; juega el último asiento. */
   function ultimaRonda(duenos: TerritorioId[][], cambios: Parameters<typeof con>[1] = {}) {
     const estado = con(reparto(duenos.length, duenos), cambios);
@@ -57,15 +57,15 @@ describe('final por puntos', () => {
     return terminar(estado).estado;
   }
 
-  it('suma 3 por territorio y 1 por cada 3 de población', () => {
-    const fin = ultimaRonda([['no-a'], ['ne-a', 'ne-b']]);
+  it('gana quien tenga más territorios, aunque tenga menos tropas', () => {
+    const fin = ultimaRonda([['no-a'], ['ne-a', 'ne-b']], { 'no-a': { tropas: 50 } });
     expect(fin).toMatchObject({ fase: 'terminada', ronda: 10 });
     expect(fin.resultado).toEqual({
       ganador: idDe(fin, 1),
-      motivo: 'puntos',
+      motivo: 'rondas',
       clasificacion: [
-        { jugadorId: idDe(fin, 1), puntos: 12, territorios: 2, tropas: 10 },
-        { jugadorId: idDe(fin, 0), puntos: 7, territorios: 1, tropas: 5 },
+        { jugadorId: idDe(fin, 1), territorios: 2, tropas: 10 },
+        { jugadorId: idDe(fin, 0), territorios: 1, tropas: 50 },
       ],
     });
   });
@@ -78,17 +78,7 @@ describe('final por puntos', () => {
     expect(terminar(diez).estado.fase).toBe('enCurso');
   });
 
-  it('desempata por territorios', () => {
-    const fin = ultimaRonda([['no-a'], ['ne-a', 'ne-b']], {
-      'no-a': { poblacion: 15, tropas: 50 }, // 3 + 5
-      'ne-a': { poblacion: 3 },
-      'ne-b': { poblacion: 3 }, // 6 + 2
-    });
-    expect(fin.resultado).toMatchObject({ ganador: idDe(fin, 1), motivo: 'puntos' });
-    expect(fin.resultado?.clasificacion.map((c) => c.puntos)).toEqual([8, 8]);
-  });
-
-  it('después, por tropas', () => {
+  it('desempata por tropas', () => {
     const fin = ultimaRonda([['no-a'], ['ne-a']], { 'ne-a': { tropas: 6 } });
     expect(fin.resultado?.ganador).toBe(idDe(fin, 1));
   });

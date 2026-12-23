@@ -2,18 +2,10 @@ import { MAPA, type Accion, type TerritorioId, type VistaPartida } from '@fronte
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useConsultas } from '../motor/consultas';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
+import { jugadorDe } from '../jugadores';
 import { tropas } from '../textos';
-import {
-  conquistables,
-  opcionesPropias,
-  planesContra,
-  reclutables,
-  type Opciones,
-  type Plan,
-} from './ordenes';
+import { conquistables, opcionesPropias, planesContra, type Opciones, type Plan } from './ordenes';
 
-/** Con menos tropas por comprar que estas, terminar el turno no pregunta nada. */
-const OLVIDO_MINIMO = 3;
 /** Tras dar una orden, el segundo toque de un doble clic caería en el mapa o en «Terminar turno». */
 const PAUSA_ORDEN_MS = 500;
 
@@ -24,7 +16,7 @@ interface Envio {
   numero: number;
   /** Acciones cumplidas antes de enviarla. */
   cumplidas: number;
-  /** El ataque para el que se recluta. */
+  /** El ataque para el que se colocan tropas. */
   luego: Accion | null;
 }
 
@@ -38,7 +30,7 @@ interface EstadoTurno {
   /** null: la cantidad propuesta. */
   cantidad: number | null;
   nota: string | null;
-  /** Se ha pedido terminar el turno con mucho oro sin gastar. */
+  /** Se ha pedido terminar el turno con tropas sin colocar. */
   dudando: boolean;
   envio: Envio | null;
 }
@@ -79,28 +71,11 @@ function ordenDe(
     return { tipo: 'mover', origen: desde, destino, destinos, maximo };
   }
   const propias = opciones.get(elegido);
-  if (propias) return { tipo: 'propio', id: elegido, maximo: propias.reclutar.maximo };
+  if (propias) return { tipo: 'propio', id: elegido, maximo: propias.colocar.maximo };
   const plan = planes.find((p) => p.origen === desde) ?? planes[0];
   return plan
-    ? { tipo: 'atacar', id: elegido, plan, planes, maximo: plan.libres }
+    ? { tipo: 'atacar', id: elegido, plan, planes, maximo: plan.maximo }
     : { tipo: 'ajeno', id: elegido };
-}
-
-/** Cantidad que se propone, para que lo normal sea confirmar sin tocarla. */
-function propuesta(orden: Orden | null, vista: VistaPartida): number {
-  switch (orden?.tipo) {
-    case 'propio':
-      return orden.maximo;
-    case 'atacar':
-      return orden.plan.alcance === 'ya' ? orden.plan.tropas : orden.maximo;
-    case 'mover': {
-      // Lo que sobra, para no perder el control del origen sin querer.
-      const t = vista.territorios[orden.origen];
-      return Math.max(1, t.tropas - t.guarnicion);
-    }
-    default:
-      return 0;
-  }
 }
 
 export type Turno = ReturnType<typeof useTurno>;
@@ -128,19 +103,22 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
   const ocupado = estado.conexion !== 'conectado' || pendiente || envio !== null;
 
   const alcanzables = useMemo(
-    () => (mio ? conquistables(consultas, vista, opciones) : new Set<TerritorioId>()),
-    [mio, consultas, vista, opciones],
+    () => (mio ? conquistables(opciones) : new Set<TerritorioId>()),
+    [mio, opciones],
   );
   const orden = useMemo(() => {
     if (!mio || !elegido) return null;
-    const planes = opciones.has(elegido) ? [] : planesContra(consultas, vista, opciones, elegido);
+    const planes = opciones.has(elegido) ? [] : planesContra(opciones, elegido);
     return ordenDe(turno, opciones, planes);
     // De todo el turno, solo importa lo que se ha tocado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mio, elegido, desde, turno.moviendo, consultas, vista, opciones]);
+  }, [mio, elegido, desde, turno.moviendo, opciones]);
   const maximo = orden && 'maximo' in orden ? orden.maximo : 0;
-  const cantidad = Math.min(maximo, turno.cantidad ?? propuesta(orden, vista));
-  const porReclutar = useMemo(() => reclutables(vista, opciones), [vista, opciones]);
+  const minimo = orden?.tipo === 'atacar' ? orden.plan.coste : 1;
+  // Se propone lo que cuesta conquistar o, si no se ataca, todo lo que se puede.
+  const propuesta = orden?.tipo === 'atacar' ? minimo : maximo;
+  const cantidad = Math.min(maximo, Math.max(minimo, turno.cantidad ?? propuesta));
+  const porColocar = mio ? (jugadorDe(vista, vista.yo)?.porColocar ?? 0) : 0;
 
   // ---------- Envíos ----------
 
@@ -187,8 +165,8 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     opciones,
     /** Lo que se puede conquistar ahora mismo. */
     alcanzables,
-    /** Tropas que el oro permite reclutar todavía. */
-    porReclutar,
+    /** Tropas recibidas en este turno que aún no están en ningún territorio. */
+    porColocar,
     nota: turno.nota,
     dudando: turno.dudando,
     cantidad,
@@ -199,16 +177,14 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     alCantidad: (n: number) => cambiar({ cantidad: n }),
     /** Cambia el territorio desde el que se ataca. */
     atacarDesde: (origen: TerritorioId) => cambiar({ desde: origen, cantidad: null }),
-    reclutar: (territorio: TerritorioId, n: number) =>
-      lanzar({ tipo: 'reclutar', territorio, tropas: n }),
-    fortificar: (territorio: TerritorioId) => lanzar({ tipo: 'fortificar', territorio }),
-    atacar: ({ origen, destino }: Plan, n: number) =>
-      lanzar({ tipo: 'atacar', origen, destino, tropas: n }),
-    reclutarYAtacar: ({ origen, destino, reclutar, tropas: n }: Plan) =>
-      lanzar(
-        { tipo: 'reclutar', territorio: origen, tropas: reclutar },
-        { tipo: 'atacar', origen, destino, tropas: n },
-      ),
+    colocar: (territorio: TerritorioId) =>
+      lanzar({ tipo: 'colocar', territorio, tropas: cantidad }),
+    /** Conquista, colocando antes en el origen las tropas que falten. */
+    conquistar: ({ origen, destino, libres }: Plan) => {
+      const ataque = { tipo: 'atacar', origen, destino, tropas: cantidad } as const;
+      if (cantidad <= libres) lanzar(ataque);
+      else lanzar({ tipo: 'colocar', territorio: origen, tropas: cantidad - libres }, ataque);
+    },
     /** Pasa a elegir en el mapa adónde van las tropas de un territorio. */
     empezarAMover: (origen: TerritorioId) =>
       cambiar({ ...NADA, elegido: origen, desde: origen, moviendo: true }),
@@ -216,7 +192,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
       lanzar({ tipo: 'mover', origen, destino, tropas: cantidad }),
     terminar: () => {
       if (dobleClic()) return;
-      if (!turno.dudando && porReclutar >= OLVIDO_MINIMO) cambiar({ ...NADA, dudando: true });
+      if (!turno.dudando && porColocar > 0) cambiar({ ...NADA, dudando: true });
       else lanzar({ tipo: 'terminarTurno' });
     },
     /** Deshace lo último que se eligió. Devuelve false si no había nada. */
@@ -236,7 +212,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
 }
 
 function notaDeFallo(accion: Accion, luego: Accion | null): string | null {
-  if (accion.tipo !== 'reclutar') return null;
-  const inicio = `No se ha podido reclutar ${tropas(accion.tropas)} en ${MAPA[accion.territorio].nombre}`;
+  if (accion.tipo !== 'colocar') return null;
+  const inicio = `No se han podido colocar ${tropas(accion.tropas)} en ${MAPA[accion.territorio].nombre}`;
   return luego ? `${inicio}, así que no se ha atacado.` : `${inicio}.`;
 }

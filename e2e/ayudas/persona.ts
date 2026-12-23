@@ -2,21 +2,19 @@ import {
   MAPA,
   TERRITORIO_IDS,
   type Accion,
-  type InformeCombate,
   type JugadorId,
   type TerritorioId,
-  type TipoPacto,
 } from '@fronteras/shared';
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { Buzon } from './buzon';
 import {
-  comprobarAnuncio,
-  esperadoContra,
-  porReclutar,
-  previaDe,
+  conquistasPosibles,
+  fraseEsperada,
+  porColocar,
   resultadoEsperado,
   type Ataque,
-} from './pronostico';
+  type Conquista,
+} from './conquistas';
 
 export const ESCRITORIO = { viewport: { width: 1440, height: 900 } };
 export const MOVIL = {
@@ -27,10 +25,6 @@ export const MOVIL = {
 };
 
 type AccionDe<T extends Accion['tipo']> = Extract<Accion, { tipo: T }>;
-export const NOMBRE_PACTO: Record<TipoPacto, string> = {
-  noAgresion: 'no agresión',
-  alianza: 'alianza',
-};
 
 /**
  * Un botón que cambia de función ignora medio segundo los toques, para que un doble clic no haga
@@ -45,9 +39,10 @@ const DEDO = 44;
 const CAPTURAS = process.env.CAPTURAS ?? 'capturas';
 
 /** Botones que dan una orden: mientras se espera la respuesta están desactivados. */
-const PRINCIPAL = /^(Reclutar \d|Atacar con|Mover \d+$|Terminar turno$)/;
-/** Con menos tropas por comprar, terminar no pregunta nada. */
-const OLVIDO_MINIMO = 3;
+const PRINCIPAL = /^(Colocar \d|Conquistar$|Mover \d+$|Terminar turno$)/;
+
+/** El botón que empieza un movimiento. */
+export const MOVER = /^Mover tropas a otro territorio tuyo/;
 
 const literal = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -63,7 +58,7 @@ export class Persona extends Buzon {
   /** Veces que ha habido que cambiar el encuadre del mapa para encontrar un territorio. */
   encuadres = 0;
   toques = 0;
-  readonly ataques: { anuncio: string; informe: InformeCombate }[] = [];
+  readonly conquistas: Conquista[] = [];
   /** Cuándo pudo cambiar por última vez la función de un botón ya pulsado. */
   #cambioDeBoton = 0;
 
@@ -346,10 +341,8 @@ export class Persona extends Buzon {
     switch (accion.tipo) {
       case 'terminarTurno':
         return this.terminarTurno();
-      case 'reclutar':
-        return this.reclutar(accion.territorio, accion.tropas);
-      case 'fortificar':
-        return this.fortificar(accion.territorio);
+      case 'colocar':
+        return this.colocar(accion.territorio, accion.tropas);
       case 'mover':
         return this.mover(accion);
       case 'atacar':
@@ -357,21 +350,16 @@ export class Persona extends Buzon {
     }
   }
 
-  async reclutar(territorio: TerritorioId, tropas: number): Promise<void> {
+  async colocar(territorio: TerritorioId, tropas: number): Promise<void> {
     await this.elegir(territorio);
     await this.poner(tropas);
-    await this.#ordenarCon(new RegExp(`^Reclutar ${tropas} \\d+ de oro$`));
-  }
-
-  async fortificar(territorio: TerritorioId): Promise<void> {
-    await this.elegir(territorio);
-    await this.#ordenarCon(/^Fortificar \d+ de oro$/);
+    await this.#ordenarCon(`Colocar ${tropas}`);
   }
 
   /** Llega hasta el botón que mueve las tropas, sin pulsarlo. */
   async prepararMovimiento({ origen, destino, tropas }: AccionDe<'mover'>): Promise<void> {
     await this.elegir(origen);
-    await this.pulsarOrden(/^Mover tropas/);
+    await this.pulsarOrden(MOVER);
     await this.tocarTerritorio(destino);
     await this.poner(tropas);
     await expect(this.boton(`Mover ${tropas}`)).toBeEnabled();
@@ -383,36 +371,36 @@ export class Persona extends Buzon {
   }
 
   /**
-   * Llega hasta el botón que ataca, sin pulsarlo. Si con lo que hay no basta para conquistar, la
-   * tarjeta solo deja enviarlo todo: devuelve el ataque que se dará y lo que se anuncia de él.
+   * Llega hasta el botón que conquista, sin pulsarlo, y comprueba el precio que se anuncia. Si las
+   * tropas del origen no bastan, el mismo botón coloca antes las que faltan.
    */
-  async prepararAtaque({ origen, destino, tropas }: Omit<Ataque, 'tipo'>) {
+  async prepararConquista({ origen, destino, tropas }: Omit<Ataque, 'tipo'>) {
+    const opcion = conquistasPosibles(this.vista).find(
+      (o) => o.origen === origen && o.destino === destino,
+    );
+    if (!opcion) throw new Error(`No se puede conquistar ${destino} desde ${origen}.`);
     await this.elegir(destino);
     const desde = this.tarjeta.getByRole('combobox', { name: 'Desde' });
     if ((await desde.count()) && (await desde.inputValue()) !== origen) await desde.selectOption(origen);
-    const { alcance, libres } = esperadoContra(this.vista, origen, destino)!;
-    const elige = alcance === 'ya' || alcance === 'suerte';
-    if (elige) await this.poner(tropas);
-    const enviadas = elige ? tropas : libres;
-    const boton = this.boton(new RegExp(`^Atacar con ${enviadas}\\b`));
-    await expect(boton).toBeEnabled();
-    const anuncio = elige
-      ? await this.frase.innerText()
-      : (await boton.innerText()).split('\n').at(-1)!;
-    const accion: Ataque = { tipo: 'atacar', origen, destino, tropas: enviadas };
-    return { accion, boton: `Atacar con ${enviadas}`, anuncio: anuncio.split('\n')[0]! };
+    await expect(this.frase).toHaveText(fraseEsperada(this.vista, opcion));
+    // Se propone lo que cuesta. Si no se puede enviar más, no hay nada que elegir.
+    if (opcion.maximo > opcion.coste) await this.poner(tropas);
+    const faltan = Math.max(0, tropas - opcion.libres);
+    const boton = faltan ? `Colocar ${faltan} y conquistar` : 'Conquistar';
+    await expect(this.boton(boton)).toBeEnabled();
+    return { boton, ordenes: faltan ? 2 : 1 };
   }
 
-  /** Lo que se anuncia y el resultado que se enseña tienen que ser lo que ocurre. */
+  /** Lo que se anuncia tiene que ser lo que ocurre. */
   async atacar(pedido: Omit<Ataque, 'tipo'>): Promise<void> {
-    const { accion, boton, anuncio } = await this.prepararAtaque(pedido);
-    const previa = previaDe(this.vista, accion);
-    const desde = await this.#ordenarCon(new RegExp(`^${boton}\\b`));
-    const informe = this.ultimoCombate(desde);
-    this.ataques.push({ anuncio, informe });
-    comprobarAnuncio(anuncio, accion.destino, previa, informe);
+    const { boton, ordenes } = await this.prepararConquista(pedido);
+    const desde = await this.#ordenarCon(boton, ordenes);
+    const conquista = this.ultimaConquista(desde);
+    this.conquistas.push(conquista);
+    const { origen, destino, tropas } = pedido;
+    expect(conquista).toMatchObject({ origen, destino, enviadas: tropas });
     if (this.terminada) return;
-    await this.comprobarResultado(informe);
+    await this.comprobarResultado(conquista);
     await expect(this.tarjeta).toHaveCount(0);
   }
 
@@ -426,30 +414,30 @@ export class Persona extends Buzon {
   }
 
   /** El resultado se lee en el mapa sin tener que abrir ni cerrar nada. */
-  async comprobarResultado(informe: InformeCombate): Promise<void> {
-    const { titulo, texto } = resultadoEsperado(informe);
+  async comprobarResultado(conquista: Conquista): Promise<void> {
+    const { titulo, texto } = resultadoEsperado(conquista);
     await expect(this.mapa.getByText(titulo, { exact: true })).toBeVisible();
-    await expect(this.mapa.getByText(texto)).toBeVisible();
+    await expect(this.mapa.getByText(texto, { exact: true })).toBeVisible();
   }
 
-  ultimoCombate(desde: number): InformeCombate {
-    const combate = this.eventos(desde).findLast(
-      (e) => e.tipo === 'combate' && e.informe.atacante === this.jugadorId,
+  ultimaConquista(desde: number): Conquista {
+    const evento = this.eventos(desde).findLast(
+      (e) => e.tipo === 'conquista' && e.jugadorId === this.jugadorId,
     );
-    if (combate?.tipo !== 'combate') throw new Error('Se ha atacado y no hay informe del combate.');
-    return combate.informe;
+    if (evento?.tipo !== 'conquista') throw new Error('Se ha atacado y no consta la conquista.');
+    return evento;
   }
 
-  /** Con oro para varias tropas, la barra lo recuerda antes y hay que decir que sí. */
+  /** Con tropas sin colocar, la barra lo recuerda antes y hay que decir que sí. */
   async terminarTurno(): Promise<void> {
     if (this.movil && (await this.tarjeta.isVisible())) await this.cerrarTarjeta();
-    const quedan = porReclutar(this.vista);
-    if (quedan >= OLVIDO_MINIMO) {
+    const quedan = porColocar(this.vista);
+    if (quedan) {
       await this.pulsarOrden('Terminar turno');
       this.anotarCambio();
-      const { oro } = this.jugador(this.jugadorId!);
+      await expect(this.boton('Terminar igualmente')).toBeVisible();
       await expect(this.titular).toHaveText(
-        `Te quedan ${oro} de oro: puedes reclutar ${quedan} tropas.`,
+        `Te ${quedan === 1 ? 'queda 1 tropa' : `quedan ${quedan} tropas`} por colocar.`,
       );
       await this.#ordenarCon('Terminar igualmente');
     } else await this.#ordenarCon('Terminar turno');
@@ -472,14 +460,14 @@ export class Persona extends Buzon {
     this.anotarCambio();
   }
 
-  // ---------- Pactos ----------
+  // ---------- Alianzas ----------
 
-  async abrirPactos(): Promise<Locator> {
-    const panel = this.panel('Pactos');
+  async abrirAlianzas(): Promise<Locator> {
+    const panel = this.panel('Alianzas');
     if (!(await panel.isVisible())) {
       // En un móvil, la tarjeta ocupa el sitio de la barra.
       if (this.movil && (await this.tarjeta.isVisible())) await this.cerrarTarjeta();
-      await this.pulsar(this.boton(/^Pactos/));
+      await this.pulsar(this.boton(/^Alianzas/));
       await panel.waitFor();
     }
     return panel;
@@ -490,19 +478,17 @@ export class Persona extends Buzon {
     await expect(this.panel(nombre)).toHaveCount(0);
   }
 
-  /** Apartado de un rival en el panel de pactos, que debe estar abierto. */
+  /** Apartado de un rival en el panel de alianzas, que debe estar abierto. */
   rival(apodo: string): Locator {
-    return this.panel('Pactos')
+    return this.panel('Alianzas')
       .getByRole('listitem')
       .filter({ has: this.page.getByRole('heading', { name: apodo }) });
   }
 
-  async proponer(a: string, tipo: TipoPacto): Promise<void> {
-    await this.abrirPactos();
+  async proponer(a: string): Promise<void> {
+    await this.abrirAlianzas();
     const desde = this.mensajes.length;
-    await this.pulsar(
-      this.rival(a).getByRole('button', { name: `Proponer ${NOMBRE_PACTO[tipo]}` }),
-    );
+    await this.pulsar(this.rival(a).getByRole('button', { name: 'Proponer alianza' }));
     await this.esperarAplicadas(desde);
     await expect(this.rival(a)).toContainText('espera su respuesta');
   }
@@ -515,11 +501,11 @@ export class Persona extends Buzon {
     const deId = this.vista.jugadores.find((j) => j.apodo === de)!.id;
     await this.esperar(`la propuesta de ${de}`, () => this.#recibidas().some((p) => p.de === deId));
     if (this.movil && this.leToca) {
-      const anuncio = this.page.getByRole('button', { name: /^(Propuesta de pacto|\d+ propuestas)$/ });
+      const anuncio = this.page.getByRole('button', { name: /^(Propuesta de alianza|\d+ propuestas)$/ });
       await this.pulsar(anuncio);
       if (foto) await this.foto(foto);
       await this.#contestar(this.rival(de).getByRole('button', { name: respuesta }).first());
-      return this.cerrarPanel('Pactos');
+      return this.cerrarPanel('Alianzas');
     }
     const aviso = this.page.getByRole('region', { name: 'Propuesta recibida' });
     // Solo se ve la más antigua: antes hay que apartar las de los demás.

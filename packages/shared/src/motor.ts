@@ -1,6 +1,6 @@
 import type { Accion, OperacionDiplomatica } from './acciones';
 import type { ErrorMotor } from './errores';
-import type { EstadoPartida, JugadorId, Prevision, Tablero, VistaPartida } from './estado';
+import type { EstadoPartida, JugadorId, Tablero, VistaPartida } from './estado';
 import type { Evento } from './eventos';
 import type { TerritorioId } from './mapa';
 
@@ -35,41 +35,14 @@ export interface Fallo {
 
 export type ResultadoMotor = Exito | Fallo;
 
-export type Certeza = 'imposible' | 'posible' | 'segura';
-
-export interface VistaPreviaCombate {
-  enviadas: number;
-  /** Rangos de A y D según el azar. */
-  ataque: { min: number; max: number };
-  defensa: { min: number; max: number };
-  tropasDefensoras: number;
-  milicia: number;
-  apoyoAliado: number;
-  defensaTerreno: number;
-  defensaFortificacion: number;
-  conSuministro: boolean;
-  /** ¿Puede ganar la batalla? */
-  victoria: Certeza;
-  probabilidadVictoria: number;
-  /** ¿Puede ganar y además controlar a la población? */
-  ocupacion: Certeza;
-  probabilidadOcupacion: number;
-  guarnicionNecesaria: number;
-  /** Supervivientes si gana; null si no puede ganar. */
-  supervivientes: { min: number; max: number } | null;
-  /** Menor número de tropas que asegura la ocupación, aunque no las tenga. */
-  tropasParaOcupacionSegura: number;
-}
-
 /** `motivo` explica por qué la opción no está disponible; null si lo está. */
 export interface OpcionesTerritorio {
-  reclutar: { maximo: number; motivo: ErrorMotor | null };
-  fortificar: { coste: number; motivo: ErrorMotor | null };
+  colocar: { maximo: number; motivo: ErrorMotor | null };
   mover: { maximo: number; destinos: TerritorioId[]; motivo: ErrorMotor | null };
   atacar: {
     maximo: number;
-    /** Todos los vecinos no propios, también los que no se pueden atacar y por qué. */
-    destinos: { territorio: TerritorioId; motivo: ErrorMotor | null }[];
+    /** Todos los vecinos no propios, también los que ahora no se pueden atacar y por qué. */
+    destinos: { territorio: TerritorioId; coste: number; motivo: ErrorMotor | null }[];
     motivo: ErrorMotor | null;
   };
 }
@@ -101,18 +74,8 @@ export interface Motor {
   /** Quita los eventos privados que no son de este jugador. */
   eventosPara(eventos: readonly Evento[], jugadorId: JugadorId): Evento[];
 
-  /**
-   * Lo que pasará al empezar el próximo turno del jugador si el tablero sigue así. Acepta tableros
-   * hipotéticos, por ejemplo con tropas aún sin reclutar.
-   */
-  prever(tablero: Tablero, jugadorId: JugadorId): Prevision;
-
-  /** Usa las mismas fórmulas que el combate real. */
-  vistaPreviaCombate(
-    tablero: Tablero,
-    jugadorId: JugadorId,
-    ataque: { origen: TerritorioId; destino: TerritorioId; tropas: number },
-  ): { ok: true; previa: VistaPreviaCombate } | Fallo;
+  /** Tropas que hay que enviar para conquistar un territorio: las que lo defienden más su población. */
+  coste(tablero: Tablero, territorio: TerritorioId): number;
 
   /** Qué puede hacer el jugador ahora mismo desde un territorio. */
   opcionesTerritorio(
@@ -123,14 +86,15 @@ export interface Motor {
 
   /**
    * Siguiente acción del bot, que siempre es válida. Acaba devolviendo `terminarTurno`. Recibe
-   * la vista para que no pueda usar información oculta.
+   * la vista para que no pueda usar información oculta, y la semilla de la partida para no jugar
+   * siempre igual.
    */
-  elegirAccionBot(vista: VistaPartida): Accion;
+  elegirAccionBot(vista: VistaPartida, semilla: number): Accion;
 
   /**
    * Operación diplomática que quiere hacer el bot, siempre válida, o null si ninguna. El servidor
    * pregunta al empezar el turno del bot y cuando recibe una propuesta, y repite hasta recibir
    * null, así que nunca debe entrar en un bucle.
    */
-  elegirDiplomaciaBot(vista: VistaPartida): OperacionDiplomatica | null;
+  elegirDiplomaciaBot(vista: VistaPartida, semilla: number): OperacionDiplomatica | null;
 }

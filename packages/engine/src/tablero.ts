@@ -1,36 +1,23 @@
 import {
   BALANCE,
+  MAPA,
   TERRITORIO_IDS,
   type EstadoPartida,
   type Jugador,
   type JugadorId,
   type Tablero,
   type Territorio,
+  type TerritorioId,
 } from '@fronteras/shared';
 
-type ConPoblacion = Pick<Territorio, 'poblacion'>;
-type ConLealtad = Pick<Territorio, 'poblacion' | 'lealtad'>;
-
-/** Tropas mínimas para controlar a la población. */
-export function guarnicion({ poblacion }: ConPoblacion): number {
-  return Math.max(1, Math.ceil(poblacion / BALANCE.poblacion.divisorGuarnicion));
+/** Tropas que pueden mover o atacar: ni agotadas ni las que controlan a la población. */
+export function tropasDisponibles({ id, tropas, agotadas }: Territorio): number {
+  return Math.max(0, Math.min(tropas - agotadas, tropas - MAPA[id].poblacion));
 }
 
-export function milicia({ poblacion, lealtad }: ConLealtad): number {
-  return Math.floor((poblacion * lealtad) / BALANCE.poblacion.divisorMilicia);
-}
-
-export function oroPorTurno({ poblacion, lealtad }: ConLealtad): number {
-  return Math.floor((poblacion * lealtad) / BALANCE.poblacion.divisorOro);
-}
-
-export function limitarLealtad(lealtad: number): number {
-  return Math.min(BALANCE.lealtad.maxima, Math.max(0, lealtad));
-}
-
-/** Tropas que pueden mover o atacar: ni agotadas ni la que debe quedarse. */
-export function tropasDisponibles({ tropas, agotadas }: Territorio): number {
-  return Math.max(0, Math.min(tropas - agotadas, tropas - BALANCE.combate.tropasMinimasEnOrigen));
+/** Tropas que hay que enviar para vencer a las que defienden y controlar a la población. */
+export function coste(tablero: Tablero, id: TerritorioId): number {
+  return tablero.territorios[id].tropas + MAPA[id].poblacion;
 }
 
 export function buscarJugador(tablero: Tablero, id: JugadorId): Jugador | undefined {
@@ -52,19 +39,17 @@ export function territoriosDe(tablero: Tablero, id: JugadorId): Territorio[] {
 export interface Recuento {
   territorios: number;
   tropas: number;
-  poblacion: number;
-  puntos: number;
+  /** Las que recibe al empezar cada turno. */
+  tropasPorTurno: number;
 }
 
 export function recuento(tablero: Tablero, id: JugadorId): Recuento {
   const propios = territoriosDe(tablero, id);
-  const poblacion = propios.reduce((suma, t) => suma + t.poblacion, 0);
-  const { puntosPorTerritorio, divisorPuntosPoblacion } = BALANCE.partida;
+  const poblacion = propios.reduce((suma, t) => suma + MAPA[t.id].poblacion, 0);
   return {
     territorios: propios.length,
     tropas: propios.reduce((suma, t) => suma + t.tropas, 0),
-    poblacion,
-    puntos: puntosPorTerritorio * propios.length + Math.floor(poblacion / divisorPuntosPoblacion),
+    tropasPorTurno: Math.floor(poblacion / BALANCE.turno.poblacionPorTropa),
   };
 }
 
@@ -87,7 +72,6 @@ export function clonarEstado(estado: EstadoPartida): EstadoPartida {
   return {
     ...clonarTablero(estado),
     semilla: estado.semilla,
-    azar: estado.azar,
     propuestas: estado.propuestas.map((p) => ({ ...p })),
     siguienteId: estado.siguienteId,
   };

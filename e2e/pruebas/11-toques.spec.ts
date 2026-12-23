@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
+import { frontera, porColocar } from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
-import { frontera } from '../ayudas/pronostico';
 import { test } from '../ayudas/prueba';
 
 declare global {
@@ -22,7 +22,7 @@ for (const [aparato, opciones] of [
   ['escritorio', ESCRITORIO],
   ['un móvil', MOVIL],
 ] as const) {
-  test(`reclutar cuesta 2 toques y conquistar, otros 2, en ${aparato}`, async ({ browser }) => {
+  test(`colocar tropas cuesta 2 toques y conquistar, otros 2, en ${aparato}`, async ({ browser }) => {
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await ana.page.addInitScript(() => {
       window.toquesReales = 0;
@@ -30,28 +30,28 @@ for (const [aparato, opciones] of [
     });
     await empezarPartida([ana], 3);
     await ana.esperarTurno();
-    const origen = frontera(ana);
     // Es la primera partida: el aviso sigue puesto y no debe costar toques.
     await expect(ana.page.getByRole('button', { name: 'Entendido' })).toBeVisible();
 
     await contar(ana);
-    // Todas las que caben, que es lo que se propone.
-    await ana.elegir(origen);
-    await ana.pulsarOrden(/^Reclutar \d+ \d+ de oro$/);
-    await expect.poll(() => ana.vista.territorios[origen].reclutadasEsteTurno).toBeGreaterThan(0);
+    // Todas las que quedan, que es lo que se propone.
+    await ana.elegir(frontera(ana));
+    await ana.pulsarOrden(/^Colocar \d+$/);
+    await expect.poll(() => porColocar(ana.vista)).toBe(0);
     ana.anotarCambio();
-    const reclutar = await contar(ana);
-    await ana.foto(`toques-tras-reclutar-${ana.movil ? 'movil' : 'escritorio'}`);
+    const colocar = await contar(ana);
+    await ana.foto(`toques-tras-colocar-${ana.movil ? 'movil' : 'escritorio'}`);
 
+    // Lo que se propone es el precio justo.
     const destino = (await ana.activos())[0]!;
     await ana.elegir(destino);
-    await ana.pulsarOrden(/^Atacar con \d+$|^Reclutar \d+ y atacar/);
+    await ana.pulsarOrden('Conquistar');
     await expect.poll(() => ana.vista.territorios[destino].dueno).toBe(ana.jugadorId);
-    const atacar = await contar(ana);
-    await ana.foto(`toques-tras-atacar-${ana.movil ? 'movil' : 'escritorio'}`);
+    const conquistar = await contar(ana);
+    await ana.foto(`toques-tras-conquistar-${ana.movil ? 'movil' : 'escritorio'}`);
 
-    console.log(`  en ${aparato}: reclutar, ${reclutar}; conquistar, ${atacar}`);
-    expect({ reclutar, atacar }).toEqual({ reclutar: 2, atacar: 2 });
+    console.log(`  en ${aparato}: colocar, ${colocar}; conquistar, ${conquistar}`);
+    expect({ colocar, conquistar }).toEqual({ colocar: 2, conquistar: 2 });
     expect(ana.porTeclado).toBe(0);
     comprobarLimpieza([ana]);
   });

@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { misTerritorios } from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
@@ -14,7 +15,6 @@ for (const [aparato, opciones] of [
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await empezarPartida([ana], 3);
     await ana.esperarTurno();
-    const { capital } = ana.jugador(ana.jugadorId!);
     const entendido = ana.page.getByRole('button', { name: 'Entendido' });
     /** El cuadro que rodea al texto y al botón: junto a un territorio o, en el móvil, al pie. */
     const aviso = ana.page.locator('.cuadro, .aviso-pie').filter({ has: entendido });
@@ -50,7 +50,7 @@ for (const [aparato, opciones] of [
 
     await test.step('se va al tocar un territorio y no vuelve', async () => {
       await noEstorba();
-      await ana.elegir(capital!);
+      await ana.elegir(misTerritorios(ana.vista)[0]!);
       await expect(entendido).toHaveCount(0);
       await ana.cerrarTarjeta();
       await expect(entendido).toHaveCount(0);

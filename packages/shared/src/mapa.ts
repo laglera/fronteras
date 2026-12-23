@@ -1,10 +1,8 @@
 export const CUADRANTES = ['no', 'ne', 'so', 'se'] as const;
 export const POSICIONES = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
-export const TERRENOS = ['llanura', 'costa', 'bosque', 'montana'] as const;
 
 export type Cuadrante = (typeof CUADRANTES)[number];
 export type Posicion = (typeof POSICIONES)[number];
-export type Terreno = (typeof TERRENOS)[number];
 export type TerritorioId = `${Cuadrante}-${Posicion}`;
 
 /** Datos fijos de un territorio. Lo que cambia durante la partida está en `Territorio`. */
@@ -13,25 +11,24 @@ export interface FichaTerritorio {
   readonly nombre: string;
   readonly cuadrante: Cuadrante;
   readonly posicion: Posicion;
-  readonly terreno: Terreno;
-  readonly poblacionInicial: number;
-  readonly poblacionMaxima: number;
+  /**
+   * De 1 a 3 y no cambia nunca. Son las tropas que deben quedarse siempre en el territorio. Cuanta
+   * más población suma un jugador, más tropas recibe cada turno.
+   */
+  readonly poblacion: number;
   /** Rejilla de 6 columnas × 4 filas, empezando en 0 arriba a la izquierda. */
   readonly columna: number;
   readonly fila: number;
 }
 
 const FICHAS_POSICION = {
-  a: { terreno: 'llanura', inicial: 12, maxima: 16, columna: 0, fila: 0 },
-  b: { terreno: 'llanura', inicial: 8, maxima: 12, columna: 1, fila: 0 },
-  c: { terreno: 'bosque', inicial: 5, maxima: 8, columna: 2, fila: 0 },
-  d: { terreno: 'costa', inicial: 7, maxima: 11, columna: 0, fila: 1 },
-  e: { terreno: 'montana', inicial: 4, maxima: 6, columna: 1, fila: 1 },
-  f: { terreno: 'llanura', inicial: 10, maxima: 14, columna: 2, fila: 1 },
-} as const satisfies Record<
-  Posicion,
-  { terreno: Terreno; inicial: number; maxima: number; columna: number; fila: number }
->;
+  a: { poblacion: 3, columna: 0, fila: 0 },
+  b: { poblacion: 2, columna: 1, fila: 0 },
+  c: { poblacion: 1, columna: 2, fila: 0 },
+  d: { poblacion: 2, columna: 0, fila: 1 },
+  e: { poblacion: 1, columna: 1, fila: 1 },
+  f: { poblacion: 3, columna: 2, fila: 1 },
+} as const satisfies Record<Posicion, { poblacion: number; columna: number; fila: number }>;
 
 const NOMBRES: Record<Cuadrante, Record<Posicion, string>> = {
   no: {
@@ -81,10 +78,8 @@ export const MAPA: Readonly<Record<TerritorioId, FichaTerritorio>> = Object.from
         nombre: NOMBRES[cuadrante][posicion],
         cuadrante,
         posicion,
-        terreno: p.terreno,
-        poblacionInicial: p.inicial,
-        poblacionMaxima: p.maxima,
-        // El este y el sur son reflejos: las capitales quedan en las esquinas.
+        poblacion: p.poblacion,
+        // El este y el sur son reflejos: las posiciones `a` quedan en las esquinas.
         columna: cuadrante.endsWith('e') ? 5 - p.columna : p.columna,
         fila: cuadrante.startsWith('s') ? 3 - p.fila : p.fila,
       };
@@ -140,5 +135,4 @@ export const CUADRANTES_POR_JUGADORES = {
   4: ['no', 'ne', 'so', 'se'],
 } as const satisfies Record<2 | 4, readonly Cuadrante[]>;
 
-export const POSICION_CAPITAL: Posicion = 'a';
 export const POSICIONES_INICIALES: readonly Posicion[] = ['a', 'b', 'd', 'e'];

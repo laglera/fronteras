@@ -3,14 +3,13 @@ import type {
   JugadorVista,
   OperacionDiplomatica,
   Pacto,
-  TipoPacto,
   VistaPartida,
 } from '@fronteras/shared';
 import { azarDeTexto } from './azar';
-import { misTerritorios, situacion, vecinosAjenos } from './bot';
+import { misTerritorios, situacion, vecinosAjenos, type VistaBot } from './bot';
 import { comprobarDiplomacia } from './diplomacia';
 
-/** No pacta con quien le saque más de esta ventaja en puntos: solo le ayudaría a ganar. */
+/** No pacta con quien le saque más de esta ventaja en territorios: solo le ayudaría a ganar. */
 const VENTAJA_MAXIMA = 1.25;
 /** Con qué frecuencia busca un pacto al empezar su turno. */
 const PROBABILIDAD_PROPONER = 0.25;
@@ -22,19 +21,23 @@ const PROBABILIDAD_PROPONER = 0.25;
  *
  * Nunca cancela ni traiciona: el castigo le costaría más que esperar a que venza el pacto.
  */
-export function elegirDiplomaciaBot(vista: VistaPartida): OperacionDiplomatica | null {
+export function elegirDiplomaciaBot(
+  publica: VistaPartida,
+  semilla: number,
+): OperacionDiplomatica | null {
+  const vista: VistaBot = { ...publica, semilla };
   const operacion = responder(vista) ?? proponer(vista);
   return operacion && comprobarDiplomacia(vista, operacion) === null ? operacion : null;
 }
 
-const buscar = (vista: VistaPartida, id: JugadorId) => vista.jugadores.find((j) => j.id === id);
+const buscar = (vista: VistaBot, id: JugadorId) => vista.jugadores.find((j) => j.id === id);
 
 /** Regla única del bot para querer un pacto. Sirve también para prever qué responderá otro. */
 function leInteresa(jugador: JugadorVista, socio: JugadorVista): boolean {
-  return socio.puntos <= jugador.puntos * VENTAJA_MAXIMA;
+  return socio.numTerritorios <= jugador.numTerritorios * VENTAJA_MAXIMA;
 }
 
-function responder(vista: VistaPartida): OperacionDiplomatica | null {
+function responder(vista: VistaBot): OperacionDiplomatica | null {
   const recibida = vista.propuestas.find((p) => p.para === vista.yo);
   if (!recibida) return null;
   const yo = buscar(vista, vista.yo);
@@ -49,14 +52,12 @@ function responder(vista: VistaPartida): OperacionDiplomatica | null {
 }
 
 /** Busca un pacto con el vecino que más tropas tiene pegadas a su frontera. */
-function proponer(vista: VistaPartida): OperacionDiplomatica | null {
+function proponer(vista: VistaBot): OperacionDiplomatica | null {
   const yo = buscar(vista, vista.yo);
   if (!yo || vista.turno.jugadorId !== vista.yo) return null;
   if (vista.propuestas.some((p) => p.de === vista.yo)) return null;
 
-  const azar = azarDeTexto(`${situacion(vista)}|pacto`);
-  if (azar >= PROBABILIDAD_PROPONER) return null;
-  const pacto: TipoPacto = azar < PROBABILIDAD_PROPONER / 2 ? 'alianza' : 'noAgresion';
+  if (azarDeTexto(`${situacion(vista)}|pacto`) >= PROBABILIDAD_PROPONER) return null;
 
   const frontera = new Set(misTerritorios(vista).flatMap(({ id }) => vecinosAjenos(vista, id)));
   const duenos = [...frontera].map((id) => vista.territorios[id].dueno);
@@ -77,10 +78,10 @@ function proponer(vista: VistaPartida): OperacionDiplomatica | null {
         duenos.some((d) => d !== rival.id && (d === null || !socios.includes(d))) &&
         leInteresa(yo, rival) &&
         leInteresa(rival, yo) &&
-        comprobarDiplomacia(vista, { tipo: 'proponer', para: rival.id, pacto }) === null,
+        comprobarDiplomacia(vista, { tipo: 'proponer', para: rival.id }) === null,
     )
     .sort((a, b) => amenaza(b) - amenaza(a))[0];
-  return elegido ? { tipo: 'proponer', para: elegido.id, pacto } : null;
+  return elegido ? { tipo: 'proponer', para: elegido.id } : null;
 }
 
 const otraParte =

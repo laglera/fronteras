@@ -1,7 +1,8 @@
-import { MAPA, TERRITORIO_IDS, type TerritorioId } from '@fronteras/shared';
+import { MAPA, type TerritorioId } from '@fronteras/shared';
 import { expect } from '@playwright/test';
+import { misTerritorios, movimientoPosible } from '../ayudas/conquistas';
 import { empezarPartida, jugarTurno } from '../ayudas/partida';
-import { MOVIL, Persona } from '../ayudas/persona';
+import { MOVER, MOVIL, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
 
 test('en el móvil, al llegar mi turno se ven todos mis territorios', async ({ browser }) => {
@@ -12,7 +13,7 @@ test('en el móvil, al llegar mi turno se ven todos mis territorios', async ({ b
   await leo.esperar('el turno de otro', () => !leo.leToca);
   await leo.esperarTurno();
 
-  const mios = TERRITORIO_IDS.filter((id) => leo.vista.territorios[id].dueno === leo.jugadorId);
+  const mios = misTerritorios(leo.vista);
   const tapados = async () => {
     const barra = (await leo.barra.boundingBox())!;
     const fuera: string[] = [];
@@ -30,13 +31,13 @@ test('en el móvil, al llegar mi turno se ven todos mis territorios', async ({ b
 
 /** Todo lo que puede ocupar la barra durante el turno propio. */
 async function enCadaMomento(leo: Persona, mirar: (momento: string) => Promise<void>) {
-  const { capital } = leo.jugador(leo.jugadorId!);
+  const { origen, destino } = movimientoPosible(leo.vista)!;
   await mirar('sin elegir nada');
-  await leo.elegir(capital!);
+  await leo.elegir(origen);
   await mirar('territorio propio');
-  await leo.pulsarOrden(/^Mover tropas/);
+  await leo.pulsarOrden(MOVER);
   await mirar('adónde mover');
-  await leo.tocarTerritorio((await leo.activos())[0]!);
+  await leo.tocarTerritorio(destino);
   await mirar('cuántas mover');
   await leo.cerrarTarjeta();
   await leo.elegir((await leo.activos())[0]!);
@@ -44,7 +45,7 @@ async function enCadaMomento(leo: Persona, mirar: (momento: string) => Promise<v
   await leo.cerrarTarjeta();
   await leo.pulsarOrden('Terminar turno');
   await expect(leo.boton('Terminar igualmente')).toBeVisible();
-  await mirar('con oro por gastar');
+  await mirar('con tropas por colocar');
 }
 
 test('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige', async ({
@@ -91,7 +92,7 @@ test('en el móvil, con todo el mundo a la vista, cada toque va a su territorio'
   // El puesto se sortea y hace falta el del sureste, que es donde están más juntos.
   await expect(async () => {
     await empezarPartida([leo], 1);
-    expect(leo.jugador(leo.jugadorId!).capital).toBe('se-a');
+    expect(misTerritorios(leo.vista)).toContain('se-a');
   }).toPass({ timeout: 60_000 });
   await leo.esperarTurno();
   const recibido: string[] = [];
@@ -117,8 +118,8 @@ test('en el móvil, el mapa no se mueve bajo el dedo después de elegir', async 
   await empezarPartida([leo], 3);
   await leo.esperarTurno();
   const { page } = leo;
-  const { capital } = leo.jugador(leo.jugadorId!);
-  await leo.puntoDe(capital!);
+  const propio = misTerritorios(leo.vista)[0]!;
+  await leo.puntoDe(propio);
   for (const [dx, dy] of [
     [0, -100],
     [-90, 0],
@@ -150,7 +151,7 @@ test('en el móvil, el mapa no se mueve bajo el dedo después de elegir', async 
       antes = ahora;
     }
     return ultimo;
-  }, capital);
+  }, propio);
   await expect(leo.tarjeta).toBeVisible();
   console.log(`  El mapa deja de moverse ${Math.round(recorrido)} ms después de elegir`);
   expect(recorrido).toBeLessThan(600);
@@ -160,8 +161,8 @@ test('en el móvil, tocar el mapa mientras se mueve lo para y no elige nada', as
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
   await empezarPartida([leo], 3);
   await leo.esperarTurno();
-  const { capital } = leo.jugador(leo.jugadorId!);
-  await leo.puntoDe(capital!);
+  const propio = misTerritorios(leo.vista)[0]!;
+  await leo.puntoDe(propio);
   // Dentro de la página: el vuelo dura menos de lo que tarda en llegar un toque desde fuera.
   const tocar = (id: string, enMarcha: boolean) =>
     leo.mapa.evaluate(
@@ -179,9 +180,9 @@ test('en el móvil, tocar el mapa mientras se mueve lo para y no elige nada', as
       },
       [id, enMarcha] as const,
     );
-  await tocar(capital!, true);
-  await leo.puntoDe(capital!);
+  await tocar(propio, true);
+  await leo.puntoDe(propio);
   await expect(leo.elegido).toHaveCount(0);
-  await tocar(capital!, false);
+  await tocar(propio, false);
   await expect(leo.elegido).toHaveCount(1);
 });

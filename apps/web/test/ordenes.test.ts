@@ -3,161 +3,102 @@ import { TERRITORIO_IDS, VECINOS, type EstadoPartida, type TerritorioId } from '
 import { describe, expect, it } from 'vitest';
 import { ESCENARIOS } from '../src/demo/escenarios';
 import {
+  alcanza,
+  aliadoEn,
   conquistables,
-  motivoSinAtaque,
-  motivoSinReclutar,
   opcionesPropias,
   planesContra,
   planesDesde,
-  reclutables,
 } from '../src/partida/ordenes';
 
 /** Mi turno en una partida de muestra, con los cambios que se pidan. */
-function situacion(cambiar: (p: EstadoPartida) => void = () => {}) {
-  const partida = structuredClone(ESCENARIOS.miTurno.partida);
+function situacion(partidaBase: EstadoPartida, cambiar: (p: EstadoPartida) => void = () => {}) {
+  const partida = structuredClone(partidaBase);
   cambiar(partida);
   const vista = motor.vistaPara(partida, 'j1');
-  const opciones = opcionesPropias(motor, vista);
-  return { partida, vista, opciones };
+  return { partida, vista, opciones: opcionesPropias(motor, vista) };
 }
-const mios = (p: EstadoPartida) => Object.values(p.territorios).filter((t) => t.dueno === 'j1');
-const contra = (id: TerritorioId, cambiar?: (p: EstadoPartida) => void) => {
-  const { vista, opciones } = situacion(cambiar);
-  return planesContra(motor, vista, opciones, id);
-};
+const contra = (id: TerritorioId, cambiar?: (p: EstadoPartida) => void) =>
+  planesContra(situacion(ESCENARIOS.miTurno.partida, cambiar).opciones, id);
 
 describe('planes de ataque', () => {
-  it('pone primero el origen que conquista sin gastar', () => {
-    expect(contra('no-f').map((p) => [p.origen, p.alcance])).toEqual([
-      ['no-c', 'ya'],
-      ['no-e', 'no'],
+  it('cuenta con las tropas libres y con las que quedan por colocar', () => {
+    expect(contra('ne-c')).toEqual([
+      { origen: 'no-c', destino: 'ne-c', coste: 3, libres: 3, maximo: 7 },
     ]);
+    const [mexico] = contra('so-d');
+    expect(mexico).toMatchObject({ coste: 7, libres: 2, maximo: 6 });
+    expect(alcanza(mexico!)).toBe(false);
   });
 
-  it('solo cuenta con reclutar lo que cabe y se puede pagar', () => {
-    expect(contra('so-d')[0]).toMatchObject({ alcance: 'reclutando', reclutar: 3, tropas: 6 });
-    expect(contra('so-d', (p) => (p.jugadores[0]!.oro = 4))[0]).toMatchObject({
-      alcance: 'no',
-      reclutar: 2,
-    });
+  it('pone primero el origen en el que hay que colocar menos', () => {
+    expect(contra('no-f').map((p) => p.origen)).toEqual(['no-c', 'no-e']);
+    expect(contra('no-f', (p) => (p.territorios['no-e'].tropas = 6))[0]!.origen).toBe('no-e');
   });
 
-  it('un origen agotado sirve si se recluta en él: las tropas nuevas pueden atacar', () => {
-    const [plan] = contra('so-d', (p) => {
-      p.territorios['no-d'].agotadas = p.territorios['no-d'].tropas;
-      p.territorios['no-d'].poblacion = 40;
-      p.jugadores[0]!.oro = 100;
-    });
-    expect(plan).toMatchObject({ alcance: 'reclutando', libres: 0, reclutar: 6, previa: null });
+  it('un origen agotado sirve si se colocan tropas en él', () => {
+    const [plan] = contra('ne-c', (p) => (p.territorios['no-c'].agotadas = 4));
+    expect(plan).toMatchObject({ libres: 0, maximo: 4 });
+    expect(alcanza(plan!)).toBe(true);
   });
 
-  it('lo que promete como seguro se cumple con las reglas del juego', () => {
-    const cambios: ((p: EstadoPartida) => void)[] = [0, 4, 14, 60].flatMap((oro) =>
-      [0, 1, 3].map((agotadas) => (p: EstadoPartida) => {
-        p.jugadores[0]!.oro = oro;
-        for (const t of mios(p)) {
-          t.agotadas = Math.min(agotadas, t.tropas);
-          t.poblacion = 20;
+  it('no hay planes contra un aliado ni contra lo que no está al lado', () => {
+    const { opciones, vista } = situacion(ESCENARIOS.socio.partida);
+    expect(planesContra(opciones, 'ne-c')).toEqual([]);
+    expect(aliadoEn(vista, 'ne-c')?.apodo).toBe('Leo');
+    expect(aliadoEn(vista, 'so-d')).toBeNull();
+    expect(aliadoEn(vista, 'no-a')).toBeNull();
+    expect(contra('se-a')).toEqual([]);
+  });
+});
+
+describe('conquistables', () => {
+  it('son los que brillan, y todos se conquistan con la orden que se propone', () => {
+    for (const { partida: base } of [ESCENARIOS.miTurno, ESCENARIOS.cerco, ESCENARIOS.cargado]) {
+      const { partida, opciones } = situacion(base);
+      const brillan = conquistables(opciones);
+      expect(brillan.size).toBeGreaterThan(0);
+      for (const destino of brillan) {
+        const { origen, coste, libres } = planesContra(opciones, destino)[0]!;
+        let estado = partida;
+        if (coste > libres) {
+          const r = motor.aplicarAccion(estado, 'j1', {
+            tipo: 'colocar',
+            territorio: origen,
+            tropas: coste - libres,
+          });
+          if (!r.ok) throw new Error(r.error.mensaje);
+          estado = r.estado;
         }
-      }),
-    );
-    let comprobados = 0;
-    for (const cambiar of cambios) {
-      const { partida, vista, opciones } = situacion(cambiar);
-      const seguros = conquistables(motor, vista, opciones);
-      for (const destino of TERRITORIO_IDS) {
-        const [plan] = planesContra(motor, vista, opciones, destino);
-        expect(seguros.has(destino)).toBe(plan?.alcance === 'ya' || plan?.alcance === 'reclutando');
-        if (!plan || !seguros.has(destino)) continue;
-        // Con varias semillas: la suerte no puede estropearlo.
-        for (let semilla = 1; semilla <= 5; semilla++) {
-          let estado: EstadoPartida = { ...structuredClone(partida), azar: semilla * 104_729 };
-          for (const accion of [
-            ...(plan.reclutar
-              ? [{ tipo: 'reclutar', territorio: plan.origen, tropas: plan.reclutar } as const]
-              : []),
-            { tipo: 'atacar', origen: plan.origen, destino, tropas: plan.tropas } as const,
-          ]) {
-            const r = motor.aplicarAccion(estado, 'j1', accion);
-            if (!r.ok) throw new Error(`${destino}: ${r.error.mensaje}`);
-            estado = r.estado;
-          }
-          expect(estado.territorios[destino].dueno).toBe('j1');
-          comprobados++;
-        }
+        const r = motor.aplicarAccion(estado, 'j1', { tipo: 'atacar', origen, destino, tropas: coste });
+        expect(r.ok && r.estado.territorios[destino].dueno).toBe('j1');
       }
     }
-    expect(comprobados).toBeGreaterThan(100);
   });
 
-  it('desde un territorio salen los mismos planes que contra cada vecino', () => {
-    const { vista, opciones } = situacion();
-    for (const origen of opciones.keys())
-      for (const plan of planesDesde(motor, vista, opciones, origen))
-        expect(planesContra(motor, vista, opciones, plan.destino)).toContainEqual(plan);
-  });
-});
-
-describe('por qué no se puede atacar', () => {
-  const motivo = (id: TerritorioId, cambiar?: (p: EstadoPartida) => void) => {
-    const { vista, opciones } = situacion(cambiar);
-    expect(planesContra(motor, vista, opciones, id)).toEqual([]);
-    return motivoSinAtaque(vista, opciones, id);
-  };
-
-  it('distingue lo que está lejos, lo de un socio y la falta de tropas', () => {
-    expect(motivo('se-a')).toBe('No tienes ningún territorio conectado con él.');
-    expect(
-      motivo('ne-c', (p) => {
-        p.pactos = [
-          { id: 'p1', tipo: 'alianza', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
-        ];
-      }),
-    ).toBe('Tienes un pacto con Leo.');
-    expect(
-      motivo('ne-c', (p) => {
-        p.jugadores[0]!.oro = 0;
-        p.territorios['no-c'].tropas = 1;
-      }),
-    ).toBe('Países Nórdicos está al lado, pero sin tropas libres para atacarla.');
-  });
-
-  it('siempre que no hay plan da un motivo, y ningún plan es contra un socio', () => {
-    const { vista, opciones } = situacion((p) => {
-      p.pactos = [
-        { id: 'p1', tipo: 'alianza', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
-      ];
-    });
-    for (const id of TERRITORIO_IDS.filter((t) => !opciones.has(t))) {
-      const planes = planesContra(motor, vista, opciones, id);
-      if (vista.territorios[id].dueno === 'j2') expect(planes).toEqual([]);
-      if (!VECINOS[id].some((v) => opciones.has(v))) expect(planes).toEqual([]);
-      if (!planes.length) expect(motivoSinAtaque(vista, opciones, id)).toMatch(/\.$/);
+  it('lo que no brilla no se puede conquistar desde ningún sitio', () => {
+    const { partida, opciones, vista } = situacion(ESCENARIOS.miTurno.partida);
+    const brillan = conquistables(opciones);
+    const { porColocar } = partida.jugadores[0]!;
+    for (const destino of TERRITORIO_IDS) {
+      if (brillan.has(destino) || vista.territorios[destino].dueno === 'j1') continue;
+      for (const origen of VECINOS[destino]) {
+        if (vista.territorios[origen].dueno !== 'j1') continue;
+        const colocado = motor.aplicarAccion(partida, 'j1', {
+          tipo: 'colocar',
+          territorio: origen,
+          tropas: porColocar,
+        });
+        if (!colocado.ok) throw new Error(colocado.error.mensaje);
+        const tropas = motor.coste(vista, destino);
+        expect(
+          motor.aplicarAccion(colocado.estado, 'j1', { tipo: 'atacar', origen, destino, tropas }).ok,
+        ).toBe(false);
+      }
     }
   });
-});
 
-describe('reclutar', () => {
-  it('cuenta lo que limita antes: el oro o lo que cabe', () => {
-    const cuantas = (oro: number) => {
-      const { vista, opciones } = situacion((p) => (p.jugadores[0]!.oro = oro));
-      return reclutables(vista, opciones);
-    };
-    expect(cuantas(1)).toBe(0);
-    expect(cuantas(14)).toBe(7);
-    expect(cuantas(500)).toBe(19);
-  });
-
-  it('distingue falta de oro, tope del turno y falta de camino a la capital', () => {
-    const motivo = (cambiar: (p: EstadoPartida) => void) =>
-      motivoSinReclutar(situacion(cambiar).opciones, 'no-b');
-    expect(motivo(() => {})).toBeNull();
-    expect(motivo((p) => (p.jugadores[0]!.oro = 1))).toBe('No te queda oro para más tropas.');
-    expect(motivo((p) => mios(p).forEach((t) => (t.reclutadasEsteTurno = t.poblacion)))).toBe(
-      'Aquí ya no caben más tropas nuevas en este turno.',
-    );
-    expect(motivo((p) => (p.jugadores[0]!.capital = null))).toBe(
-      'Sin camino hasta tu capital, aquí no puedes reclutar.',
-    );
+  it('un territorio que no es mío no tiene planes', () => {
+    expect(planesDesde(situacion(ESCENARIOS.miTurno.partida).opciones, 'ne-c')).toEqual([]);
   });
 });

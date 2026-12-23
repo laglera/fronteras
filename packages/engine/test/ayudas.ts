@@ -1,6 +1,4 @@
 import {
-  CUADRANTES,
-  MAPA,
   TERRITORIO_IDS,
   type Accion,
   type EstadoPartida,
@@ -48,23 +46,17 @@ export function conJugador(
 }
 
 /**
- * Mapa neutral salvo los territorios de cada asiento; el primero es la capital. Los asientos que no
- * se indican están eliminados.
+ * Mapa neutral salvo los territorios de cada asiento, con 5 tropas en todos y ninguna por colocar.
+ * Los asientos que no se indican están eliminados.
  */
 export function reparto(cuantos: number, duenos: TerritorioId[][]): EstadoPartida {
   const estado = nueva(cuantos);
   for (const id of TERRITORIO_IDS) {
-    Object.assign(estado.territorios[id], {
-      dueno: null,
-      tropas: 5,
-      agotadas: 0,
-      poblacion: MAPA[id].poblacionInicial,
-      lealtad: 80,
-    });
+    Object.assign(estado.territorios[id], { dueno: null, tropas: 5, agotadas: 0 });
   }
   estado.jugadores.forEach((jugador, asiento) => {
     const ids = duenos[asiento] ?? [];
-    jugador.capital = ids[0] ?? null;
+    jugador.porColocar = 0;
     jugador.eliminado = ids.length === 0;
     for (const id of ids) estado.territorios[id].dueno = jugador.id;
   });
@@ -96,23 +88,4 @@ export function evento<T extends Evento['tipo']>(
   tipo: T,
 ): Extract<Evento, { tipo: T }> | undefined {
   return eventos.find((e): e is Extract<Evento, { tipo: T }> => e.tipo === tipo);
-}
-
-/** El mismo territorio con el mapa reflejado; `reflejo` va de 1 a 3 (este-oeste, norte-sur, ambos). */
-export function reflejar(id: TerritorioId, reflejo: number): TerritorioId {
-  const { cuadrante, posicion } = MAPA[id];
-  return `${CUADRANTES[CUADRANTES.indexOf(cuadrante) ^ reflejo]!}-${posicion}`;
-}
-
-/** Copia del estado con todo el mapa reflejado. */
-export function reflejarEstado(estado: EstadoPartida, reflejo: number): EstadoPartida {
-  const copia = structuredClone(estado);
-  for (const id of TERRITORIO_IDS) {
-    const destino = reflejar(id, reflejo);
-    copia.territorios[destino] = { ...estado.territorios[id], id: destino };
-  }
-  for (const jugador of copia.jugadores) {
-    if (jugador.capital) jugador.capital = reflejar(jugador.capital, reflejo);
-  }
-  return copia;
 }

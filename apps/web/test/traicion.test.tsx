@@ -9,14 +9,14 @@ import { territorio } from './mostrar';
 
 const TRAICION: Evento = {
   tipo: 'pactoTraicionado',
-  pacto: { id: 'p1', tipo: 'alianza', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
+  pacto: { id: 'p1', jugadores: ['j1', 'j2'], hastaRonda: 7, canceladoPor: null },
   por: 'j2',
 };
-const entero = () => screen.queryByText(/Pierde 25 de lealtad/);
+const entero = () => screen.queryByText(/No podrá aliarse con nadie durante 2 rondas/);
 const tira = () => screen.queryByRole('button', { name: 'Ver el aviso de traición' });
 const pasar = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
-/** La partida en el momento en que un socio rompe su pacto. */
+/** La partida en el momento en que un socio rompe su alianza. */
 function traicionar(escenario = ESCENARIOS.miTurno) {
   const cliente = new ClienteSimulado({ ...escenario, segundos: 86_400 });
   const antes = cliente.estado();
@@ -81,7 +81,7 @@ describe('el aviso de una traición', () => {
     expect(tira()).toBeNull();
   });
 
-  it('una propuesta de pacto, que pide una decisión, sigue a la vista', () => {
+  it('una propuesta de alianza, que pide una decisión, sigue a la vista', () => {
     traicionar(ESCENARIOS.pactos);
     fireEvent.pointerUp(territorio('Canadá Este'));
     pasar(10_000);

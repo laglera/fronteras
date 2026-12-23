@@ -6,8 +6,7 @@ import {
 } from '@fronteras/shared';
 import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
 import { useConsultas } from '../motor/consultas';
-import { NOMBRE_PACTO } from '../textos';
-import { IconoPacto } from './Iconos';
+import { IconoAlianza } from './Iconos';
 
 interface Props {
   vista: VistaPartida;
@@ -16,8 +15,8 @@ interface Props {
 }
 
 /** La propuesta recibida más antigua, sobre el mapa hasta que se responde. */
-export function PropuestaRecibida(props: Props & { alVerPactos: () => void }) {
-  const { vista, alVerPactos } = props;
+export function PropuestaRecibida(props: Props & { alVerAlianzas: () => void }) {
+  const { vista, alVerAlianzas } = props;
   const recibidas = vista.propuestas.filter((p) => p.para === vista.yo);
   const [p] = recibidas;
   const de = p && jugadorDe(vista, p.de);
@@ -35,15 +34,16 @@ export function PropuestaRecibida(props: Props & { alVerPactos: () => void }) {
             {de.esBot && <EtiquetaBot claro />}
           </p>
           <p className="mt-1 flex items-center gap-2 text-[21px] leading-6 font-bold">
-            <IconoPacto tipo={p.tipo} />
-            Te propone {NOMBRE_PACTO[p.tipo].toLowerCase()}
+            <IconoAlianza />
+            Te propone una alianza
           </p>
           <p className="mt-0.5">
-            Hasta que acabe la ronda {vista.ronda + BALANCE.pactos.rondasExtra[p.tipo]}.{' '}
+            No podréis atacaros hasta que acabe la ronda{' '}
+            {vista.ronda + BALANCE.pactos.rondasExtra}.{' '}
             <button
               type="button"
               className="enlace text-noche estrecha:py-2.5"
-              onClick={alVerPactos}
+              onClick={alVerAlianzas}
             >
               {recibidas.length > 1 ? `Ver las ${recibidas.length} propuestas` : 'Ver detalles'}
             </button>

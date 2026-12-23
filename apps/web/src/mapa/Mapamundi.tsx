@@ -19,7 +19,7 @@ import {
 } from 'react';
 import { useAlto, usePantallaBaja, usePantallaEstrecha } from '../ganchos';
 import { colorDe, jugadorDe, Simbolo, sobreColorDe } from '../jugadores';
-import { IconoAviso, IconoCapital, IconoMiZona, IconoMundo } from '../partida/Iconos';
+import { IconoMiZona, IconoMundo, IconoPoblacion } from '../partida/Iconos';
 import { plural, tropas } from '../textos';
 import {
   contorno,
@@ -43,21 +43,11 @@ import {
   SIN_ENFOQUE,
   Zonas,
   type Enfoque,
-  type EtiquetaMapa,
 } from './Capas';
 import { cargarPaises, etiquetaDe, TERRITORIOS, type Paises, type Punto } from './datos';
 import { useFondo } from './fondos';
-import {
-  ALTO_ETIQUETA,
-  anchoEtiqueta,
-  cajaDe,
-  colocarAviso,
-  colocarEtiquetas,
-  enganche,
-  type Escena,
-  type Peticion,
-} from './etiquetas';
-import { cajasDe, chocan, colocarPaises, nombresQueCaben, type Caja } from './rotulos';
+import { cajaDe, colocarAviso, colocarJunto, enganche, type Escena } from './etiquetas';
+import { cajasDe, chocan, colocarPaises, nombresQueCaben } from './rotulos';
 
 /** Desde esta escala se ven los países y los rótulos pasan a una línea. */
 const ESCALA_CERCA = 1.9;
@@ -78,14 +68,12 @@ export interface ResultadoMapa {
   territorio: TerritorioId;
   titulo: string;
   texto: string;
-  bueno: boolean;
 }
 
 /** Detalles de los territorios que dependen del momento del turno. */
 export interface Notas {
-  etiquetas?: ReadonlyMap<TerritorioId, EtiquetaMapa>;
-  /** Territorios con problemas y cuáles son. */
-  alertas?: ReadonlyMap<TerritorioId, string>;
+  /** Tropas que cuesta conquistar los que están al alcance. */
+  costes?: ReadonlyMap<TerritorioId, number>;
   /** Explicación junto a lo que hay que tocar. */
   aviso?: { objetivo?: string; titulo: string; texto: string; alCerrar: () => void };
   /** Qué significa que un territorio esté activo, para quien no ve el brillo. */
@@ -98,7 +86,7 @@ const AVISO = { ancho: 284, alto: 116 };
 /** Lo que crece el aviso que dice también cómo se gana. */
 const ALTO_OBJETIVO = 40;
 /** En un móvil en horizontal, con el botón al lado. */
-const AVISO_BAJO = { ancho: 400, alto: 66 };
+const AVISO_BAJO = { ancho: 376, alto: 66 };
 const ANCHO_RESULTADO = 250;
 const ANCHO_TARJETA = 336;
 /** Hasta que se mide. */
@@ -126,7 +114,7 @@ interface Props {
   abajo?: number;
   /** Alto de lo que flota pegado a la barra de arriba, además de ella. */
   sobre?: number;
-  /** Hay una propuesta de pacto en la esquina de arriba a la derecha. */
+  /** Hay una propuesta de alianza en la esquina de arriba a la derecha. */
   conPropuesta?: boolean;
   control?: Ref<ControlMapa>;
 }
@@ -233,17 +221,17 @@ export function Mapamundi(props: Props) {
     },
     [cerca, fija],
   );
-  const { etiquetas } = notas;
+  const { costes } = notas;
   const { activos } = enfoque;
   const avisoJunto = avisando && !avisoAbajo;
-  const colocando = resultado !== null || !!etiquetas?.size || avisoJunto || tarjeta !== null;
+  /** En un móvil en horizontal no caben a la vez el aviso y los botones del mapa. */
+  const sinBotones = baja && avisoJunto;
+  const colocando = resultado !== null || avisoJunto || tarjeta !== null;
   const escena = useMemo<Escena | null>(() => {
     if (!colocando) return null;
     const cajas = TERRITORIO_IDS.map((id) => {
-      const { tropas: n, dueno } = vista.territorios[id];
-      const capital = jugadorDe(vista, dueno)?.capital === id;
-      const cajas = cajasDe(id, nivel, enPantalla(id), String(n).length, capital);
-      return [id, cajas] as const;
+      const cifras = String(vista.territorios[id].tropas).length;
+      return [id, cajasDe(id, nivel, enPantalla(id), cifras, costes?.has(id))] as const;
     });
     const { ancho, alto } = zona;
     const lado = estrecha ? 16 : 24;
@@ -260,7 +248,9 @@ export function Mapamundi(props: Props) {
         ...(estrecha
           ? [
               { x1: 0, x2: 112, y1: suelo - 44, y2: suelo },
-              { x1: ancho - lado - 145, x2: ancho, y1: suelo - 44, y2: suelo },
+              ...(sinBotones
+                ? []
+                : [{ x1: ancho - lado - 145, x2: ancho, y1: suelo - 44, y2: suelo }]),
             ]
           : [
               { x1: 0, x2: 510, y1: suelo - 44, y2: suelo },
@@ -271,39 +261,23 @@ export function Mapamundi(props: Props) {
       ],
       marco: { x1: 6, x2: ancho - 6, y1: arriba + 6, y2: alto - abajo - 6 },
     };
-  }, [colocando, vista, nivel, enPantalla, zona, estrecha, abajo, arriba, sobre, cerca, conNombre]);
-  const { sitios, tapados, ocupado } = useMemo(() => {
-    const peticiones: Peticion[] = resultado
-      ? [{ id: resultado.territorio, ...cajaResultado(resultado) }]
-      : [...(etiquetas ?? [])]
-          // La de un territorio que no se ve parecería de otro.
-          .filter(([id]) => escena && chocan(escena.pastillas.get(id)!, escena.marco))
-          .map(([id, { texto }]) => ({ id, ancho: anchoEtiqueta(texto), alto: ALTO_ETIQUETA }));
-    if (!peticiones.length || !escena) return { sitios: null, tapados: NINGUNO, ocupado: [] };
+  }, [colocando, costes, vista, nivel, enPantalla, zona, estrecha, sinBotones, abajo, arriba, sobre, cerca, conNombre]);
+  const { sitioResultado, tapados, ocupado } = useMemo(() => {
+    if (!resultado || !escena) return { sitioResultado: null, tapados: NINGUNO, ocupado: [] };
+    const id = resultado.territorio;
+    const tamano = cajaResultado(resultado);
     const nombres = [...escena.nombres];
-    const puestas = colocarEtiquetas(peticiones, {
-      ...escena,
-      nombres: new Map(
-        nombres.filter(
-          ([id]) => destaca(enfoque, id) || etiquetas?.has(id) || id === resultado?.territorio,
-        ),
-      ),
-    });
-    const ocupado: Caja[] = peticiones.map((p) => cajaDe(p, puestas.get(p.id)!));
+    const suyos = nombres.filter(([otro]) => destaca(enfoque, otro) || otro === id);
+    const centro = colocarJunto(id, tamano, { ...escena, nombres: new Map(suyos) });
+    const caja = cajaDe(tamano, centro);
+    const [cx, cy] = enPantalla(id);
     return {
       // Respecto al centro de la pastilla, para que acompañe al mapa mientras se arrastra.
-      sitios: new Map(
-        [...puestas].map(([id, [x, y]]) => {
-          const [cx, cy] = enPantalla(id);
-          return [id, [x - cx, y - cy] as Punto];
-        }),
-      ),
-      tapados: new Set(
-        nombres.filter(([, n]) => ocupado.some((o) => chocan(o, n))).map(([id]) => id),
-      ),
-      ocupado,
+      sitioResultado: [centro[0] - cx, centro[1] - cy] as Punto,
+      tapados: new Set(nombres.filter(([, n]) => chocan(caja, n)).map(([otro]) => otro)),
+      ocupado: [caja],
     };
-  }, [resultado, etiquetas, enfoque, escena, enPantalla]);
+  }, [resultado, enfoque, escena, enPantalla]);
   const conObjetivo = notas.aviso?.objetivo !== undefined;
   const cajaAviso = useMemo(() => {
     const { ancho, alto } = zona.alto <= 500 ? AVISO_BAJO : AVISO;
@@ -372,12 +346,12 @@ export function Mapamundi(props: Props) {
   };
 
   const sobrante = margenCapa(zona);
-  const capital = jugadorDe(vista, vista.yo)?.capital;
   const { origen, destino } = enfoque;
   // El tabulador entra en el mapa por algo que se pueda tocar.
   const entrada =
     seleccion ??
-    (capital && (activos.has(capital) || !activos.size) ? capital : [...activos][0]) ??
+    [...activos][0] ??
+    TERRITORIO_IDS.find((id) => vista.territorios[id].dueno === vista.yo) ??
     TERRITORIO_IDS[0];
   const autor = jugada && jugadorDe(vista, jugada.jugadorId);
 
@@ -482,7 +456,7 @@ export function Mapamundi(props: Props) {
             atenuado={enfoque.atenuar && !destaca(enfoque, id)}
             notas={notas}
             resultado={resultado?.territorio === id ? resultado : null}
-            sitio={sitios?.get(id)}
+            sitio={sitioResultado}
             tabulable={id === entrada}
             alElegir={alElegir && elegir}
             alEnfocar={() => control.asegurar([etiquetaDe(id, cerca)])}
@@ -531,7 +505,7 @@ export function Mapamundi(props: Props) {
           alejar, mayúsculas con flechas para desplazar el mapa y cero para ver todo el mundo.
         </p>
       )}
-      {(!enMundo || encuadreInicial !== verMundo) && (
+      {!sinBotones && (!enMundo || encuadreInicial !== verMundo) && (
         <button
           type="button"
           // En un móvil, con texto taparía territorios: va con los demás botones del mapa.
@@ -554,7 +528,7 @@ export function Mapamundi(props: Props) {
         </button>
       )}
       {/* El mapa del final, en un móvil, es solo una franja. */}
-      {(alElegir || !estrecha) && (
+      {!sinBotones && (alElegir || !estrecha) && (
         <div
           role="group"
           aria-label="Zoom del mapa"
@@ -689,36 +663,43 @@ interface PropsRotulo {
   atenuado: boolean;
   notas: Notas;
   resultado: ResultadoMapa | null;
-  /** Centro de su etiqueta o de su resultado, respecto al de la pastilla. */
-  sitio: Punto | undefined;
+  /** Centro del resultado, respecto al de la pastilla. */
+  sitio: Punto | null;
   tabulable: boolean;
   alElegir?: (id: TerritorioId, e: MouseEvent) => void;
   alEnfocar: () => void;
 }
 
-/** Tropas y nombre. Es también el botón con el que se elige el territorio. */
+/**
+ * Dos números, tropas y población, y el nombre. Si se puede conquistar, en vez de la población lleva
+ * lo que cuesta. Es también el botón con el que se elige el territorio.
+ */
 function Rotulo(p: PropsRotulo) {
   const { id, vista, cerca, sitio, resultado } = p;
-  const etiqueta = p.notas.etiquetas?.get(id);
-  const alerta = p.notas.alertas?.get(id);
+  const coste = p.notas.costes?.get(id);
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
-  const capital = dueno?.capital === id;
-  const { nombre } = MAPA[id];
+  const { nombre, poblacion } = MAPA[id];
   const color: CSSProperties = dueno
     ? { background: colorDe(dueno.asiento), color: sobreColorDe(dueno.asiento) }
     : {};
-  const caja = resultado
-    ? cajaResultado(resultado)
-    : etiqueta && { ancho: anchoEtiqueta(etiqueta.texto), alto: ALTO_ETIQUETA };
+  const caja = resultado && cajaResultado(resultado);
   const contenido = (
     <>
       {sitio && caja && <Union sitio={sitio} {...caja} />}
-      {capital && <IconoCapital className="corona" />}
+      {coste === undefined ? (
+        <span className="segundo">
+          <IconoPoblacion />
+          {poblacion}
+        </span>
+      ) : (
+        <span className="segundo" data-coste>
+          Cuesta {coste}
+        </span>
+      )}
       <span className="pastilla" style={color}>
         {dueno && <Simbolo asiento={dueno.asiento} tamano={12} plano />}
         {t.tropas}
-        {alerta && <IconoAviso className="alerta" />}
       </span>
       <span className="nombre">
         {cerca
@@ -729,27 +710,11 @@ function Rotulo(p: PropsRotulo) {
               </span>
             ))}
       </span>
-      {sitio && caja && resultado ? (
-        <span
-          className="resultado surgir"
-          data-bueno={resultado.bueno || undefined}
-          style={junto(sitio, caja.ancho, caja.alto)}
-        >
+      {sitio && caja && (
+        <span className="resultado surgir" style={junto(sitio, caja.ancho, caja.alto)}>
           <b>{resultado.titulo}</b>
           <span>{resultado.texto}</span>
         </span>
-      ) : (
-        sitio &&
-        caja &&
-        etiqueta && (
-          <span
-            className="etiqueta"
-            data-tono={etiqueta.tono}
-            style={junto(sitio, caja.ancho, caja.alto)}
-          >
-            {etiqueta.texto}
-          </span>
-        )
       )}
     </>
   );
@@ -771,11 +736,9 @@ function Rotulo(p: PropsRotulo) {
   const descripcion = [
     nombre,
     !dueno ? 'neutral' : dueno.id === vista.yo ? 'tuyo' : `de ${dueno.apodo}`,
-    capital && 'capital',
     tropas(t.tropas),
-    t.agotadas > 0 && plural(t.agotadas, 'agotada', 'agotadas'),
-    alerta && alerta.toLowerCase(),
-    etiqueta && etiqueta.texto.toLowerCase(),
+    t.agotadas > 0 && plural(t.agotadas, 'descansa', 'descansan'),
+    coste === undefined ? `${poblacion} de población` : `cuesta ${coste}`,
     p.activo && p.notas.activo,
   ];
   return (

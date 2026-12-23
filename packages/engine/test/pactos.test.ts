@@ -8,7 +8,6 @@ import {
   type Exito,
   type JugadorId,
   type OperacionDiplomatica,
-  type TipoPacto,
 } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
@@ -48,18 +47,18 @@ function rechazo(estado: EstadoPartida, asiento: number, operacion: OperacionDip
   return error?.codigo ?? null;
 }
 
-const propuestaPara = (estado: EstadoPartida, para: number, pacto: TipoPacto = 'alianza') =>
-  ({ tipo: 'proponer', para: idDe(estado, para), pacto }) as const;
+const propuestaPara = (estado: EstadoPartida, para: number) =>
+  ({ tipo: 'proponer', para: idDe(estado, para) }) as const;
 
-const proponer = (estado: EstadoPartida, de: number, para: number, pacto?: TipoPacto) =>
-  operar(estado, de, propuestaPara(estado, para, pacto)).estado;
+const proponer = (estado: EstadoPartida, de: number, para: number) =>
+  operar(estado, de, propuestaPara(estado, para)).estado;
 
 const respuesta = (estado: EstadoPartida, aceptar = true, indice = -1) =>
   ({ tipo: 'responder', propuestaId: estado.propuestas.at(indice)!.id, aceptar }) as const;
 
 /** Propone y acepta. */
-function firmar(estado: EstadoPartida, de: number, para: number, pacto?: TipoPacto): Exito {
-  const propuesto = proponer(estado, de, para, pacto);
+function firmar(estado: EstadoPartida, de: number, para: number): Exito {
+  const propuesto = proponer(estado, de, para);
   return operar(propuesto, para, respuesta(propuesto));
 }
 
@@ -81,21 +80,16 @@ describe('proponer y responder', () => {
     const inicial = nueva(4);
     const { estado, eventos } = operar(inicial, 2, propuestaPara(inicial, 1));
     const [propuesta] = estado.propuestas;
-    expect(propuesta).toMatchObject({ tipo: 'alianza', de: idDe(estado, 2), para: idDe(estado, 1) });
+    expect(propuesta).toMatchObject({ de: idDe(estado, 2), para: idDe(estado, 1) });
     expect(eventos).toEqual([{ tipo: 'pactoPropuesto', propuesta }]);
     expect({ ...estado, propuestas: [] }).toEqual(inicial);
   });
 
-  it.each([
-    ['noAgresion', 3],
-    ['alianza', 4],
-  ] as const)('al aceptar en la ronda 1, %s dura hasta la %i', (tipo, hastaRonda) => {
-    const inicial = nueva(4);
-    const { estado, eventos } = firmar(inicial, 0, 1, tipo);
+  it('al aceptar en la ronda 1, dura hasta la 4', () => {
+    const { estado, eventos } = firmar(nueva(4), 0, 1);
     const [pacto] = estado.pactos;
     expect(pacto).toMatchObject({
-      tipo,
-      hastaRonda,
+      hastaRonda: 4,
       jugadores: [idDe(estado, 0), idDe(estado, 1)],
       canceladoPor: null,
     });
@@ -128,11 +122,10 @@ describe('proponer y responder', () => {
     expect(ajena).toEqual(inventada);
   });
 
-  it('no admite la misma propuesta dos veces, tampoco cruzada, pero sí del otro tipo', () => {
+  it('no admite la misma propuesta dos veces, tampoco cruzada, pero sí a otro', () => {
     const estado = proponer(nueva(4), 0, 1);
     expect(rechazo(estado, 0, propuestaPara(estado, 1))).toBe('propuestaDuplicada');
     expect(rechazo(estado, 1, propuestaPara(estado, 0))).toBe('propuestaDuplicada');
-    expect(rechazo(estado, 0, propuestaPara(estado, 1, 'noAgresion'))).toBeNull();
     expect(rechazo(estado, 0, propuestaPara(estado, 2))).toBeNull();
   });
 
@@ -152,7 +145,7 @@ describe('proponer y responder', () => {
   });
 });
 
-describe('máximo de un pacto por tipo', () => {
+describe('máximo de una alianza', () => {
   it('no deja proponer si ya está completa cualquiera de las dos partes', () => {
     const { estado } = firmar(nueva(4), 0, 1);
     expect(rechazo(estado, 0, propuestaPara(estado, 1))).toBe('pactoDuplicado');
@@ -161,17 +154,10 @@ describe('máximo de un pacto por tipo', () => {
     expect(rechazo(estado, 2, propuestaPara(estado, 3))).toBeNull();
   });
 
-  it('cada tipo tiene su cupo, también entre los mismos dos', () => {
-    const { estado } = firmar(firmar(nueva(4), 0, 1).estado, 1, 0, 'noAgresion');
-    expect(estado.pactos.map((p) => p.tipo)).toEqual(['alianza', 'noAgresion']);
-    expect(new Set(estado.pactos.map((p) => p.id)).size).toBe(2);
-  });
-
   it('al llenarse el cupo caducan las propuestas que ya no se podrían aceptar', () => {
     let estado = proponer(nueva(4), 0, 2); // Imposible: 0 firma con 1.
     estado = proponer(estado, 1, 3); // Imposible: 1 firma con 0.
     estado = proponer(estado, 2, 3); // Sigue siendo posible.
-    estado = proponer(estado, 0, 3, 'noAgresion'); // De otro tipo: sigue.
     const [primera, segunda, ...posibles] = estado.propuestas;
     const firmado = firmar(estado, 0, 1);
     expect(firmado.eventos).toEqual([
@@ -201,7 +187,11 @@ describe('caducidad de las propuestas', () => {
     expect(suTurno.propuestas).toHaveLength(1);
     const { estado, eventos } = terminar(suTurno);
     expect(estado.propuestas).toEqual([]);
-    expect(tipos(eventos)).toEqual(['turnoTerminado', 'propuestaCaducada', 'turnoIniciado']);
+    expect(tipos(eventos).slice(-3)).toEqual([
+      'turnoTerminado',
+      'propuestaCaducada',
+      'turnoIniciado',
+    ]);
     expect(rechazo(estado, 1, respuesta(propuesto))).toBe('propuestaDesconocida');
   });
 
@@ -217,20 +207,21 @@ describe('caducidad de las propuestas', () => {
 
 describe('vencimiento', () => {
   it('vale durante toda su última ronda y termina al acabarla', () => {
-    const { estado } = firmar(nueva(4), 0, 1, 'noAgresion');
+    const { estado } = firmar(nueva(4), 0, 1);
     const [pacto] = estado.pactos;
     const ultimo = terminarHasta(
       estado,
-      (e) => e.ronda === 3 && e.turno.jugadorId === idDe(e, 3),
+      (e) => e.ronda === 4 && e.turno.jugadorId === idDe(e, 3),
     );
     expect(ultimo.estado.pactos).toEqual([pacto]);
     const fin = terminar(ultimo.estado);
-    expect(fin.estado).toMatchObject({ ronda: 4, pactos: [] });
-    expect(fin.eventos.slice(0, 2)).toEqual([
-      { tipo: 'turnoTerminado', jugadorId: idDe(estado, 3) },
-      { tipo: 'pactoTerminado', pacto, motivo: 'vencido' },
-    ]);
-    expect(rechazo(fin.estado, 0, propuestaPara(estado, 2, 'noAgresion'))).toBeNull();
+    expect(fin.estado).toMatchObject({ ronda: 5, pactos: [] });
+    expect(evento(fin.eventos, 'pactoTerminado')).toEqual({
+      tipo: 'pactoTerminado',
+      pacto,
+      motivo: 'vencido',
+    });
+    expect(rechazo(fin.estado, 0, propuestaPara(estado, 2))).toBeNull();
   });
 });
 
@@ -252,10 +243,10 @@ describe('cancelar con aviso', () => {
     expect(evento(ronda3.eventos, 'pactoTerminado')?.motivo).toBe('vencido');
   });
 
-  it('no alarga un pacto que ya terminaba antes', () => {
-    const { estado } = firmar(nueva(4), 0, 1, 'noAgresion');
-    const ultima = terminarHasta(estado, (e) => e.ronda === 3).estado;
-    expect(operar(ultima, 0, romper(ultima, 'cancelar')).estado.pactos[0]!.hastaRonda).toBe(3);
+  it('no alarga una alianza que ya terminaba antes', () => {
+    const { estado } = firmar(nueva(4), 0, 1);
+    const ultima = terminarHasta(estado, (e) => e.ronda === 4).estado;
+    expect(operar(ultima, 0, romper(ultima, 'cancelar')).estado.pactos[0]!.hastaRonda).toBe(4);
   });
 
   it('no se cancela dos veces, pero aún se puede traicionar', () => {
@@ -274,18 +265,14 @@ describe('cancelar con aviso', () => {
 });
 
 describe('traicionar', () => {
-  it('rompe el pacto al instante y quita 25 de lealtad en todos los territorios propios', () => {
-    const { estado: firmado } = firmar(con(nueva(4), { 'ne-b': { lealtad: 10 } }), 0, 1);
+  it('rompe la alianza al instante, lo saben todos y no toca los territorios', () => {
+    const { estado: firmado } = firmar(nueva(4), 0, 1);
     const [pacto] = firmado.pactos;
     const { estado, eventos } = operar(firmado, 1, romper(firmado, 'traicionar'));
     expect(estado.pactos).toEqual([]);
     expect(eventos).toEqual([{ tipo: 'pactoTraicionado', pacto, por: idDe(estado, 1) }]);
     expect(motor.eventosPara(eventos, idDe(estado, 3))).toEqual(eventos);
-    for (const [id, antes] of Object.entries(firmado.territorios)) {
-      const suyo = antes.dueno === idDe(estado, 1);
-      const lealtad = suyo ? Math.max(0, antes.lealtad - 25) : antes.lealtad;
-      expect(estado.territorios[antes.id], id).toEqual({ ...antes, lealtad });
-    }
+    expect(estado.territorios).toEqual(firmado.territorios);
   });
 
   it('veta al traidor, y solo a él, la ronda actual y dos más', () => {
@@ -297,7 +284,7 @@ describe('traicionar', () => {
       (e) => e.ronda === 3 && e.turno.jugadorId === idDe(e, 3),
     ).estado;
     for (const vetado of [estado, ultima]) {
-      expect(rechazo(vetado, 0, propuestaPara(vetado, 2, 'noAgresion'))).toBe('pactosVetados');
+      expect(rechazo(vetado, 0, propuestaPara(vetado, 2))).toBe('pactosVetados');
       expect(rechazo(vetado, 2, propuestaPara(vetado, 0))).toBe('pactosVetados');
       expect(rechazo(vetado, 1, propuestaPara(vetado, 2))).toBeNull();
     }
@@ -306,16 +293,13 @@ describe('traicionar', () => {
     expect(rechazo(despues, 0, propuestaPara(despues, 2))).toBeNull();
   });
 
-  it('retira las propuestas del traidor y conserva sus otros pactos', () => {
+  it('conserva las alianzas de los demás y deja libre a la víctima', () => {
     let { estado } = firmar(nueva(4), 0, 1);
-    ({ estado } = firmar(estado, 0, 2, 'noAgresion'));
-    estado = proponer(estado, 1, 3, 'noAgresion');
-    const enviada = proponer({ ...estado, pactos: [estado.pactos[0]!] }, 3, 0, 'noAgresion');
-    estado = { ...enviada, pactos: estado.pactos };
+    ({ estado } = firmar(estado, 2, 3));
     const r = operar(estado, 0, romper(estado, 'traicionar'));
-    expect(tipos(r.eventos)).toEqual(['pactoTraicionado', 'propuestaCaducada']);
-    expect(r.estado.propuestas).toEqual([estado.propuestas[0]]);
     expect(r.estado.pactos).toEqual([estado.pactos[1]]);
+    const libre = { ...r.estado, pactos: [] };
+    expect(rechazo(libre, 1, propuestaPara(libre, 2))).toBeNull();
   });
 
   it('el veto se vuelve a comprobar al aceptar, para las dos partes', () => {
@@ -328,118 +312,33 @@ describe('traicionar', () => {
     expect(rechazo(pasado, 1, respuesta(pasado))).toBeNull();
   });
 
-  it('la revuelta que provoque espera al siguiente inicio de turno', () => {
-    const inicial = con(nueva(4), { 'ne-b': { lealtad: 39 }, 'ne-d': { lealtad: 40 } });
-    const { estado: firmado } = firmar(inicial, 0, 1);
-    const { estado } = operar(firmado, 1, romper(firmado, 'traicionar'));
-    expect(estado.territorios['ne-b']).toMatchObject({ dueno: idDe(estado, 1), lealtad: 14 });
-    const despues = terminar(estado);
-    // 14 + 5 sigue por debajo de 20; 15 + 5, no.
-    expect(evento(despues.eventos, 'revuelta')?.territorio).toBe('ne-b');
-    expect(despues.estado.territorios['ne-b'].dueno).toBeNull();
-    expect(despues.estado.territorios['ne-d'].dueno).toBe(idDe(estado, 1));
-  });
 });
 
-describe('ataques entre socios', () => {
-  const ataque = { tipo: 'atacar', origen: 'no-d', destino: 'so-d', tropas: 2 } as const;
+describe('ataques entre aliados', () => {
+  const ataque = { tipo: 'atacar', origen: 'no-d', destino: 'so-d', tropas: 4 } as const;
+  /** no-d tiene de sobra y so-d cuesta 4; no-c, 3. */
+  const abierto = () => con(nueva(4), { 'no-d': { tropas: 12 }, 'so-d': { tropas: 2 } });
 
-  it.each(['noAgresion', 'alianza'] as const)('%s los impide hasta que se rompe', (tipo) => {
-    const libre = nueva(4);
+  it('la alianza los impide hasta que se rompe', () => {
+    const libre = abierto();
     expect(codigo(libre, ataque)).toBeNull();
-    const { estado } = firmar(libre, 2, 0, tipo);
+    const { estado } = firmar(libre, 2, 0);
     expect(codigo(estado, ataque)).toBe('pactoVigente');
     const { atacar } = motor.opcionesTerritorio(estado, idDe(estado, 0), 'no-d');
     expect(atacar.destinos.find((d) => d.territorio === 'so-d')?.motivo?.codigo).toBe(
       'pactoVigente',
     );
-    expect(motor.vistaPreviaCombate(estado, idDe(estado, 0), ataque)).toMatchObject({
-      ok: false,
-      error: { codigo: 'pactoVigente' },
-    });
     const cancelado = operar(estado, 0, romper(estado, 'cancelar')).estado;
     expect(codigo(cancelado, ataque)).toBe('pactoVigente');
     expect(codigo(operar(estado, 0, romper(estado, 'traicionar')).estado, ataque)).toBeNull();
   });
 
   it('no afecta a otros rivales ni a los neutrales', () => {
-    const { estado } = firmar(nueva(4), 0, 1);
+    const { estado } = firmar(abierto(), 0, 1);
     expect(codigo(estado, ataque)).toBeNull();
-    expect(codigo(estado, { ...ataque, origen: 'no-b', destino: 'no-c' })).toBeNull();
+    expect(codigo(estado, { ...ataque, origen: 'no-b', destino: 'no-c', tropas: 3 })).toBeNull();
   });
 
-  it('con dos pactos entre los mismos, traicionar uno deja en pie el otro', () => {
-    const { estado } = firmar(firmar(nueva(4), 0, 2).estado, 0, 2, 'noAgresion');
-    const roto = operar(estado, 0, romper(estado, 'traicionar')).estado;
-    expect(codigo(roto, ataque)).toBe('pactoVigente');
-  });
-});
-
-describe('apoyo defensivo', () => {
-  // 0 ataca no-f, de 1, desde no-e. De los vecinos de no-f, ne-f y so-f son de 2.
-  const ataque = { tipo: 'atacar', origen: 'no-e', destino: 'no-f', tropas: 20 } as const;
-  const tablero = () =>
-    con(reparto(4, [['no-e'], ['no-f'], ['ne-f', 'so-f', 'so-a'], ['se-a']]), {
-      'no-e': { tropas: 40 },
-      'ne-f': { tropas: 7, agotadas: 7 },
-      'so-f': { tropas: 8 },
-      'so-a': { tropas: 90 },
-    });
-
-  it('suma la cuarta parte de las tropas vecinas del aliado, redondeada hacia abajo', () => {
-    const { estado } = firmar(tablero(), 1, 2);
-    const previa = motor.vistaPreviaCombate(estado, idDe(estado, 0), ataque);
-    if (!previa.ok) throw new Error(previa.error.mensaje);
-    expect(previa.previa).toMatchObject({ apoyoAliado: 3, tropasDefensoras: 5, milicia: 2 });
-    expect(previa.previa.defensa.min).toBeCloseTo((5 + 2 + 3) * 0.85);
-
-    const real = hacer(estado, ataque);
-    const { informe } = evento(real.eventos, 'combate')!;
-    expect(informe.apoyoAliado).toBe(3);
-    expect(informe.defensa).toBeGreaterThanOrEqual(8.5);
-    // Quien apoya no sufre bajas.
-    for (const id of ['ne-f', 'so-f', 'so-a'] as const) {
-      expect(real.estado.territorios[id]).toEqual(estado.territorios[id]);
-    }
-  });
-
-  it('no lo dan la no agresión, un pacto roto ni los aliados de otros', () => {
-    const apoyo = (estado: EstadoPartida) =>
-      evento(hacer(estado, ataque).eventos, 'combate')!.informe.apoyoAliado;
-    expect(apoyo(tablero())).toBe(0);
-    expect(apoyo(firmar(tablero(), 1, 2, 'noAgresion').estado)).toBe(0);
-    expect(apoyo(firmar(tablero(), 3, 2).estado)).toBe(0);
-    const { estado } = firmar(tablero(), 1, 2);
-    expect(apoyo(operar(estado, 2, romper(estado, 'traicionar')).estado)).toBe(0);
-  });
-});
-
-describe('suministro compartido', () => {
-  // no-c solo llega a la capital no-a pasando por no-b, que es de 1.
-  const partido = () => reparto(4, [['no-a', 'no-c'], ['no-b'], ['so-a'], ['se-a']]);
-  const suministro = (estado: EstadoPartida) =>
-    motor.vistaPara(estado, idDe(estado, 0)).territorios['no-c'].conSuministro;
-  const reclutar = { tipo: 'reclutar', territorio: 'no-c', tropas: 1 } as const;
-
-  it('pasa por los territorios del aliado y se pierde al romper la alianza', () => {
-    expect(suministro(partido())).toBe(false);
-    const { estado } = firmar(partido(), 0, 1);
-    expect(suministro(estado)).toBe(true);
-    expect(codigo(estado, reclutar)).toBeNull();
-    const roto = operar(estado, 1, romper(estado, 'traicionar')).estado;
-    expect(suministro(roto)).toBe(false);
-    expect(codigo(roto, reclutar)).toBe('sinSuministro');
-    // Con aviso se conserva hasta que el pacto termina de verdad.
-    const cancelado = operar(estado, 0, romper(estado, 'cancelar')).estado;
-    expect(suministro(cancelado)).toBe(true);
-    expect(suministro(terminarHasta(cancelado, (e) => e.ronda === 3).estado)).toBe(false);
-  });
-
-  it('no lo da la no agresión, ni sirve sin capital propia', () => {
-    expect(suministro(firmar(partido(), 0, 1, 'noAgresion').estado)).toBe(false);
-    const { estado } = firmar(partido(), 0, 1);
-    expect(suministro(conJugador(estado, 0, { capital: null }))).toBe(false);
-  });
 });
 
 describe('eliminaciones', () => {
@@ -447,52 +346,35 @@ describe('eliminaciones', () => {
   const conVecinos = (duenos: Parameters<typeof reparto>[1]) =>
     con(reparto(4, duenos), { 'no-a': { tropas: 40 } });
 
-  it('limpia los pactos y propuestas del eliminado y conserva los demás', () => {
+  it('termina la alianza del eliminado y conserva las demás', () => {
     let estado = conVecinos([['no-a'], ['no-b'], ['so-a'], ['se-a']]);
     ({ estado } = firmar(estado, 1, 2));
-    ({ estado } = firmar(estado, 0, 3, 'noAgresion'));
-    estado = proponer(estado, 1, 2, 'noAgresion');
-    estado = proponer(estado, 0, 3);
+    ({ estado } = firmar(estado, 0, 3));
     const r = hacer(estado, ataque);
     expect(tipos(r.eventos)).toEqual([
-      'combate',
-      'capitalPerdida',
+      'conquista',
       'jugadorEliminado',
       'pactoTerminado',
-      'propuestaCaducada',
     ]);
     expect(evento(r.eventos, 'pactoTerminado')).toMatchObject({
       motivo: 'disuelto',
       pacto: estado.pactos[0],
     });
     expect(r.estado.pactos).toEqual([estado.pactos[1]]);
-    expect(r.estado.propuestas).toEqual([estado.propuestas[1]]);
     expect(rechazo(r.estado, 1, propuestaPara(r.estado, 2))).toBe('jugadorEliminado');
-    // El cupo del socio queda libre.
-    expect(rechazo(r.estado, 2, propuestaPara(r.estado, 3))).toBeNull();
+    // El aliado del eliminado queda libre, pero 3 sigue con su alianza.
+    expect(rechazo(r.estado, 2, propuestaPara(r.estado, 3))).toBe('limitePactos');
   });
 
   it('con 2 jugadores activos se disuelve todo y no se firma nada más', () => {
-    let estado = conVecinos([['no-a'], ['no-b'], ['so-a']]);
-    ({ estado } = firmar(estado, 0, 2));
-    estado = proponer(estado, 0, 2, 'noAgresion');
-    const r = hacer(estado, ataque);
-    expect(tipos(r.eventos).slice(-3)).toEqual([
-      'jugadorEliminado',
-      'pactoTerminado',
-      'propuestaCaducada',
-    ]);
+    const inicial = conVecinos([['no-a'], ['no-b'], ['so-a']]);
+    const aliados = hacer(firmar(inicial, 0, 2).estado, ataque);
+    expect(tipos(aliados.eventos).slice(-2)).toEqual(['jugadorEliminado', 'pactoTerminado']);
+    const r = hacer(proponer(inicial, 0, 2), ataque);
+    expect(tipos(r.eventos).slice(-2)).toEqual(['jugadorEliminado', 'propuestaCaducada']);
+    expect(aliados.estado.pactos).toEqual([]);
     expect(r.estado).toMatchObject({ fase: 'enCurso', pactos: [], propuestas: [] });
     expect(rechazo(r.estado, 0, propuestaPara(r.estado, 2))).toBe('pactosNoDisponibles');
-  });
-
-  it('también cuando la eliminación viene de una revuelta', () => {
-    const inicial = con(reparto(4, [['no-a'], ['ne-a'], ['so-a']]), {
-      'ne-a': { lealtad: 5, tropas: 0 },
-    });
-    const r = terminar(firmar(inicial, 0, 1).estado);
-    expect(tipos(r.eventos)).toContain('pactoTerminado');
-    expect(r.estado.pactos).toEqual([]);
   });
 
   it('en una partida de 2 nunca hay pactos', () => {

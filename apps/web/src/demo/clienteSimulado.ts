@@ -154,7 +154,10 @@ export class ClienteSimulado implements ClientePartida {
 
   #negociar(id: JugadorId): void {
     if (id === YO || !this.#partida) return;
-    const operacion = motor.elegirDiplomaciaBot(motor.vistaPara(this.#partida, id));
+    const operacion = motor.elegirDiplomaciaBot(
+      motor.vistaPara(this.#partida, id),
+      this.#partida.semilla,
+    );
     if (operacion) this.#aplicar(motor.aplicarDiplomacia(this.#partida, id, operacion));
   }
 
@@ -164,7 +167,10 @@ export class ClienteSimulado implements ClientePartida {
     this.#esperar(LIMITES.pausaBotMs, () => {
       if (!this.#partida || this.#partida.turno.jugadorId !== activo) return;
       this.#negociar(activo);
-      const accion = motor.elegirAccionBot(motor.vistaPara(this.#partida, activo));
+      const accion = motor.elegirAccionBot(
+        motor.vistaPara(this.#partida, activo),
+        this.#partida.semilla,
+      );
       this.#aplicar(motor.aplicarAccion(this.#partida, activo, accion));
       this.#seguirConBots();
     });

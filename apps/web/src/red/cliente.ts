@@ -55,8 +55,7 @@ export interface OpcionesCliente {
  * no, porque su resultado puede ser otro.
  */
 const REPETIBLES: ReadonlySet<Accion['tipo']> = new Set<Accion['tipo']>([
-  'reclutar',
-  'fortificar',
+  'colocar',
   'terminarTurno',
 ]);
 const MAXIMO_REPETICIONES = 5;
@@ -169,8 +168,6 @@ export class ClienteWebSocket implements ClientePartida {
       });
     if (repetida) return;
     this.#liberar('accion');
-    if (orden.mensaje.accion.tipo === 'fortificar')
-      this.#avisar('versionAntigua', 'El turno ha acabado antes de que llegara la orden de fortificar.');
   }
 
   diplomacia = (operacion: OperacionDiplomatica): boolean => {

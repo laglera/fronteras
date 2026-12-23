@@ -33,9 +33,6 @@ export function Final({ vista, resultado }: { vista: VistaPartida; resultado: Re
             <th scope="col" className="pb-2 pl-2 font-normal">
               Tropas
             </th>
-            <th scope="col" className="pb-2 pl-2 font-normal">
-              Puntos
-            </th>
           </tr>
         </thead>
         <tbody>
@@ -52,9 +49,8 @@ export function Final({ vista, resultado }: { vista: VistaPartida; resultado: Re
                     {j?.esBot && <EtiquetaBot />}
                   </span>
                 </th>
-                <td>{fila.territorios}</td>
+                <td className="text-2xl font-bold">{fila.territorios}</td>
                 <td>{fila.tropas}</td>
-                <td className="text-2xl font-bold">{fila.puntos}</td>
               </tr>
             );
           })}

@@ -44,7 +44,7 @@ describe('mapa', () => {
   it('los cuatro cuadrantes son equivalentes', () => {
     for (const p of ['a', 'b', 'c', 'd', 'e', 'f'] as const) {
       expect(new Set(CUADRANTES.map((c) => VECINOS[`${c}-${p}`].length)).size).toBe(1);
-      expect(new Set(CUADRANTES.map((c) => MAPA[`${c}-${p}`].terreno)).size).toBe(1);
+      expect(new Set(CUADRANTES.map((c) => MAPA[`${c}-${p}`].poblacion)).size).toBe(1);
     }
   });
 
