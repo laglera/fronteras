@@ -10,7 +10,7 @@ Para conquistar un territorio no basta con ganar la batalla: hay que conservar t
 - Partidas aleatorias
 - 24 territorios y 10 rondas
 
-![Una partida en el ordenador y en el móvil: el mapa del mundo repartido entre cuatro jugadores en el paso de atacar, con flechas hacia los territorios que se pueden conquistar](docs/imagenes/readme-partida.png)
+![Una partida en el ordenador y en el móvil: el mapa del mundo repartido entre cuatro jugadores y, junto al territorio elegido, una tarjeta que dice si se conquista y con cuántas tropas atacar](docs/imagenes/readme-partida.png)
 
 **Estado:** en desarrollo.
 
