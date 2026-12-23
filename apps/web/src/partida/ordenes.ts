@@ -31,7 +31,7 @@ export interface Plan {
   coste: number;
   /** Las que pueden salir ahora mismo del origen. */
   libres: number;
-  /** Las que se pueden enviar si antes se colocan ahí todas las que quedan. */
+  /** Las que se pueden enviar si antes se refuerza con todas las nuevas que quedan. */
   maximo: number;
 }
 
@@ -49,19 +49,19 @@ export function planesDesde(opciones: Opciones, origen: TerritorioId): readonly 
       destino: territorio,
       coste,
       libres,
-      maximo: libres + propias.colocar.maximo,
+      maximo: libres + propias.reforzar.maximo,
     }));
 }
 
 /** Formas de conquistar un territorio, de mejor a peor: una por cada vecino propio. */
 export function planesContra(opciones: Opciones, destino: TerritorioId): readonly Plan[] {
-  const porColocar = ({ coste, libres }: Plan) => Math.max(0, coste - libres);
+  const tropasNuevas = ({ coste, libres }: Plan) => Math.max(0, coste - libres);
   return VECINOS[destino]
     .flatMap((origen) => planesDesde(opciones, origen).filter((p) => p.destino === destino))
-    .sort((a, b) => porColocar(a) - porColocar(b) || b.libres - a.libres);
+    .sort((a, b) => tropasNuevas(a) - tropasNuevas(b) || b.libres - a.libres);
 }
 
-/** Lo que se puede conquistar ahora mismo, colocando antes tropas si hace falta. */
+/** Lo que se puede conquistar ahora mismo, reforzando antes si hace falta. */
 export const conquistables = (opciones: Opciones): ReadonlySet<TerritorioId> =>
   new Set(
     [...opciones.keys()].flatMap((origen) =>

@@ -68,8 +68,8 @@ const participante = (id: string, apodo: string): Participante => ({
 export class ServidorFalso {
   partida: EstadoPartida;
   finTurnoMs: number;
-  /** Tropas colocadas, en orden. */
-  colocadas: string[] = [];
+  /** Dónde se han puesto tropas nuevas y cuántas, en orden. */
+  refuerzos: string[] = [];
   relevado = false;
   #version = 1;
   readonly #cumplidas = new Set<string>();
@@ -142,8 +142,8 @@ export class ServidorFalso {
       this.partida = r.estado;
       this.#version++;
       this.#cumplidas.add(idAccion);
-      if (m.accion.tipo === 'colocar')
-        this.colocadas.push(`${m.accion.territorio} ${m.accion.tropas}`);
+      if (m.accion.tipo === 'reforzar')
+        this.refuerzos.push(`${m.accion.territorio} ${m.accion.tropas}`);
     }
     if (!callado) this.enviarVista(idAccion);
     return true;

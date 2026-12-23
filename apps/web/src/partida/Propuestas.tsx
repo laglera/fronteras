@@ -1,12 +1,5 @@
-import {
-  BALANCE,
-  type OperacionDiplomatica,
-  type Propuesta,
-  type VistaPartida,
-} from '@fronteras/shared';
-import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
+import type { OperacionDiplomatica, Propuesta, VistaPartida } from '@fronteras/shared';
 import { useConsultas } from '../motor/consultas';
-import { IconoAlianza } from './Iconos';
 
 interface Props {
   vista: VistaPartida;
@@ -14,47 +7,7 @@ interface Props {
   alOperar: (operacion: OperacionDiplomatica) => void;
 }
 
-/** La propuesta recibida más antigua, sobre el mapa hasta que se responde. */
-export function PropuestaRecibida(props: Props & { alVerAlianzas: () => void }) {
-  const { vista, alVerAlianzas } = props;
-  const recibidas = vista.propuestas.filter((p) => p.para === vista.yo);
-  const [p] = recibidas;
-  const de = p && jugadorDe(vista, p.de);
-  return (
-    <div aria-live="polite" className="w-full max-w-92 estrecha:max-w-none">
-      {p && de && (
-        <section
-          key={p.id}
-          aria-label="Propuesta recibida"
-          className="surgir pointer-events-auto rounded-[8px] bg-white p-4 text-noche estrecha:p-3"
-        >
-          <p className="flex items-center gap-2 text-lg">
-            <Simbolo asiento={de.asiento} />
-            <b className="min-w-0 truncate">{de.apodo}</b>
-            {de.esBot && <EtiquetaBot claro />}
-          </p>
-          <p className="mt-1 flex items-center gap-2 text-[21px] leading-6 font-bold">
-            <IconoAlianza />
-            Te propone una alianza
-          </p>
-          <p className="mt-0.5">
-            No podréis atacaros hasta que acabe la ronda{' '}
-            {vista.ronda + BALANCE.pactos.rondasExtra}.{' '}
-            <button
-              type="button"
-              className="enlace text-noche estrecha:py-2.5"
-              onClick={alVerAlianzas}
-            >
-              {recibidas.length > 1 ? `Ver las ${recibidas.length} propuestas` : 'Ver detalles'}
-            </button>
-          </p>
-          <BotonesRespuesta {...props} propuesta={p} />
-        </section>
-      )}
-    </div>
-  );
-}
-
+/** Aceptar o rechazar una propuesta. */
 export function BotonesRespuesta(props: Props & { propuesta: Propuesta }) {
   const { vista, propuesta, ocupado, alOperar } = props;
   const consultas = useConsultas();

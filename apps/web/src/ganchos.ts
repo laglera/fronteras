@@ -38,8 +38,9 @@ export function useAlto(
     const elemento = ref.current;
     if (!elemento) return;
     const medir = () => {
-      const { height } = elemento.getBoundingClientRect();
-      if (height) setAlto(Math.round(height));
+      // Sin contar las transformaciones: mientras se abre, la rueda aún no tiene su tamaño.
+      const { offsetHeight } = elemento;
+      if (offsetHeight) setAlto(offsetHeight);
     };
     medir();
     if (typeof ResizeObserver === 'undefined') return;

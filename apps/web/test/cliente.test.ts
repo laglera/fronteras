@@ -16,7 +16,7 @@ const mensajeVista = (version: number, idAccion?: string): MensajeServidor => ({
   ...(idAccion && { idAccion }),
 });
 const terminar = { tipo: 'terminarTurno' } as const;
-const colocar = { tipo: 'colocar', territorio: 'no-b', tropas: 2 } as const;
+const reforzar = { tipo: 'reforzar', territorio: 'no-b', tropas: 2 } as const;
 const atacar = { tipo: 'atacar', origen: 'no-c', destino: 'ne-c', tropas: 5 } as const;
 
 let cliente: ClienteWebSocket;
@@ -156,10 +156,10 @@ describe('reconexión', () => {
   it('si se pierde la respuesta, pregunta con el mismo identificador', () => {
     SocketFalso.ultimo.entrar();
     SocketFalso.ultimo.recibir(mensajeVista(1));
-    cliente.accion(colocar);
+    cliente.accion(reforzar);
     const id = idEnviado();
     expect(volverAEntrar()).toEqual([
-      { t: 'accion', idAccion: id, versionEstado: 1, accion: colocar },
+      { t: 'accion', idAccion: id, versionEstado: 1, accion: reforzar },
     ]);
     // La vista de entrada no contesta a la orden; la que lleva su identificador, sí.
     SocketFalso.ultimo.recibir(mensajeVista(2));
@@ -236,14 +236,14 @@ describe('órdenes', () => {
   it.each(['antes', 'después'])(
     'repite una compra contra la vista nueva si otra persona firma un pacto: vista %s del error',
     (orden) => {
-      cliente.accion(colocar);
+      cliente.accion(reforzar);
       const primero = idEnviado();
       const mensajes = [mensajeVista(8), antigua()];
       if (orden === 'después') mensajes.reverse();
       for (const m of mensajes) SocketFalso.ultimo.recibir(m);
       expect(idEnviado()).not.toBe(primero);
       expect(SocketFalso.ultimo.enviados.filter((m) => m.t === 'accion')).toHaveLength(2);
-      expect(SocketFalso.ultimo.enviados.at(-1)).toMatchObject({ versionEstado: 8, accion: colocar });
+      expect(SocketFalso.ultimo.enviados.at(-1)).toMatchObject({ versionEstado: 8, accion: reforzar });
       expect(cliente.estado()).toMatchObject({ aviso: null, pendiente: { accion: idEnviado() } });
       SocketFalso.ultimo.recibir(mensajeVista(9, idEnviado()));
       expect(cliente.estado()).toMatchObject({ cumplidas: 1, pendiente: { accion: null } });

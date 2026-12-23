@@ -11,7 +11,7 @@ const { territoriosParaGanar, rondas } = BALANCE.partida;
 export const AVISO = {
   objetivo: `Ganas con ${territoriosParaGanar} territorios o si tienes más que nadie tras ${rondas} rondas.`,
   titulo: 'Toca un territorio que brille',
-  texto: 'Cuesta sus tropas más su población.',
+  texto: 'Conquistarlo cuesta sus tropas más\u00a01.',
 } as const;
 
 const VISTO = 'ordenes';

@@ -1,9 +1,11 @@
 import {
   BALANCE,
+  CONTINENTES,
   MAPA,
   type Evento,
   type JugadorId,
   type Resultado,
+  type Terreno,
   type TerritorioId,
   type TipoMensajeRapido,
   type VistaPartida,
@@ -16,6 +18,8 @@ export const MOTIVO_FINAL: Record<Resultado['motivo'], string> = {
   rondas: `Al acabar la ronda ${BALANCE.partida.rondas} nadie tiene más territorios. A igual número, deciden las tropas.`,
   empate: 'Los primeros han acabado igualados en territorios y en tropas.',
 };
+
+export const NOMBRE_TERRENO: Record<Terreno, string> = { 1: 'pequeño', 2: 'mediano', 3: 'grande' };
 
 const lugar = (id: TerritorioId) => MAPA[id].nombre;
 export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -83,8 +87,8 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
     }
     case 'turnoTerminado':
       return null;
-    case 'colocacion':
-      return `${ha(evento.jugadorId)} colocado ${tropas(evento.tropas)} en ${lugar(evento.territorio)}${evento.automatica && evento.jugadorId === vista.yo ? ' al terminar el turno' : ''}.`;
+    case 'refuerzo':
+      return `${ha(evento.jugadorId)} reforzado ${lugar(evento.territorio)} con ${tropas(evento.tropas)}${evento.automatica && evento.jugadorId === vista.yo ? ' al terminar el turno' : ''}.`;
     case 'movimiento':
       return `${ha(evento.jugadorId)} movido ${tropas(evento.tropas)} de ${lugar(evento.origen)} a ${lugar(evento.destino)}.`;
     case 'conquista': {
@@ -96,6 +100,15 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
       if (defensor === vista.yo) return `${nombre(jugadorId)} te ha quitado ${donde} ${con}.`;
       return `${jugadorId === vista.yo ? 'Le has' : `${nombre(jugadorId)} le ha`} quitado ${donde} a ${nombre(defensor)} ${con}.`;
     }
+    case 'continenteCompleto': {
+      const { nombre: continente } = CONTINENTES[evento.continente];
+      const premio = `+${BALANCE.continentes[evento.continente]} en cada turno`;
+      return evento.jugadorId === vista.yo
+        ? `¡${continente} es tuya! ${premio}.`
+        : `${nombre(evento.jugadorId)} tiene ${continente} entera: ${premio}.`;
+    }
+    case 'continenteCasi':
+      return `${evento.jugadorId === vista.yo ? 'Te' : `A ${nombre(evento.jugadorId)} le`} falta ${lugar(evento.falta)} para tener ${CONTINENTES[evento.continente].nombre} entera.`;
     case 'jugadorEliminado':
       return `${ha(evento.jugadorId)} quedado sin territorios.`;
     case 'pactoPropuesto':

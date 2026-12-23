@@ -1,5 +1,13 @@
 import { motor } from '@fronteras/engine';
-import type { EstadoPartida, Evento, JugadorId, Territorio, TerritorioId } from '@fronteras/shared';
+import {
+  BALANCE,
+  type ContinenteId,
+  type EstadoPartida,
+  type Evento,
+  type JugadorId,
+  type Territorio,
+  type TerritorioId,
+} from '@fronteras/shared';
 import type { Sala } from '../red/tipos';
 
 /** Partidas preparadas para ver la interfaz sin servidor. Las reglas son las del juego. */
@@ -46,7 +54,7 @@ function avanzada(
 ): EstadoPartida {
   const estado = crearPartida(4, cambios, apodos);
   estado.jugadores.forEach((j, i) => {
-    j.porColocar = i === turno ? [4, 5, 4, 5][i]! : 0;
+    j.tropasNuevas = i === turno ? [4, 5, 4, 5][i]! : 0;
     j.turnosTerminados = RONDA - 1 + (i < turno ? 1 : 0);
   });
   return {
@@ -89,23 +97,39 @@ const conquista = (
   destino: TerritorioId,
   defensor: JugadorId | null = null,
 ): Evento => ({ tipo: 'conquista', jugadorId, defensor, origen, destino, enviadas: 6, bajas: 4 });
-const empieza = (jugadorId: JugadorId, ronda: number, tropas: number): Evento => ({
+const empieza = (
+  jugadorId: JugadorId,
+  ronda: number,
+  tropas: number,
+  continentes: ContinenteId[] = [],
+): Evento => ({
   tipo: 'turnoIniciado',
   jugadorId,
   ronda,
   tropas,
+  porTerreno: continentes.reduce((n, c) => n - BALANCE.continentes[c], tropas),
+  continentes,
 });
-const coloca = (jugadorId: JugadorId, territorio: TerritorioId, tropas: number): Evento => ({
-  tipo: 'colocacion',
+const refuerza = (jugadorId: JugadorId, territorio: TerritorioId, tropas: number): Evento => ({
+  tipo: 'refuerzo',
   jugadorId,
   territorio,
   tropas,
   automatica: false,
 });
 
+/** Al empezar se reciben unas cuantas más, para igualar la salida. */
+const PRIMERO: Evento = {
+  tipo: 'turnoIniciado',
+  jugadorId: 'j1',
+  ronda: 1,
+  tropas: 5,
+  porTerreno: 2,
+  continentes: [],
+};
 const TURNO_DE_LEO: Evento[] = [
   empieza('j2', 3, 5),
-  coloca('j2', 'ne-b', 2),
+  refuerza('j2', 'ne-b', 2),
   conquista('j2', 'ne-b', 'ne-c'),
   { tipo: 'turnoTerminado', jugadorId: 'j2' },
 ];
@@ -114,7 +138,7 @@ const TURNO_DE_BOT: Evento[] = [
   ...MI_TURNO,
   { tipo: 'turnoTerminado', jugadorId: 'j1' },
   empieza('j4', RONDA, 5),
-  coloca('j4', 'se-e', 3),
+  refuerza('j4', 'se-e', 3),
   conquista('j4', 'se-e', 'se-f'),
 ];
 
@@ -256,8 +280,8 @@ export const ESCENARIOS = {
       })),
     },
   }),
-  dos: enPartida('2 jugadores', crearPartida(2)),
-  cuatro: enPartida('4 jugadores, primera ronda', crearPartida(4)),
+  dos: enPartida('2 jugadores', crearPartida(2), { eventos: [empieza('j1', 1, 4)] }),
+  cuatro: enPartida('4 jugadores, primera ronda', crearPartida(4), { eventos: [PRIMERO] }),
   cargado: enPartida('Cargado de datos', cargada, {
     segundos: 9,
     sala: crearSala(4, 'enCurso', APODOS_LARGOS),

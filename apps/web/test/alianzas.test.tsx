@@ -6,20 +6,19 @@ import { mostrar } from './mostrar';
 const panel = () => within(screen.getByRole('complementary', { name: 'Alianzas' }));
 
 describe('alianzas', () => {
-  it('una propuesta se ve y se responde sin abrir nada, fuera del turno propio', async () => {
+  it('una propuesta se anuncia sin tapar el mapa y se responde en el panel', async () => {
     const { usuario, diplomacia } = mostrar(ESCENARIOS.pactos);
     expect(screen.getByText('Turno de Marta')).toBeTruthy();
-    const propuesta = within(screen.getByRole('region', { name: 'Propuesta recibida' }));
-    expect(propuesta.getByText('Te propone una alianza')).toBeTruthy();
-    await usuario.click(propuesta.getByRole('button', { name: 'Aceptar' }));
+    const aviso = () => screen.queryByRole('button', { name: 'Marta te propone una alianza' });
+    expect(aviso()!.closest('[aria-live="polite"]')).toBeTruthy();
+    await usuario.click(aviso()!);
+    await usuario.click(panel().getByRole('button', { name: 'Aceptar' }));
     expect(diplomacia).toHaveBeenCalledWith({
       tipo: 'responder',
       propuestaId: 'q1',
       aceptar: true,
     });
-    await waitFor(() =>
-      expect(screen.queryByRole('region', { name: 'Propuesta recibida' })).toBeNull(),
-    );
+    await waitFor(() => expect(aviso()).toBeNull());
     // La alianza firmada se ve en la barra superior.
     expect(screen.getByRole('button', { name: /^rombo: Marta.*Alianza contigo/ })).toBeTruthy();
   });

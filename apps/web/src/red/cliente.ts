@@ -55,7 +55,7 @@ export interface OpcionesCliente {
  * no, porque su resultado puede ser otro.
  */
 const REPETIBLES: ReadonlySet<Accion['tipo']> = new Set<Accion['tipo']>([
-  'colocar',
+  'reforzar',
   'terminarTurno',
 ]);
 const MAXIMO_REPETICIONES = 5;

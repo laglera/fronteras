@@ -62,7 +62,7 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
         {yo &&
           !yo.eliminado &&
           (mio ? (
-            <Dato nombre="Por colocar" valor={yo.porColocar} destacado={yo.porColocar > 0} />
+            <Dato nombre="Tropas nuevas" valor={yo.tropasNuevas} destacado={yo.tropasNuevas > 0} />
           ) : (
             <Dato nombre="Recibirás" valor={yo.tropasPorTurno} />
           ))}
@@ -140,11 +140,14 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
             {j.id === vista.yo && ` de ${BALANCE.partida.territoriosParaGanar}`}
           </b>
           {j.esBot && <EtiquetaBot claro={turno} />}
-          {situacion && <span className="truncate">{situacion}</span>}
+          {/* Con el nombre tachado y 0 territorios ya se entiende si falta sitio. */}
+          {situacion && (
+            <span className={`truncate ${j.eliminado ? 'max-[1360px]:hidden' : ''}`}>{situacion}</span>
+          )}
           {aliado && (
             <span className="flex min-w-0 items-center gap-1" title="Alianza">
               <IconoAlianza />
-              <span className="truncate max-xl:hidden">Alianza</span>
+              <span className="truncate max-[1360px]:hidden">Alianza</span>
             </span>
           )}
         </span>

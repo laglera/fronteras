@@ -1,9 +1,11 @@
-import type { VistaPartida } from '@fronteras/shared';
+import { MAPA, type VistaPartida } from '@fronteras/shared';
 import type { ReactNode, Ref } from 'react';
 import { jugadorDe, Simbolo } from '../jugadores';
 import { BarraInferior } from './BarraInferior';
 import { BotonSeguro } from './BotonSeguro';
-import { fraseDe } from './guia';
+import { Ficha } from './Ficha';
+import { consecuencia, fraseDe } from './guia';
+import { centroDe } from './Rueda';
 import type { Turno } from './useTurno';
 
 interface Props {
@@ -12,32 +14,44 @@ interface Props {
   vista: VistaPartida;
   turno: Turno;
   alianzas: ReactNode;
-  /** En un móvil, la tarjeta del territorio tocado ocupa el sitio de la barra. */
-  tarjeta: ReactNode;
+  /** De dónde salen las tropas nuevas, hasta que se usa la primera. */
+  procedencia: string | null;
 }
 
 /** La barra durante el turno propio: qué se puede hacer y el botón para terminar. */
 export function BarraTurno({ vista, turno, ...p }: Props) {
-  const { ocupado, dudando, alcanzables, porColocar } = turno;
-  const { titulo, detalle, grave } = fraseDe(turno);
+  const { ocupado, dudando, alcanzables, tropasNuevas, orden, cantidad, nota } = turno;
+  const { titulo, detalle, grave } = fraseDe(turno, vista, p.procedencia);
+  const id = orden && centroDe(orden);
   const yo = jugadorDe(vista, vista.yo);
-  const acabado = !alcanzables.size && !porColocar;
+  const acabado = !alcanzables.size && !tropasNuevas;
   return (
     <BarraInferior
       ref={p.ref}
       textoRef={p.textoRef}
-      tarjeta={p.tarjeta}
       pasos={
         <p className="flex min-h-9 items-center gap-2 text-[17px] estrecha:min-h-11">
           {yo && <Simbolo asiento={yo.asiento} tamano={18} />}
           Es tu turno
         </p>
       }
-      titulo={titulo}
-      detalle={<span className={grave ? 'text-ocaso' : ''}>{detalle}</span>}
+      titulo={id ? MAPA[id].nombre : titulo}
+      detalle={
+        id ? (
+          <Ficha vista={vista} id={id}>
+            {nota ?? consecuencia(vista, orden, cantidad, true)}
+          </Ficha>
+        ) : (
+          <span className={grave ? 'text-ocaso' : ''}>{detalle}</span>
+        )
+      }
       alianzas={p.alianzas}
       secundario={
-        dudando && (
+        orden && !id ? (
+          <button type="button" className="boton px-2 text-[17px]" onClick={turno.retroceder}>
+            Volver
+          </button>
+        ) : dudando && (
           <BotonSeguro
             asunto="terminar-igualmente"
             ocupado={ocupado}

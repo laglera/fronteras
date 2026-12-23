@@ -10,19 +10,22 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
 import { useConsultas } from '../motor/consultas';
+import type { EntradaCronica } from '../red/tipos';
 import { plural, textoMensajeRapido } from '../textos';
 import { IconoAlianza } from './Iconos';
 import { BotonesRespuesta } from './Propuestas';
+import { haRechazado } from './seguimiento';
 
 interface Props {
   vista: VistaPartida;
+  cronica: readonly EntradaCronica[];
   alOperar: (operacion: OperacionDiplomatica) => void;
   alDecir: (tipo: TipoMensajeRapido, destino?: JugadorId) => void;
   ocupado: boolean;
   sinConexion: boolean;
 }
 
-export function Alianzas({ vista, alOperar, alDecir, ocupado, sinConexion }: Props) {
+export function Alianzas({ vista, cronica, alOperar, alDecir, ocupado, sinConexion }: Props) {
   const consultas = useConsultas();
   const [traicion, setTraicion] = useState<Pacto | null>(null);
   const rivales = vista.jugadores.filter((j) => j.id !== vista.yo && !j.eliminado);
@@ -41,8 +44,8 @@ export function Alianzas({ vista, alOperar, alDecir, ocupado, sinConexion }: Pro
         <p className="rounded-[6px] bg-noche-2 px-4 py-3">{general.mensaje}</p>
       ) : (
         <p className="text-niebla">
-          Mientras dura una alianza no podéis atacaros. Solo puedes tener una, y al final gana una
-          sola persona.
+          Una alianza dura esta ronda y {BALANCE.pactos.rondasExtra} más. Mientras tanto no podéis
+          atacaros. Solo puedes tener una, y al final gana una sola persona.
         </p>
       )}
 
@@ -52,6 +55,7 @@ export function Alianzas({ vista, alOperar, alDecir, ocupado, sinConexion }: Pro
             key={rival.id}
             vista={vista}
             rival={rival}
+            rechazada={haRechazado(cronica, vista.yo, rival.id)}
             sinPropuestas={general !== null}
             ocupado={ocupado}
             alOperar={alOperar}
@@ -101,13 +105,16 @@ export function Alianzas({ vista, alOperar, alDecir, ocupado, sinConexion }: Pro
 interface PropsRival {
   vista: VistaPartida;
   rival: JugadorVista;
+  /** No ha querido la alianza que le acabo de proponer. */
+  rechazada: boolean;
   sinPropuestas: boolean;
   ocupado: boolean;
   alOperar: (operacion: OperacionDiplomatica) => void;
   alTraicionar: (pacto: Pacto) => void;
 }
 
-function Rival({ vista, rival, sinPropuestas, ocupado, alOperar, alTraicionar }: PropsRival) {
+function Rival(props: PropsRival) {
+  const { vista, rival, rechazada, sinPropuestas, ocupado, alOperar, alTraicionar } = props;
   const consultas = useConsultas();
   const pacto = vista.pactos.find(
     (p) => p.jugadores.includes(vista.yo) && p.jugadores.includes(rival.id),
@@ -121,6 +128,9 @@ function Rival({ vista, rival, sinPropuestas, ocupado, alOperar, alTraicionar }:
         <span className="min-w-0 [overflow-wrap:anywhere]">{rival.apodo}</span>
         {rival.esBot && <EtiquetaBot />}
       </h3>
+      <p role="status" className="text-[15px]">
+        {rechazada && !pacto && 'Ha rechazado tu propuesta.'}
+      </p>
       {recibida && (
         <div className="mt-2 rounded-[6px] bg-white p-3 text-noche">
           <p>
@@ -215,7 +225,8 @@ function Vigente(props: {
   );
 }
 
-function ConfirmarTraicion(props: {
+/** Pregunta antes de romper una alianza sin avisar. */
+export function ConfirmarTraicion(props: {
   vista: VistaPartida;
   pacto: Pacto;
   ocupado: boolean;

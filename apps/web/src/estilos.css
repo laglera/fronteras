@@ -136,7 +136,8 @@
 .mapamundi {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  /* `hidden` dejaría que el navegador lo desplazara al dar el foco a algo que asoma por un borde. */
+  overflow: clip;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -152,6 +153,7 @@
 /* El punto del lienzo (--px, --py) cae en el centro de la pastilla a cualquier escala. */
 .rotulo,
 .aviso-mapa,
+.continente,
 .pais {
   position: absolute;
   top: 0;
@@ -170,6 +172,32 @@
   white-space: nowrap;
   pointer-events: none;
   font-size: 17px;
+}
+/* Los continentes, en el mar y más tenues que los territorios. */
+.continente {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  width: 0;
+  height: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #ffe9b8;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-shadow:
+    0 0 3px var(--color-noche),
+    0 0 8px var(--color-noche);
+}
+.continente[data-entero] {
+  font-size: 15px;
+}
+[data-nivel="lejos"] .continente {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
 }
 .pais,
 .rotulo .nombre {
@@ -207,31 +235,6 @@
   line-height: 1;
   transform: translateX(-50%);
 }
-/* El segundo número: la población o, si se puede conquistar ahora, lo que cuesta. */
-.rotulo .segundo {
-  position: absolute;
-  top: calc(50% - 32px);
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 19px;
-  padding: 0 6px;
-  border-radius: 9px 9px 0 0;
-  background: var(--color-noche);
-  color: #fff;
-  font-size: 15px;
-  line-height: 19px;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-.rotulo .segundo[data-coste] {
-  top: calc(50% - 37px);
-  border-radius: 6px;
-  background: var(--color-brasa);
-  color: var(--color-noche);
-  box-shadow: 0 0 0 1.5px var(--color-noche);
-}
 .rotulo .nombre {
   position: absolute;
   top: calc(50% + 16px);
@@ -241,6 +244,22 @@
   line-height: 15px;
   text-align: center;
   transform: translateX(-50%);
+}
+/* Donde debajo no cabe el nombre, va al lado que quede libre. */
+.rotulo[data-lado="arriba"] .nombre {
+  top: auto;
+  bottom: calc(50% + 17px);
+}
+.rotulo:is([data-lado="derecha"], [data-lado="izquierda"]) .nombre {
+  top: 50%;
+  left: calc(50% + 30px);
+  text-align: left;
+  transform: translateY(-50%);
+}
+.rotulo[data-lado="izquierda"] .nombre {
+  right: calc(50% + 30px);
+  left: auto;
+  text-align: right;
 }
 .rotulo[data-elegido],
 .rotulo:hover,
@@ -274,17 +293,8 @@
 .rotulo[data-callado]:not([data-elegido], :hover, :focus-visible) .nombre {
   display: none;
 }
-[data-nivel="lejos"] .rotulo .nombre,
-[data-nivel="lejos"] .rotulo .segundo:not([data-coste]) {
+[data-nivel="lejos"] .rotulo .nombre {
   display: none;
-}
-[data-nivel="lejos"] .rotulo .segundo[data-coste] {
-  top: calc(50% - 29px);
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 5px;
-  font-size: 12.5px;
-  line-height: 16px;
 }
 [data-nivel="lejos"] .rotulo .pastilla {
   top: calc(50% - 10px);
@@ -307,12 +317,6 @@
   min-width: 36px;
   height: 36px;
   border-radius: 18px;
-}
-[data-nivel="cerca"] .rotulo .segundo {
-  top: calc(50% - 36px);
-}
-[data-nivel="cerca"] .rotulo .segundo[data-coste] {
-  top: calc(50% - 41px);
 }
 [data-nivel="cerca"] .rotulo .nombre {
   top: calc(50% - 18px);
@@ -340,8 +344,7 @@
     0 0 0 1.5px var(--color-noche),
     0 0 0 4px #fff;
 }
-.rotulo[data-atenuado] .pastilla,
-.rotulo[data-atenuado] .segundo {
+.rotulo[data-atenuado] .pastilla {
   filter: brightness(0.72);
 }
 .rotulo[data-atenuado] .nombre {
@@ -405,30 +408,95 @@
   color: #fff;
   pointer-events: auto;
 }
-/* Órdenes para el territorio tocado: junto a él o, en un móvil, en el sitio de la barra. */
-.tarjeta {
-  @apply flex flex-col gap-2 text-white focus:shadow-none focus:outline-none estrecha:gap-1.5;
-}
-.tarjeta .frase {
-  @apply text-[17px] leading-5.5 font-bold estrecha:text-base estrecha:leading-5;
-}
-.tarjeta .nota {
-  @apply mt-0.5 block text-[15px] leading-5 font-normal text-niebla;
-}
-.tarjeta .fila {
-  @apply flex flex-wrap items-stretch gap-2 estrecha:gap-1.5;
-}
-.flotante {
+/* La rueda de un territorio. Su punto cero es el centro de la pastilla. */
+.rueda {
   position: absolute;
-  padding: 12px;
-  border-radius: 10px;
+  top: 0;
+  left: 0;
+  color: #fff;
+  animation: abrir-rueda 140ms ease-out;
+}
+/* Oscurece un poco lo de detrás, para que los botones se lean como un conjunto. */
+.rueda::before {
+  content: "";
+  position: absolute;
+  top: -130px;
+  left: -130px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(10 26 44 / 0.4) 60%, transparent);
+  pointer-events: none;
+}
+.rueda .radios {
+  position: absolute;
+  overflow: visible;
+  stroke: #fff;
+  stroke-width: 3px;
+  pointer-events: none;
+}
+/* La pastilla del territorio, por encima de los radios. */
+.rueda .eje {
+  position: absolute;
+  font-size: 19px;
+  font-weight: 700;
+  transform: translate(-50%, -50%) scale(1.15);
+  pointer-events: none;
+}
+.rueda .opcion {
+  position: absolute;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 2px 10px rgb(4 12 22 / 0.6);
+  font-size: 16px;
+  line-height: 17px;
+  pointer-events: auto;
+}
+.rueda .opcion[aria-disabled="true"] {
+  box-shadow: 0 0 0 1.5px var(--color-humo);
+  cursor: help;
+}
+.rueda .centro {
+  position: absolute;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px;
+  justify-items: center;
+  border-radius: 20px;
   background: var(--color-noche);
   box-shadow: 0 0 0 2px #fff;
   pointer-events: auto;
   cursor: default;
 }
-.barra-tarjeta {
-  padding: 0.5rem 0.75rem max(0.625rem, env(safe-area-inset-bottom));
+.rueda .centro > * {
+  max-width: 100%;
+}
+.rueda .nota {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-noche);
+  box-shadow: 0 0 0 2px var(--color-noche);
+  font-size: 16px;
+  line-height: 20px;
+  text-align: center;
+}
+.rueda :focus-visible {
+  outline-offset: 3px;
+}
+@keyframes abrir-rueda {
+  from {
+    opacity: 0;
+    scale: 0.8;
+  }
 }
 @media (max-height: 500px) {
   .aviso-mapa .cuadro {
@@ -438,28 +506,6 @@
   }
   .aviso-mapa .cuadro .boton {
     align-self: center;
-  }
-  /* A la izquierda lo que se dice; a la derecha lo que se puede hacer. */
-  .barra-tarjeta .tarjeta {
-    display: grid;
-    grid-template-columns: 1fr 1.1fr;
-    align-items: start;
-    column-gap: 16px;
-  }
-  .barra-tarjeta .fila {
-    grid-column: 2;
-    align-items: center;
-  }
-  .barra-tarjeta :is(header, .frase) {
-    grid-column: 1;
-  }
-  .barra-tarjeta .fila:nth-of-type(1),
-  .barra-tarjeta header {
-    grid-row: 1;
-  }
-  .barra-tarjeta .fila:nth-of-type(2),
-  .barra-tarjeta .frase {
-    grid-row: 2;
   }
 }
 .rotulo:has(.resultado) {
@@ -490,7 +536,7 @@
 }
 @keyframes latir {
   to {
-    stroke-opacity: 0.15;
+    stroke-opacity: 0.25;
   }
 }
 

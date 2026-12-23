@@ -10,26 +10,16 @@ interface Props {
   principal?: ReactNode;
   secundario?: ReactNode;
   alianzas: ReactNode;
-  /** Si la hay, ocupa el sitio de todo lo demás. */
-  tarjeta?: ReactNode;
 }
 
 /** Qué se espera de quien juega y con qué se confirma. Las órdenes se dan en el mapa. */
-export function BarraInferior({ ref, tarjeta, ...p }: Props) {
+export function BarraInferior({ ref, ...p }: Props) {
   return (
     <section
       ref={ref}
       aria-label="Órdenes y situación"
-      className={`${tarjeta ? 'barra-tarjeta' : 'barra'} absolute inset-x-0 bottom-0 z-20 bg-noche estrecha:rounded-t-2xl`}
+      className="barra absolute inset-x-0 bottom-0 z-20 bg-noche estrecha:rounded-t-2xl"
     >
-      {tarjeta || <Contenido {...p} />}
-    </section>
-  );
-}
-
-function Contenido(p: Omit<Props, 'ref' | 'tarjeta'>) {
-  return (
-    <>
       <div className="self-center [grid-area:pasos]">{p.pasos}</div>
       <div
         ref={p.textoRef}
@@ -54,6 +44,6 @@ function Contenido(p: Omit<Props, 'ref' | 'tarjeta'>) {
       <div className="grid [grid-area:principal]">{p.principal}</div>
       <div className="grid [grid-area:alianzas]">{p.alianzas}</div>
       <div className="grid [grid-area:secundario]">{p.secundario}</div>
-    </>
+    </section>
   );
 }

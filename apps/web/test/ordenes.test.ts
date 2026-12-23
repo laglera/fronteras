@@ -22,21 +22,23 @@ const contra = (id: TerritorioId, cambiar?: (p: EstadoPartida) => void) =>
   planesContra(situacion(ESCENARIOS.miTurno.partida, cambiar).opciones, id);
 
 describe('planes de ataque', () => {
-  it('cuenta con las tropas libres y con las que quedan por colocar', () => {
+  it('cuenta con las tropas libres y con las nuevas', () => {
     expect(contra('ne-c')).toEqual([
       { origen: 'no-c', destino: 'ne-c', coste: 3, libres: 3, maximo: 7 },
     ]);
     const [mexico] = contra('so-d');
-    expect(mexico).toMatchObject({ coste: 7, libres: 2, maximo: 6 });
-    expect(alcanza(mexico!)).toBe(false);
+    expect(mexico).toMatchObject({ coste: 4, libres: 3, maximo: 7 });
+    expect(alcanza(mexico!)).toBe(true);
+    const [fuerte] = contra('so-d', (p) => (p.territorios['so-d'].tropas = 7));
+    expect(alcanza(fuerte!)).toBe(false);
   });
 
-  it('pone primero el origen en el que hay que colocar menos', () => {
+  it('pone primero el origen en el que hay que reforzar menos', () => {
     expect(contra('no-f').map((p) => p.origen)).toEqual(['no-c', 'no-e']);
     expect(contra('no-f', (p) => (p.territorios['no-e'].tropas = 6))[0]!.origen).toBe('no-e');
   });
 
-  it('un origen agotado sirve si se colocan tropas en él', () => {
+  it('un origen agotado sirve si se refuerza', () => {
     const [plan] = contra('ne-c', (p) => (p.territorios['no-c'].agotadas = 4));
     expect(plan).toMatchObject({ libres: 0, maximo: 4 });
     expect(alcanza(plan!)).toBe(true);
@@ -63,7 +65,7 @@ describe('conquistables', () => {
         let estado = partida;
         if (coste > libres) {
           const r = motor.aplicarAccion(estado, 'j1', {
-            tipo: 'colocar',
+            tipo: 'reforzar',
             territorio: origen,
             tropas: coste - libres,
           });
@@ -79,20 +81,20 @@ describe('conquistables', () => {
   it('lo que no brilla no se puede conquistar desde ningún sitio', () => {
     const { partida, opciones, vista } = situacion(ESCENARIOS.miTurno.partida);
     const brillan = conquistables(opciones);
-    const { porColocar } = partida.jugadores[0]!;
+    const { tropasNuevas } = partida.jugadores[0]!;
     for (const destino of TERRITORIO_IDS) {
       if (brillan.has(destino) || vista.territorios[destino].dueno === 'j1') continue;
       for (const origen of VECINOS[destino]) {
         if (vista.territorios[origen].dueno !== 'j1') continue;
-        const colocado = motor.aplicarAccion(partida, 'j1', {
-          tipo: 'colocar',
+        const reforzado = motor.aplicarAccion(partida, 'j1', {
+          tipo: 'reforzar',
           territorio: origen,
-          tropas: porColocar,
+          tropas: tropasNuevas,
         });
-        if (!colocado.ok) throw new Error(colocado.error.mensaje);
+        if (!reforzado.ok) throw new Error(reforzado.error.mensaje);
         const tropas = motor.coste(vista, destino);
         expect(
-          motor.aplicarAccion(colocado.estado, 'j1', { tipo: 'atacar', origen, destino, tropas }).ok,
+          motor.aplicarAccion(reforzado.estado, 'j1', { tipo: 'atacar', origen, destino, tropas }).ok,
         ).toBe(false);
       }
     }

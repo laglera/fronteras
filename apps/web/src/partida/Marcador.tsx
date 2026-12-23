@@ -1,5 +1,6 @@
-import { BALANCE, type VistaPartida } from '@fronteras/shared';
+import { BALANCE, CONTINENTES, CONTINENTE_IDS, type VistaPartida } from '@fronteras/shared';
 import { EtiquetaBot, Simbolo } from '../jugadores';
+import { duenoDe, situacionDe } from './continentes';
 
 /** Cómo va cada jugador y qué hace falta para ganar. */
 export function Marcador({ vista }: { vista: VistaPartida }) {
@@ -42,6 +43,32 @@ export function Marcador({ vista }: { vista: VistaPartida }) {
           ))}
         </tbody>
       </table>
+      <section>
+        <h3 className="text-lg font-bold">Continentes</h3>
+        <p className="text-[15px] text-niebla">
+          Quien tenga uno entero al empezar su turno recibe estas tropas de más.
+        </p>
+        <ul className="mt-1.5">
+          {CONTINENTE_IDS.map((id) => {
+            const dueno = duenoDe(vista, id);
+            return (
+              <li key={id} className="flex items-center gap-2 border-t border-noche-3 py-1.5">
+                <span className="min-w-0 flex-1">
+                  <b>{CONTINENTES[id].nombre}</b>
+                  <span className="flex items-center gap-1.5 text-[15px] text-niebla">
+                    {dueno && <Simbolo asiento={dueno.asiento} tamano={14} />}
+                    {situacionDe(vista, id)}
+                  </span>
+                </span>
+                <b className="text-xl">
+                  +{BALANCE.continentes[id]}
+                  <span className="sr-only"> tropas en cada turno</span>
+                </b>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       <div className="grid gap-2 text-niebla">
         <p>
           <b className="text-white">Gana al instante</b> quien controle {territoriosParaGanar}{' '}

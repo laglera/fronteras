@@ -20,7 +20,7 @@ describe('situación', () => {
     mostrar(ESCENARIOS.miTurno);
     expect(screen.getByText('Tu turno')).toBeTruthy();
     expect(screen.getByRole('timer').textContent).toMatch(/^0:5\d$/);
-    for (const dato of ['Ronda', 'Por colocar']) expect(screen.getByText(dato)).toBeTruthy();
+    for (const dato of ['Ronda', 'Tropas nuevas']) expect(screen.getByText(dato)).toBeTruthy();
     const jugadores = within(screen.getByRole('list', { name: 'Jugadores' }));
     expect(jugadores.getByRole('button', { name: /^triángulo: Tú, 5 territorios/ })).toBeTruthy();
     expect(
@@ -40,7 +40,7 @@ describe('situación', () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(screen.getByRole('button', { name: /Crónica/ }));
     const panel = screen.getByRole('complementary', { name: 'Crónica' });
-    expect(within(panel).getByText(/Leo ha colocado 2 tropas/)).toBeTruthy();
+    expect(within(panel).getByText(/Leo ha reforzado Siberia con 2 tropas/)).toBeTruthy();
     await usuario.keyboard('{Escape}');
     expect(screen.queryByRole('complementary')).toBeNull();
     await usuario.click(screen.getByRole('button', { name: /^círculo: Leo/ }));
@@ -54,17 +54,18 @@ describe('territorios', () => {
   it('se recorren con las flechas y se eligen con Intro', async () => {
     const { usuario } = mostrar(ESCENARIOS.turnoAjeno);
     act(() => territorio('Canadá Oeste').focus());
-    await usuario.keyboard('{ArrowRight}{ArrowDown}{Enter}');
+    await usuario.keyboard('{ArrowRight}{ArrowDown}');
     expect(document.activeElement).toBe(territorio('EE. UU. Este'));
+    await usuario.keyboard('{Enter}');
     expect(screen.getByRole('heading', { name: 'EE. UU. Este' })).toBeTruthy();
   });
 
   it('en el turno ajeno se miran, sin poder ordenar nada', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.turnoAjeno);
     await usuario.click(territorio('Canadá Oeste'));
-    expect(screen.getByText(/6 tropas · 3 de población/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Colocar/ })).toBeNull();
-    expect(document.querySelector('[data-coste]')).toBeNull();
+    expect(screen.getByText(/^· 6 tropas/)).toBeTruthy();
+    await usuario.click(screen.getByRole('button', { name: 'Reforzar' }));
+    expect(screen.getByText('No es tu turno.')).toBeTruthy();
     await usuario.keyboard('{Escape}');
     expect(screen.queryByRole('heading', { name: 'Canadá Oeste' })).toBeNull();
     expect(acciones).not.toHaveBeenCalled();

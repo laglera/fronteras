@@ -25,16 +25,6 @@ export function IconoCerrar() {
   );
 }
 
-/** Una persona: la población de un territorio. */
-export function IconoPoblacion() {
-  return (
-    <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true" fill="currentColor">
-      <circle cx="6" cy="3.2" r="2.7" />
-      <path d="M.8 12c0-3.200 2-5 5.200-5s5.200 1.800 5.200 5Z" />
-    </svg>
-  );
-}
-
 /** Los puntos con los que el mapa une dos territorios por mar. */
 export function IconoRuta() {
   return (
@@ -64,6 +54,39 @@ const trazo = {
   strokeLinejoin: 'round',
   'aria-hidden': true,
 } as const;
+
+const menudo = { ...trazo, width: 20, height: 20, strokeWidth: 2.6 } as const;
+
+/** Un más: poner ahí tropas nuevas. */
+export const IconoReforzar = () => (
+  <svg {...menudo}>
+    <path d="M12 4v16M4 12h16" />
+  </svg>
+);
+
+/** De un sitio a otro. */
+export const IconoMover = () => (
+  <svg {...menudo}>
+    <path d="M3 12h17M13 5l7 7-7 7" />
+  </svg>
+);
+
+/** Una bandera clavada. */
+export const IconoConquistar = () => (
+  <svg {...menudo}>
+    <path d="M6 21V3" />
+    <path d="M6 4h13l-3.5 4.5L19 13H6Z" fill="currentColor" />
+  </svg>
+);
+
+/** Los dos anillos de la alianza, partidos por una raya. */
+export const IconoTraicion = () => (
+  <svg {...menudo}>
+    <circle cx="7.5" cy="12" r="5" />
+    <circle cx="16.5" cy="12" r="5" />
+    <path d="M15.5 2.5 8.5 21.5" />
+  </svg>
+);
 
 export const IconoMundo = () => (
   <svg {...trazo}>

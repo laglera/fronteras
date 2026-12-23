@@ -1,4 +1,4 @@
-import type { OperacionDiplomatica, TerritorioId, VistaPartida } from '@fronteras/shared';
+import type { OperacionDiplomatica, Pacto, TerritorioId, VistaPartida } from '@fronteras/shared';
 import { MAPA } from '@fronteras/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAlto, usePantallaEstrecha } from '../ganchos';
@@ -7,7 +7,7 @@ import type { ControlMapa } from '../mapa/camara';
 import { TERRITORIOS } from '../mapa/datos';
 import { Mapamundi, type Notas } from '../mapa/Mapamundi';
 import { useConsultas } from '../motor/consultas';
-import { Alianzas } from '../partida/Alianzas';
+import { Alianzas, ConfirmarTraicion } from '../partida/Alianzas';
 import {
   Ausencia,
   Aviso,
@@ -22,14 +22,19 @@ import { BarraTurno } from '../partida/BarraTurno';
 import { ComoSeJuega } from '../partida/ComoSeJuega';
 import { Cronica } from '../partida/Cronica';
 import { Ficha } from '../partida/Ficha';
-import { enfoqueDe, significado } from '../partida/guia';
+import { consecuencia, enfoqueDe, significado } from '../partida/guia';
 import { Marcador } from '../partida/Marcador';
 import { PanelLateral } from '../partida/PanelLateral';
 import { AVISO, darPorVisto, repetirAviso, useAvisoVisto } from '../partida/primeraVez';
-import { PropuestaRecibida } from '../partida/Propuestas';
-import { IconoCronica } from '../partida/Iconos';
-import { jugadaDe, ordenesAjenas, resultadoDe, resumenDe } from '../partida/seguimiento';
-import { Tarjeta, territorioDe } from '../partida/Tarjeta';
+import { IconoAlianza, IconoCronica } from '../partida/Iconos';
+import { useRueda } from '../partida/Rueda';
+import {
+  jugadaDe,
+  ordenesAjenas,
+  procedenciaDe,
+  resultadoDe,
+  resumenDe,
+} from '../partida/seguimiento';
 import { useTurno } from '../partida/useTurno';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { textoEvento } from '../textos';
@@ -64,7 +69,6 @@ export function Partida({ cliente, estado, vista }: Props) {
   const { mio, orden, elegido, opciones, alcanzables, elegir, retroceder } = turno;
   // La barra del turno propio es otro elemento.
   const abajo = useAlto(pie, 148, mio);
-  const enTarjeta = orden && territorioDe(orden);
   const [panel, setPanel] = useState<Panel | null>(null);
   // Cambia con cada cosa que se elige.
   const momento = `${orden?.tipo}-${elegido}-${orden?.tipo === 'atacar' ? orden.plan.origen : ''}`;
@@ -77,7 +81,19 @@ export function Partida({ cliente, estado, vista }: Props) {
     ocupado: sinConexion || estado.pendiente.diplomacia !== null,
     alOperar: (operacion: OperacionDiplomatica) => void cliente.diplomacia(operacion),
   };
-  const recibidas = vista.propuestas.filter((p) => p.para === vista.yo).length;
+  const propuestas = vista.propuestas.filter((p) => p.para === vista.yo);
+  const recibidas = propuestas.length;
+  const [traicionando, setTraicionando] = useState<Pacto | null>(null);
+  const rueda = useRueda({
+    vista,
+    cronica: estado.cronica,
+    turno,
+    consultas,
+    relevado,
+    diplomaciaOcupada: negociar.ocupado,
+    alOperar: negociar.alOperar,
+    alTraicionar: setTraicionando,
+  });
 
   // ---------- Lo que se destaca en el mapa ----------
 
@@ -99,16 +115,8 @@ export function Partida({ cliente, estado, vista }: Props) {
     () => ({
       aviso: conAviso ? { ...AVISO, alCerrar: darPorVisto } : undefined,
       activo: significado(orden),
-      costes: new Map(
-        orden?.tipo === 'mover'
-          ? []
-          : [...enfoque.activos, ...(orden?.tipo === 'atacar' ? [orden.id] : [])].map((id) => [
-              id,
-              consultas.coste(vista, id),
-            ]),
-      ),
     }),
-    [consultas, vista, orden, enfoque, conAviso],
+    [orden, conAviso],
   );
   // ---------- Resultado de mi última conquista ----------
 
@@ -121,8 +129,10 @@ export function Partida({ cliente, estado, vista }: Props) {
   const conquistaNueva = mio && ultimaConquista && ultimaConquista.id > visto ? ultimaConquista : null;
   const resultado = useMemo(
     () =>
-      conquistaNueva?.evento.tipo === 'conquista' ? resultadoDe(conquistaNueva.evento) : null,
-    [conquistaNueva],
+      conquistaNueva?.evento.tipo === 'conquista'
+        ? resultadoDe(estado.cronica, conquistaNueva.evento)
+        : null,
+    [conquistaNueva, estado.cronica],
   );
   const conquistaId = conquistaNueva?.id;
   useEffect(() => {
@@ -158,11 +168,21 @@ export function Partida({ cliente, estado, vista }: Props) {
     setComienzo({ numero, momento: null });
   const resumen = comienzo.momento === momento ? resumenPosible : null;
 
+  const procedencia = useMemo(
+    () => procedenciaDe(estado.cronica, vista),
+    [estado.cronica, vista],
+  );
+
   const ajenas = ordenesAjenas(estado.cronica, vista, mio);
   const ultimaAjena = ajenas.at(-1);
   const jugada = useMemo(() => (ultimaAjena ? jugadaDe(ultimaAjena.evento) : null), [ultimaAjena]);
+  const mirando = useRef(false);
   useEffect(() => {
-    if (!jugada || !mapa.current) return;
+    mirando.current = elegido !== null;
+  });
+  useEffect(() => {
+    // Con una rueda abierta, el mapa se queda donde está.
+    if (!jugada || !mapa.current || mirando.current) return;
     if (Date.now() - mapa.current.ultimoGesto() < RESPETO_GESTO_MS) return;
     mapa.current.asegurar(
       [jugada.destino, jugada.origen ?? jugada.destino].map((id) => TERRITORIOS[id].etiqueta),
@@ -229,6 +249,7 @@ export function Partida({ cliente, estado, vista }: Props) {
     .map(({ evento }) => textoEvento(evento, vista))
     .findLast((t) => t !== null);
   const cerrarPanel = useCallback(() => setPanel(null), []);
+  const cerrarTraicion = useCallback(() => setTraicionando(null), []);
   const titulosPanel: Record<Panel, string> = {
     alianzas: 'Alianzas',
     marcador: 'Marcador',
@@ -237,17 +258,9 @@ export function Partida({ cliente, estado, vista }: Props) {
   };
 
   /** En un móvil, con una propuesta pendiente, su botón va arriba a la derecha. */
-  const botonPropuesta = estrecha && mio && recibidas > 0;
+  const botonPropuesta = estrecha && recibidas > 0;
   const sobre = (botonPropuesta ? 56 : 0) + (resumen ? 76 : 0);
 
-  const tarjeta = orden && (
-    <Tarjeta
-      vista={vista}
-      turno={turno}
-      orden={orden}
-      alVerAlianzas={() => setPanel('alianzas')}
-    />
-  );
   const botonAlianzas = (
     <button
       type="button"
@@ -266,7 +279,7 @@ export function Partida({ cliente, estado, vista }: Props) {
   );
 
   return (
-    <main className="relative h-dvh overflow-hidden">
+    <main className="relative h-dvh overflow-clip">
       <BarraSuperior
         ref={cabecera}
         vista={vista}
@@ -282,9 +295,10 @@ export function Partida({ cliente, estado, vista }: Props) {
         notas={notas}
         resultado={resultado}
         jugada={jugada}
-        tarjeta={!estrecha && enTarjeta ? { id: enTarjeta, contenido: tarjeta } : null}
+        rueda={rueda}
+        alTocarFuera={() => rueda && turno.soltar()}
         sobre={sobre}
-        conPropuesta={!estrecha && recibidas > 0 && panel !== 'alianzas'}
+        conPropuesta={!estrecha && recibidas > 0}
         alElegir={elegir}
         arriba={arriba}
         abajo={abajo}
@@ -314,11 +328,6 @@ export function Partida({ cliente, estado, vista }: Props) {
             </p>
           )}
         </div>
-        {panel !== 'alianzas' && !(estrecha && (mio || elegido)) && (
-          <div className="flex justify-end ancha:-ml-40">
-            <PropuestaRecibida vista={vista} {...negociar} alVerAlianzas={() => setPanel('alianzas')} />
-          </div>
-        )}
       </div>
 
       {/* En un móvil, la propuesta entera taparía lo que hay que tocar. */}
@@ -347,7 +356,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           >
             {estrecha && <IconoCronica />}
             <b className="shrink-0 estrecha:sr-only">Crónica</b>
-            <span aria-live="polite" className="max-w-62 truncate text-niebla estrecha:sr-only">
+            <span aria-live="polite" className="max-w-78 py-1.5 leading-5 text-niebla estrecha:sr-only">
               {ultimoTexto}
             </span>
           </button>
@@ -357,11 +366,28 @@ export function Partida({ cliente, estado, vista }: Props) {
           aria-label="Cómo se juega"
           aria-expanded={panel === 'ayuda'}
           onClick={() => alternar('ayuda')}
-          className="boton pointer-events-auto mb-3 shrink-0 bg-noche px-4 estrecha:w-11 estrecha:px-0"
+          className="boton pointer-events-auto mb-3 shrink-0 bg-noche px-4 estrecha:h-11 estrecha:min-h-11 estrecha:w-11 estrecha:px-0"
         >
           <span className="estrecha:hidden">Cómo se juega</span>
           <span className="hidden text-2xl estrecha:inline">?</span>
         </button>
+        {!estrecha && (
+          <div aria-live="polite">
+            {propuestas[0] && (
+              <button
+                type="button"
+                className="boton boton-claro surgir pointer-events-auto mb-3 px-4"
+                aria-expanded={panel === 'alianzas'}
+                onClick={() => alternar('alianzas')}
+              >
+                <IconoAlianza />
+                {recibidas === 1
+                  ? `${jugadorDe(vista, propuestas[0].de)?.apodo} te propone una alianza`
+                  : `${recibidas} propuestas de alianza`}
+              </button>
+            )}
+          </div>
+        )}
         <TraicionRecogida traicion={traicion} />
       </div>
 
@@ -372,7 +398,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           vista={vista}
           turno={turno}
           alianzas={botonAlianzas}
-          tarjeta={estrecha ? tarjeta : null}
+          procedencia={procedencia}
         />
       ) : (
         <BarraInferior
@@ -386,7 +412,9 @@ export function Partida({ cliente, estado, vista }: Props) {
           }
           detalle={
             elegido ? (
-              <Ficha vista={vista} id={elegido} />
+              <Ficha vista={vista} id={elegido}>
+                {orden && consecuencia(vista, orden, 0, false)}
+              </Ficha>
             ) : (
               (relevado
                 ? 'Pulsa «Volver a jugar» para seguir tú.'
@@ -417,6 +445,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           {panel === 'alianzas' && (
             <Alianzas
               vista={vista}
+              cronica={estado.cronica}
               {...negociar}
               alDecir={(tipo, para) => cliente.mensajeRapido(tipo, para)}
               sinConexion={sinConexion}
@@ -433,6 +462,18 @@ export function Partida({ cliente, estado, vista }: Props) {
             />
           )}
         </PanelLateral>
+      )}
+      {traicionando && (
+        <ConfirmarTraicion
+          vista={vista}
+          pacto={traicionando}
+          ocupado={negociar.ocupado}
+          alCerrar={cerrarTraicion}
+          alConfirmar={() => {
+            negociar.alOperar({ tipo: 'traicionar', pactoId: traicionando.id });
+            setTraicionando(null);
+          }}
+        />
       )}
     </main>
   );

@@ -4,7 +4,15 @@ import { useConsultas } from '../motor/consultas';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { jugadorDe } from '../jugadores';
 import { tropas } from '../textos';
-import { conquistables, opcionesPropias, planesContra, type Opciones, type Plan } from './ordenes';
+import {
+  alcanza,
+  conquistables,
+  opcionesPropias,
+  planesContra,
+  planesDesde,
+  type Opciones,
+  type Plan,
+} from './ordenes';
 
 /** Tras dar una orden, el segundo toque de un doble clic caería en el mapa o en «Terminar turno». */
 const PAUSA_ORDEN_MS = 500;
@@ -16,9 +24,11 @@ interface Envio {
   numero: number;
   /** Acciones cumplidas antes de enviarla. */
   cumplidas: number;
-  /** El ataque para el que se colocan tropas. */
+  /** El ataque para el que se refuerza el origen. */
   luego: Accion | null;
 }
+
+type Paso = 'reforzar' | 'mover' | 'atacar';
 
 interface EstadoTurno {
   numero: number;
@@ -26,11 +36,14 @@ interface EstadoTurno {
   elegido: TerritorioId | null;
   /** De dónde sale el ataque, si se ha elegido, o las tropas que se mueven. */
   desde: TerritorioId | null;
-  moviendo: boolean;
+  /** Lo que se ha elegido en la rueda de un territorio propio. */
+  paso: Paso | null;
   /** null: la cantidad propuesta. */
   cantidad: number | null;
+  /** Por qué no se puede hacer lo que se acaba de tocar en la rueda. */
+  motivo: string | null;
   nota: string | null;
-  /** Se ha pedido terminar el turno con tropas sin colocar. */
+  /** Se ha pedido terminar el turno con tropas sin reforzar. */
   dudando: boolean;
   envio: Envio | null;
 }
@@ -38,15 +51,19 @@ interface EstadoTurno {
 const NADA = {
   elegido: null,
   desde: null,
-  moviendo: false,
+  paso: null,
   cantidad: null,
+  motivo: null,
   nota: null,
   dudando: false,
 } as const;
 
 /** Lo que se está preparando, según lo que se ha tocado en el mapa. */
 export type Orden =
-  | { tipo: 'propio'; id: TerritorioId; maximo: number }
+  | { tipo: 'propio'; id: TerritorioId }
+  | { tipo: 'reforzar'; id: TerritorioId; maximo: number }
+  /** Falta tocar a quién se ataca desde un territorio propio. */
+  | { tipo: 'apuntar'; origen: TerritorioId; destinos: readonly TerritorioId[] }
   | { tipo: 'atacar'; id: TerritorioId; plan: Plan; planes: readonly Plan[]; maximo: number }
   | { tipo: 'ajeno'; id: TerritorioId }
   | {
@@ -59,19 +76,27 @@ export type Orden =
     };
 
 function ordenDe(
-  { elegido, desde, moviendo }: EstadoTurno,
+  { mio, elegido, desde, paso }: EstadoTurno,
   opciones: Opciones,
   planes: readonly Plan[],
 ): Orden | null {
   if (!elegido) return null;
-  const origen = moviendo && desde ? opciones.get(desde) : undefined;
+  const propias = opciones.get(elegido);
+  // En el turno de otra persona solo se mira y se negocia.
+  if (!mio) return { tipo: propias ? 'propio' : 'ajeno', id: elegido };
+  const origen = paso === 'mover' && desde ? opciones.get(desde) : undefined;
   if (desde && origen && !origen.mover.motivo) {
     const { destinos, maximo } = origen.mover;
     const destino = destinos.includes(elegido) ? elegido : null;
     return { tipo: 'mover', origen: desde, destino, destinos, maximo };
   }
-  const propias = opciones.get(elegido);
-  if (propias) return { tipo: 'propio', id: elegido, maximo: propias.colocar.maximo };
+  if (propias) {
+    if (paso === 'reforzar' && propias.reforzar.maximo > 0)
+      return { tipo: 'reforzar', id: elegido, maximo: propias.reforzar.maximo };
+    const destinos = planesDesde(opciones, elegido).filter(alcanza).map((p) => p.destino);
+    if (paso === 'atacar' && destinos.length) return { tipo: 'apuntar', origen: elegido, destinos };
+    return { tipo: 'propio', id: elegido };
+  }
   const plan = planes.find((p) => p.origen === desde) ?? planes[0];
   return plan
     ? { tipo: 'atacar', id: elegido, plan, planes, maximo: plan.maximo }
@@ -107,18 +132,18 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     [mio, opciones],
   );
   const orden = useMemo(() => {
-    if (!mio || !elegido) return null;
+    if (!elegido) return null;
     const planes = opciones.has(elegido) ? [] : planesContra(opciones, elegido);
     return ordenDe(turno, opciones, planes);
     // De todo el turno, solo importa lo que se ha tocado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mio, elegido, desde, turno.moviendo, opciones]);
+  }, [mio, elegido, desde, turno.paso, opciones]);
   const maximo = orden && 'maximo' in orden ? orden.maximo : 0;
   const minimo = orden?.tipo === 'atacar' ? orden.plan.coste : 1;
   // Se propone lo que cuesta conquistar o, si no se ataca, todo lo que se puede.
   const propuesta = orden?.tipo === 'atacar' ? minimo : maximo;
   const cantidad = Math.min(maximo, Math.max(minimo, turno.cantidad ?? propuesta));
-  const porColocar = mio ? (jugadorDe(vista, vista.yo)?.porColocar ?? 0) : 0;
+  const tropasNuevas = mio ? (jugadorDe(vista, vista.yo)?.tropasNuevas ?? 0) : 0;
 
   // ---------- Envíos ----------
 
@@ -147,16 +172,17 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
 
   // ---------- Toques en el mapa ----------
 
+  const soltar = () => cambiar(NADA);
   const elegir = (id: TerritorioId) => {
-    if (!mio) return cambiar({ elegido: elegido === id ? null : id });
     if (envio || dobleClic()) return;
+    // Volver a tocar un territorio cierra su rueda.
+    if (id === elegido && orden?.tipo !== 'mover') return soltar();
     if (orden?.tipo === 'mover' && orden.destinos.includes(id))
-      return cambiar({ elegido: id, cantidad: null, nota: null });
+      return cambiar({ elegido: id, cantidad: null, nota: null, motivo: null });
     // Tocar antes un territorio propio y después a quién ataca también vale.
     const origen = !opciones.has(id) && elegido && opciones.has(elegido) ? elegido : null;
     cambiar({ ...NADA, elegido: id, desde: origen });
   };
-  const soltar = () => cambiar(NADA);
 
   return {
     mio,
@@ -166,8 +192,9 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     /** Lo que se puede conquistar ahora mismo. */
     alcanzables,
     /** Tropas recibidas en este turno que aún no están en ningún territorio. */
-    porColocar,
+    tropasNuevas,
     nota: turno.nota,
+    motivo: turno.motivo,
     dudando: turno.dudando,
     cantidad,
     maximo,
@@ -175,36 +202,35 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     elegir,
     soltar,
     alCantidad: (n: number) => cambiar({ cantidad: n }),
+    /** Dice por qué no se puede hacer algo de la rueda. */
+    explicar: (motivo: string) => cambiar({ motivo }),
+    /** Elige qué hacer con un territorio propio. */
+    empezar: (paso: Paso, territorio: TerritorioId) =>
+      cambiar({ ...NADA, paso, elegido: territorio, desde: paso === 'mover' ? territorio : null }),
     /** Cambia el territorio desde el que se ataca. */
-    atacarDesde: (origen: TerritorioId) => cambiar({ desde: origen, cantidad: null }),
-    colocar: (territorio: TerritorioId) =>
-      lanzar({ tipo: 'colocar', territorio, tropas: cantidad }),
-    /** Conquista, colocando antes en el origen las tropas que falten. */
+    atacarDesde: (origen: TerritorioId) => cambiar({ desde: origen, cantidad: null, motivo: null }),
+    reforzar: (territorio: TerritorioId) =>
+      lanzar({ tipo: 'reforzar', territorio, tropas: cantidad }),
+    /** Conquista, reforzando antes el origen con las tropas que falten. */
     conquistar: ({ origen, destino, libres }: Plan) => {
       const ataque = { tipo: 'atacar', origen, destino, tropas: cantidad } as const;
       if (cantidad <= libres) lanzar(ataque);
-      else lanzar({ tipo: 'colocar', territorio: origen, tropas: cantidad - libres }, ataque);
+      else lanzar({ tipo: 'reforzar', territorio: origen, tropas: cantidad - libres }, ataque);
     },
-    /** Pasa a elegir en el mapa adónde van las tropas de un territorio. */
-    empezarAMover: (origen: TerritorioId) =>
-      cambiar({ ...NADA, elegido: origen, desde: origen, moviendo: true }),
     mover: (origen: TerritorioId, destino: TerritorioId) =>
       lanzar({ tipo: 'mover', origen, destino, tropas: cantidad }),
     terminar: () => {
       if (dobleClic()) return;
-      if (!turno.dudando && porColocar > 0) cambiar({ ...NADA, dudando: true });
+      if (!turno.dudando && tropasNuevas > 0) cambiar({ ...NADA, dudando: true });
       else lanzar({ tipo: 'terminarTurno' });
     },
     /** Deshace lo último que se eligió. Devuelve false si no había nada. */
     retroceder: (): boolean => {
       if (!elegido && !turno.dudando) return false;
       if (envio) return true;
-      if (orden?.tipo === 'mover')
-        cambiar(
-          orden.destino
-            ? { elegido: orden.origen, cantidad: null }
-            : { ...NADA, elegido: orden.origen },
-        );
+      if (orden?.tipo === 'mover' && orden.destino) cambiar({ elegido: orden.origen, cantidad: null });
+      else if (turno.paso && orden?.tipo !== 'propio')
+        cambiar({ ...NADA, elegido: turno.desde ?? elegido });
       else soltar();
       return true;
     },
@@ -212,7 +238,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
 }
 
 function notaDeFallo(accion: Accion, luego: Accion | null): string | null {
-  if (accion.tipo !== 'colocar') return null;
-  const inicio = `No se han podido colocar ${tropas(accion.tropas)} en ${MAPA[accion.territorio].nombre}`;
+  if (accion.tipo !== 'reforzar') return null;
+  const inicio = `No se ha podido reforzar ${MAPA[accion.territorio].nombre} con ${tropas(accion.tropas)}`;
   return luego ? `${inicio}, así que no se ha atacado.` : `${inicio}.`;
 }

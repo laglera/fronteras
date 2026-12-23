@@ -24,7 +24,7 @@ describe('aviso de la primera partida', () => {
     expect(screen.getByText(AVISO)).toBeTruthy();
     await usuario.click(territorio('Canadá Este'));
     expect(screen.queryByText(AVISO)).toBeNull();
-    await usuario.click(boton('Cerrar la tarjeta'));
+    await usuario.keyboard('{Escape}');
     expect(screen.queryByText(AVISO)).toBeNull();
   });
 
@@ -71,7 +71,7 @@ describe('aviso de la primera partida', () => {
 });
 
 describe('«Cómo se juega»', () => {
-  const REGLA = 'cuesta sus tropas más su población';
+  const REGLA = 'cuesta las tropas que haya allí más 1';
 
   it('se abre en la partida sin tapar el reloj y deja repetir el aviso', async () => {
     localStorage.setItem('fronteras:avisos', 'ordenes');

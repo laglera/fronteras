@@ -67,7 +67,7 @@ describe('el aviso de una traición', () => {
     fireEvent.pointerDown(canada);
     fireEvent.pointerUp(canada);
     fireEvent.click(canada);
-    expect(screen.getByRole('region', { name: 'Órdenes en Canadá Este' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Qué hacer en Canadá Este' })).toBeTruthy();
     pasar(200);
     expect(entero()).toBeNull();
     expect(tira()).toBeTruthy();
@@ -86,6 +86,6 @@ describe('el aviso de una traición', () => {
     fireEvent.pointerUp(territorio('Canadá Este'));
     pasar(10_000);
     expect(entero()).toBeNull();
-    expect(screen.getByRole('region', { name: 'Propuesta recibida' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Marta te propone una alianza' })).toBeTruthy();
   });
 });
