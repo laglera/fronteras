@@ -169,10 +169,6 @@ function atacar(vista: VistaPartida): Accion | null {
 
 /** Compra tropas donde antes permitan ocupar algo; si no alcanza para nada, refuerza el frente. */
 function reclutarEnFrontera(vista: VistaPartida): Accion | null {
-  const yo = vista.jugadores.find((j) => j.id === vista.yo);
-  // Con la despensa en números rojos, más tropas solo traen hambre.
-  if (!yo || yo.prevision.hambre) return null;
-
   const frente = buscarFrente(vista);
   const candidatos: { puntos: number; valor: Accion }[] = [];
   for (const territorio of misTerritorios(vista)) {

@@ -68,8 +68,6 @@ export interface Frase {
   grave?: boolean;
 }
 
-export const HAMBRE = 'Te faltará comida: perderás tropas y lealtad.';
-
 /** Si lo que impide reclutar más es el oro, porque en algún territorio todavía cabrían tropas. */
 const faltaOro = ({ oroLibre, topes, borrador }: Turno) =>
   oroLibre < BALANCE.reclutar.oroPorTropa &&
@@ -90,15 +88,13 @@ function cuantasSalen(
 
 export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCombate | null): Frase {
   const { paso, foco, opciones, nota, marcadas, libres, cantidad } = turno;
-  const pasaraHambre = jugadorDe(turno.prevista, vista.yo)?.prevision.hambre ?? false;
   const { origen, destino, mirado } = foco;
   if (mirado && !(paso === 'reclutar' && opciones.has(mirado)))
     return { titulo: nombre(mirado), detalle: null };
   const vacio = motivoVacio(vista, opciones, paso);
   if (paso === 'reclutar') {
-    const aviso = nota ?? (pasaraHambre ? HAMBRE : null);
-    const detalle = aviso ?? `Cada toque suma 1 tropa y cuesta ${BALANCE.reclutar.oroPorTropa} de oro.`;
-    const grave = aviso !== null;
+    const detalle = nota ?? `Cada toque suma 1 tropa y cuesta ${BALANCE.reclutar.oroPorTropa} de oro.`;
+    const grave = nota !== null;
     if (libres.total > 0)
       return {
         titulo: marcadas
@@ -110,13 +106,13 @@ export function fraseDe(vista: VistaPartida, turno: Turno, previa: VistaPreviaCo
     if (marcadas)
       return {
         titulo: `${plural(marcadas, 'tropa marcada', 'tropas marcadas')}: ${faltaOro(turno) ? 'sin oro para más' : 'ya no caben más'}.`,
-        detalle: aviso,
+        detalle: nota,
         grave,
       };
-    if (vacio) return { titulo: vacio, detalle: aviso ?? 'Pasa al ataque.', grave };
+    if (vacio) return { titulo: vacio, detalle: nota ?? 'Pasa al ataque.', grave };
     return {
       titulo: 'Ya no caben más tropas nuevas en este turno.',
-      detalle: aviso ?? 'Aún puedes fortificar: toca un territorio.',
+      detalle: nota ?? 'Aún puedes fortificar: toca un territorio.',
       grave,
     };
   }

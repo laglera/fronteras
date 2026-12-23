@@ -61,18 +61,6 @@ describe('inicio del turno', () => {
     expect(evento(eventos, 'turnoIniciado')?.oro).toBe(11);
     expect(estado.jugadores[1]!.oro).toBe(21);
   });
-
-  it('suma la producción, resta el mantenimiento redondeado hacia arriba y lo que se gasta en crecer', () => {
-    const inicial = con(base(), {
-      'se-a': { tropas: 5, poblacion: 16 },
-      'se-b': { tropas: 5, poblacion: 12 },
-      'se-d': { tropas: 5, poblacion: 10 },
-    });
-    const { estado, eventos } = terminar(inicial);
-    // Solo «se-d» puede crecer: las otras dos están al máximo.
-    expect(evento(eventos, 'turnoIniciado')?.comida).toBe(4 + 4 + 3 - 8 - 1);
-    expect(estado.jugadores[1]!.comida).toBe(inicial.jugadores[1]!.comida + 2);
-  });
 });
 
 describe('revuelta', () => {
@@ -165,51 +153,18 @@ describe('revuelta', () => {
   });
 });
 
-describe('hambre', () => {
-  it('deja la comida a 0 y quita lealtad y tropas', () => {
-    const inicial = conJugador(
-      con(base(), {
-        'se-a': { tropas: 35, lealtad: 80 },
-        'se-b': { tropas: 5, lealtad: 80 },
-        'se-d': { tropas: 1, poblacion: 4, lealtad: 80 },
-      }),
-      1,
-      { comida: 9 },
-    );
-    // Producción 11, mantenimiento ceil(41 / 2) = 21: faltan 10 y solo hay 9.
-    const { estado, eventos } = terminar(inicial);
-    expect(estado.jugadores[1]!.comida).toBe(0);
-    expect(estado.territorios['se-a']).toMatchObject({ tropas: 32, lealtad: 75, poblacion: 12 });
-    expect(estado.territorios['se-b']).toMatchObject({ tropas: 4, lealtad: 75 });
-    expect(estado.territorios['se-d']).toMatchObject({ tropas: 1, lealtad: 75 });
-    expect(evento(eventos, 'hambre')?.tropasPerdidas).toBe(4);
-  });
-
-  it('no la hay si la comida se queda justo en 0', () => {
-    const inicial = conJugador(con(base(), { 'se-a': { tropas: 32 } }), 1, { comida: 10 });
-    const { estado, eventos } = terminar(inicial);
-    expect(estado.jugadores[1]!.comida).toBe(0);
-    expect(evento(eventos, 'hambre')).toBeUndefined();
-  });
-});
-
 describe('crecimiento', () => {
-  it('gasta 1 de comida por territorio, de más a menos población', () => {
-    const inicial = conJugador(
+  it('suma un habitante en cada territorio al que le cabe', () => {
+    const { estado } = terminar(
       con(base(), {
         'se-a': { poblacion: 6 },
         'se-b': { poblacion: 9 },
         'se-d': { poblacion: 8 },
       }),
-      1,
-      { comida: 0 },
     );
-    // Producción 11 menos ceil(18 / 2) = 2 de comida: solo crecen dos.
-    const { estado } = terminar(con(inicial, { 'se-a': { tropas: 8 } }));
+    expect(estado.territorios['se-a'].poblacion).toBe(7);
     expect(estado.territorios['se-b'].poblacion).toBe(10);
     expect(estado.territorios['se-d'].poblacion).toBe(9);
-    expect(estado.territorios['se-a'].poblacion).toBe(6);
-    expect(estado.jugadores[1]!.comida).toBe(0);
   });
 
   it('no crece por encima del máximo ni con lealtad menor de 50', () => {

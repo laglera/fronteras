@@ -1,13 +1,11 @@
 import {
   BALANCE,
-  MAPA,
   TERRITORIO_IDS,
   type EstadoPartida,
   type Jugador,
   type JugadorId,
   type Tablero,
   type Territorio,
-  type TerritorioId,
 } from '@fronteras/shared';
 
 type ConPoblacion = Pick<Territorio, 'poblacion'>;
@@ -24,10 +22,6 @@ export function milicia({ poblacion, lealtad }: ConLealtad): number {
 
 export function oroPorTurno({ poblacion, lealtad }: ConLealtad): number {
   return Math.floor((poblacion * lealtad) / BALANCE.poblacion.divisorOro);
-}
-
-export function comidaPorTurno(id: TerritorioId): number {
-  return BALANCE.terreno[MAPA[id].terreno].comida;
 }
 
 export function limitarLealtad(lealtad: number): number {

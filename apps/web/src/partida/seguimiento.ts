@@ -8,7 +8,7 @@ import {
 import { jugadorDe } from '../jugadores';
 import type { Jugada, ResultadoMapa } from '../mapa/Mapamundi';
 import type { EntradaCronica } from '../red/tipos';
-import { enumerar, plural, pronombre, tropas } from '../textos';
+import { enumerar, pronombre, tropas } from '../textos';
 
 /** Órdenes del turno en curso, si no lo juega quien mira la pantalla. La última, al final. */
 export function ordenesAjenas(
@@ -91,10 +91,8 @@ export function resumenDe(cronica: readonly EntradaCronica[], vista: VistaPartid
   const perdidos = new Map<TerritorioId, string>();
   const ataques: InformeCombate[] = [];
   let capital: TerritorioId | null = null;
-  let hambre: number | null = null;
   for (const e of eventos.slice(anterior + 1)) {
     if (e.tipo === 'capitalPerdida' && e.jugadorId === yo) capital = e.territorio;
-    if (e.tipo === 'hambre' && e.jugadorId === yo) hambre = e.tropasPerdidas;
     if (e.tipo === 'revuelta' && e.jugadorId === yo) perdidos.set(e.territorio, 'se ha rebelado');
     if (e.tipo !== 'combate' || e.informe.defensor !== yo) continue;
     if (e.informe.resultado === 'conquista')
@@ -110,12 +108,6 @@ export function resumenDe(cronica: readonly EntradaCronica[], vista: VistaPartid
     );
     frases.push(`Has perdido ${listar(partes)}.`);
   }
-  if (hambre !== null)
-    frases.push(
-      hambre
-        ? `Sin comida, ${plural(hambre, 'tropa menos', 'tropas menos')} y baja la lealtad.`
-        : 'Sin comida, baja la lealtad.',
-    );
   // Lo que se ha perdido después de resistir ya está dicho.
   const resistidos = ataques.filter((i) => !perdidos.has(i.destino));
   const [peor] = resistidos.toSorted(

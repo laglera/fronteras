@@ -20,7 +20,7 @@ describe('situación', () => {
     mostrar(ESCENARIOS.miTurno);
     expect(screen.getByText('Tu turno')).toBeTruthy();
     expect(screen.getByRole('timer').textContent).toMatch(/^0:5\d$/);
-    for (const dato of ['Ronda', 'Oro', 'Comida']) expect(screen.getByText(dato)).toBeTruthy();
+    for (const dato of ['Ronda', 'Oro']) expect(screen.getByText(dato)).toBeTruthy();
     const jugadores = within(screen.getByRole('list', { name: 'Jugadores' }));
     expect(jugadores.getByRole('button', { name: /^triángulo: Tú, 5 territorios/ })).toBeTruthy();
     expect(

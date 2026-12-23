@@ -1,4 +1,4 @@
-import { BALANCE, MAPA, type EstadoPartida, type VistaPreviaCombate } from '@fronteras/shared';
+import { type EstadoPartida, type VistaPreviaCombate } from '@fronteras/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ESCENARIOS, type Escenario } from '../src/demo/escenarios';
@@ -108,7 +108,7 @@ describe('reclutar', () => {
     expect(document.querySelector('.etiqueta')).toBeNull();
   });
 
-  it('el aviso de control, el oro y la comida cuentan lo marcado', async () => {
+  it('el aviso de control y el oro cuentan lo marcado', async () => {
     const { usuario } = mostrar(
       con(ESCENARIOS.cerco, (p) => (p.territorios['no-b'].poblacion = 12)),
     );
@@ -123,25 +123,6 @@ describe('reclutar', () => {
     expect(recurso('Oro')).toMatch(/^Oro10 /);
     await usuario.click(boton('Quitar una tropa de Canadá Este'));
     expect(etiqueta('Canadá Este')).toContain('falta 1 tropa para controlarlo');
-  });
-
-  it('avisa de que faltará comida en cuanto lo marcado lo provoca', async () => {
-    const HAMBRE = 'Te faltará comida: perderás tropas y lealtad.';
-    const { usuario } = mostrar(
-      con(ESCENARIOS.miTurno, (p) => {
-        p.jugadores[0]!.comida = 0;
-        // Lo que producen los cinco territorios da justo para estas tropas.
-        const mios = Object.values(p.territorios).filter((t) => t.dueno === 'j1');
-        const produce = mios.reduce((n, t) => n + BALANCE.terreno[MAPA[t.id].terreno].comida, 0);
-        mios.forEach((t) => (t.tropas = 4));
-        p.territorios['no-a'].tropas += 2 * produce - 20;
-      }),
-    );
-    expect(screen.queryByText(HAMBRE)).toBeNull();
-    await usuario.click(territorio('Canadá Este'));
-    expect(screen.getByText(HAMBRE)).toBeTruthy();
-    await usuario.click(boton('Quitar una tropa de Canadá Este'));
-    expect(screen.queryByText(HAMBRE)).toBeNull();
   });
 
   it('al fortificar quita solo las tropas que hacen falta de ese territorio, y lo dice antes', async () => {

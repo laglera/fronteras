@@ -77,7 +77,6 @@ export function crearPartidaEn(
     asiento,
     capital: `${cuadrantes[asiento] as Cuadrante}-${POSICION_CAPITAL}`,
     oro: BALANCE.inicio.oro,
-    comida: BALANCE.inicio.comida,
     eliminado: false,
     turnosTerminados: 0,
     sinPactosHastaRonda: null,

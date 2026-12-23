@@ -92,8 +92,7 @@ describe('el bot con socios', () => {
       reparto(4, [['no-a', 'no-b', 'no-d'], ['no-c', 'no-e', 'so-d'], ['se-a'], ['ne-a']]),
       { 'no-b': { tropas: 30 }, 'no-d': { tropas: 30 }, 'no-a': cambios },
     );
-    // Con comida de sobra, para que el hambre no le quite las ganas de reclutar.
-    return aliar(conJugador(estado, 0, { comida: 500 }), 0, 1);
+    return aliar(estado, 0, 1);
   };
   const jugarTurno = (estado: EstadoPartida) => {
     const { numero } = estado.turno;

@@ -40,7 +40,6 @@ const empieza = (jugadorId: JugadorId): Evento => ({
   jugadorId,
   ronda: 4,
   oro: 5,
-  comida: 2,
 });
 const termina = (jugadorId: JugadorId): Evento => ({ tipo: 'turnoTerminado', jugadorId });
 const resumen = (...eventos: Evento[]) =>
@@ -56,7 +55,7 @@ describe('resumen al empezar mi turno', () => {
     ).toBeNull();
   });
 
-  it('pone primero lo más grave: capital, territorios, hambre y ataques', () => {
+  it('pone primero lo más grave: capital, territorios y ataques', () => {
     expect(
       resumen(
         termina('j1'),
@@ -67,11 +66,9 @@ describe('resumen al empezar mi turno', () => {
         { tipo: 'capitalPerdida', jugadorId: 'j1', territorio: 'no-a' },
         empieza('j1'),
         { tipo: 'revuelta', jugadorId: 'j1', territorio: 'no-d' },
-        { tipo: 'hambre', jugadorId: 'j1', tropasPerdidas: 2 },
       ),
     ).toBe(
       'Has perdido tu capital, Canadá Oeste (Leo), Europa Occidental (Leo) y EE. UU. Oeste (se ha rebelado). ' +
-        'Sin comida, 2 tropas menos y baja la lealtad. ' +
         'Leo te ha atacado en Países Nórdicos: quedan 11 tropas.',
     );
   });

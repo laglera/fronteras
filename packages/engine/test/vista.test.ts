@@ -48,12 +48,11 @@ describe('vista', () => {
         'se-b': { tropas: 0, lealtad: 25 },
       }),
       1,
-      { comida: 5, capital: null },
+      { capital: null },
     );
     const { prevision } = motor.vistaPara(estado, idDe(estado, 0)).jugadores[1]!;
     const inicio = evento(terminar(estado).eventos, 'turnoIniciado')!;
-    expect(prevision).toEqual({ oro: inicio.oro, comida: inicio.comida, hambre: true });
-    expect(prevision.comida).toBe(-5);
+    expect(prevision).toEqual({ oro: inicio.oro });
   });
 });
 

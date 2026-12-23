@@ -47,7 +47,6 @@ export const esquemaJugador = z.strictObject({
   /** null si la ha perdido y aún no ha empezado su siguiente turno, o si está eliminado. */
   capital: esquemaTerritorioId.nullable(),
   oro: natural,
-  comida: natural,
   eliminado: z.boolean(),
   turnosTerminados: natural,
   /** Última ronda, incluida, en la que no puede firmar pactos por haber traicionado. */
@@ -138,10 +137,6 @@ export type TerritorioVista = z.infer<typeof esquemaTerritorioVista>;
 
 const esquemaPrevision = z.strictObject({
   oro: natural,
-  /** Lo que cambiará su comida, contando la que gasta la población al crecer. */
-  comida: entero,
-  /** No habrá comida para todas sus tropas. */
-  hambre: z.boolean(),
 });
 export type Prevision = z.infer<typeof esquemaPrevision>;
 

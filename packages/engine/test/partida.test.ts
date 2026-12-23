@@ -42,11 +42,10 @@ describe('preparación', () => {
     });
     expect(tipos(eventos)).toEqual(['partidaIniciada', 'turnoIniciado']);
     // Oro: 12, 8, 7 y 4 de población con lealtad 85 → 5 + 3 + 2 + 1.
-    // Comida: 4 + 4 + 3 + 1 − ceil(17 / 2) = 3, menos 4 de crecimiento.
-    expect(eventos[1]).toMatchObject({ jugadorId: idDe(estado, 0), ronda: 1, oro: 11, comida: -1 });
-    expect(estado.jugadores[0]).toMatchObject({ oro: 21, comida: 9 });
+    expect(eventos[1]).toMatchObject({ jugadorId: idDe(estado, 0), ronda: 1, oro: 11 });
+    expect(estado.jugadores[0]).toMatchObject({ oro: 21 });
     expect(estado.territorios['no-a']).toMatchObject({ lealtad: 85, poblacion: 13 });
-    expect(estado.jugadores[1]).toMatchObject({ oro: 10, comida: 10 });
+    expect(estado.jugadores[1]).toMatchObject({ oro: 10 });
     expect(estado.territorios['ne-a']).toMatchObject({ lealtad: 80, poblacion: 12 });
   });
 

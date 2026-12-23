@@ -125,7 +125,7 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
     case 'turnoIniciado': {
       const quien =
         evento.jugadorId === vista.yo ? 'Tu turno' : `Turno de ${nombre(evento.jugadorId)}`;
-      return `${quien}: ${conSigno(evento.oro)} de oro y ${conSigno(evento.comida)} de comida.`;
+      return `${quien}: ${conSigno(evento.oro)} de oro.`;
     }
     case 'turnoTerminado':
       return null;
@@ -137,8 +137,6 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
         : `${lugar(evento.territorio)} es la nueva capital de ${nombre(evento.jugadorId)}.`;
     case 'revuelta':
       return `Revuelta en ${lugar(evento.territorio)}: deja de ser ${de(evento.jugadorId)} y pasa a ser neutral.`;
-    case 'hambre':
-      return `${ha(evento.jugadorId)} sufrido hambre: ${tropas(evento.tropasPerdidas)} menos y baja la lealtad.`;
     case 'reclutamiento':
       return `${ha(evento.jugadorId)} reclutado ${tropas(evento.tropas)} en ${lugar(evento.territorio)}.`;
     case 'fortificacion':

@@ -21,7 +21,6 @@ export const BALANCE = {
     tropasTerritorio: 3,
     lealtad: 80,
     oro: 10,
-    comida: 10,
     /** Tropas de un neutral = guarnición + este extra. */
     extraTropasNeutral: 1,
     lealtadNeutral: 60,
@@ -32,10 +31,10 @@ export const BALANCE = {
   },
 
   terreno: {
-    llanura: { defensa: 1, comida: 4 },
-    costa: { defensa: 1, comida: 3 },
-    bosque: { defensa: 1.15, comida: 2 },
-    montana: { defensa: 1.3, comida: 1 },
+    llanura: { defensa: 1 },
+    costa: { defensa: 1 },
+    bosque: { defensa: 1.15 },
+    montana: { defensa: 1.3 },
   },
 
   poblacion: {
@@ -46,7 +45,6 @@ export const BALANCE = {
     /** oro = floor(población × lealtad / divisor) */
     divisorOro: 200,
     lealtadMinimaCrecer: 50,
-    comidaPorCrecer: 1,
     crecimiento: 1,
   },
 
@@ -57,14 +55,6 @@ export const BALANCE = {
     /** Con lealtad menor que este valor hay revuelta. */
     umbralRevuelta: 20,
     trasRevuelta: 60,
-  },
-
-  comida: {
-    /** mantenimiento = ceil(tropas totales / divisor) */
-    divisorMantenimiento: 2,
-    lealtadPerdidaPorHambre: 10,
-    /** tropas perdidas por territorio = max(1, floor(tropas / divisor)), si tiene más de 1 */
-    divisorTropasHambre: 10,
   },
 
   reclutar: {

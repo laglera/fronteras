@@ -24,7 +24,7 @@ const { lealtad, combate, fortificar } = BALANCE;
 export function Detalles({ vista, id, previa }: Props) {
   const t = vista.territorios[id];
   const { terreno, poblacionMaxima } = MAPA[id];
-  const { defensa, comida } = BALANCE.terreno[terreno];
+  const { defensa } = BALANCE.terreno[terreno];
   const dueno = jugadorDe(vista, t.dueno);
   const problema = problemaDe(vista, id);
   return (
@@ -78,7 +78,7 @@ export function Detalles({ vista, id, previa }: Props) {
           </Dato>
         )}
         <Dato nombre="Terreno" valor={NOMBRE_TERRENO[terreno]}>
-          Multiplica la defensa por {defensa.toLocaleString('es')} y da {comida} de comida por turno.
+          Multiplica la defensa por {defensa.toLocaleString('es')}.
         </Dato>
       </dl>
     </div>

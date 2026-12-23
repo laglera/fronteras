@@ -4,7 +4,7 @@ import { useSegundos } from '../ganchos';
 import { EtiquetaBot, jugadorDe, nombreSimbolo, Simbolo } from '../jugadores';
 import type { Sala } from '../red/tipos';
 import { conSigno, NOMBRE_PACTO, plural, reloj } from '../textos';
-import { IconoAviso, IconoPacto } from './Iconos';
+import { IconoPacto } from './Iconos';
 
 interface Props {
   ref: Ref<HTMLElement>;
@@ -64,16 +64,7 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
       <dl className="flex items-baseline gap-5.5 text-lg estrecha:gap-3 estrecha:text-base">
         <Dato nombre="Ronda" valor={vista.ronda} nota={`de ${BALANCE.partida.rondas}`} />
         {yo && !yo.eliminado && (
-          <>
-            <Dato nombre="Oro" valor={yo.oro} nota={conSigno(yo.prevision.oro)} previsto />
-            <Dato
-              nombre="Comida"
-              valor={yo.comida}
-              nota={conSigno(yo.prevision.comida)}
-              previsto
-              malo={yo.prevision.hambre}
-            />
-          </>
+          <Dato nombre="Oro" valor={yo.oro} nota={conSigno(yo.prevision.oro)} previsto />
         )}
       </dl>
     </header>
@@ -85,8 +76,6 @@ function Dato(p: {
   valor: number;
   nota: string;
   previsto?: boolean;
-  /** Trae consecuencias: se marca con algo más que el color. */
-  malo?: boolean;
 }) {
   return (
     <div
@@ -98,14 +87,7 @@ function Dato(p: {
       </dt>
       <dd className="whitespace-nowrap">
         <b>{p.valor}</b>{' '}
-        <span
-          className={
-            p.malo ? 'rounded-[4px] bg-ocaso px-1 py-px font-bold text-noche' : 'ml-0.5'
-          }
-        >
-          {p.malo && <IconoAviso className="mr-0.5 -translate-y-px estrecha:w-3" />}
-          {p.nota}
-        </span>
+        <span className="ml-0.5">{p.nota}</span>
         {p.previsto && <span className="sr-only"> en tu próximo turno</span>}
       </dd>
     </div>

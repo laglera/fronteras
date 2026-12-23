@@ -11,7 +11,7 @@ import { tropas } from '../textos';
 import { BarraInferior } from './BarraInferior';
 import { BotonSeguro } from './BotonSeguro';
 import { Cantidad } from './Cantidad';
-import { fraseDe, HAMBRE, motivoDe, socioDe } from './guia';
+import { fraseDe, motivoDe, socioDe } from './guia';
 import { IndicadorPasos } from './IndicadorPasos';
 import { motivoVacio } from './pasos';
 import { problemaDe } from './problemas';
@@ -24,17 +24,15 @@ interface PropsFicha {
   motivo?: string | null;
   /** Mientras se recluta: el titular habla de otra cosa y aquí van su nombre y lo marcado. */
   nuevas?: { marcadas: number; tope: number };
-  /** Algo más importante que sus problemas. */
-  aviso?: string | null;
 }
 
 const conPunto = (texto: string | null) => texto && `${texto}.`;
 
 /** Lo que conviene saber de un territorio a primera vista. */
-export function Ficha({ vista, id, motivo, nuevas, aviso }: PropsFicha) {
+export function Ficha({ vista, id, motivo, nuevas }: PropsFicha) {
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
-  const problema = aviso ?? (motivo ? null : conPunto(problemaDe(vista, id)));
+  const problema = motivo ? null : conPunto(problemaDe(vista, id));
   return (
     <>
       <p className="flex min-w-0 items-center gap-x-1.5">
@@ -93,7 +91,6 @@ export function BarraTurno({ vista, turno, previa, ...p }: Props) {
   const ajeno = mirado && !reclutando ? mirado : null;
   const marcadasAqui = (reclutando && turno.borrador.get(reclutando)) || 0;
   const motivoReclutando = reclutando && motivoDe(vista, turno, reclutando);
-  const pasaraHambre = jugadorDe(turno.prevista, vista.yo)?.prevision.hambre;
   const agotado = motivoVacio(vista, turno.opciones, paso) !== null;
 
   const principal = confirmando
@@ -129,8 +126,6 @@ export function BarraTurno({ vista, turno, previa, ...p }: Props) {
             id={reclutando}
             motivo={motivoReclutando}
             nuevas={{ marcadas: marcadasAqui, tope: turno.topes.get(reclutando) ?? 0 }}
-            // Si el toque no ha servido de nada, lo primero es decir por qué.
-            aviso={pasaraHambre && (marcadasAqui || !motivoReclutando) ? HAMBRE : null}
           />
         ) : (
           detalle && (

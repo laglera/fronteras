@@ -50,7 +50,6 @@ function comprobarEstado(estado: EstadoPartida): void {
   }
   for (const j of estado.jugadores) {
     comprobar(Number.isInteger(j.oro) && j.oro >= 0, `${j.id}: oro ${j.oro}`);
-    comprobar(Number.isInteger(j.comida) && j.comida >= 0, `${j.id}: comida ${j.comida}`);
     const propios = TERRITORIO_IDS.filter((id) => estado.territorios[id].dueno === j.id).length;
     comprobar(j.eliminado === (propios === 0), `${j.id}: eliminado no cuadra con el mapa`);
     comprobar(

@@ -42,7 +42,6 @@ export const motorFalso: Motor = {
         asiento,
         capital: null,
         oro: 10,
-        comida: 10,
         eliminado: false,
         turnosTerminados: 0,
         sinPactosHastaRonda: null,
@@ -69,7 +68,7 @@ export const motorFalso: Motor = {
       estado,
       eventos: [
         { tipo: 'partidaIniciada', orden: participantes.map((p) => p.id) },
-        { tipo: 'turnoIniciado', jugadorId: primero, ronda: 1, oro: 0, comida: 0 },
+        { tipo: 'turnoIniciado', jugadorId: primero, ronda: 1, oro: 0 },
       ],
     };
   },
@@ -106,7 +105,7 @@ export const motorFalso: Motor = {
         estado.turno = { jugadorId: siguiente, numero: previo.turno.numero + 1 };
         eventos.push(
           { tipo: 'turnoTerminado', jugadorId },
-          { tipo: 'turnoIniciado', jugadorId: siguiente, ronda: estado.ronda, oro: 0, comida: 0 },
+          { tipo: 'turnoIniciado', jugadorId: siguiente, ronda: estado.ronda, oro: 0 },
         );
         break;
       }
@@ -162,7 +161,7 @@ export const motorFalso: Motor = {
         numTerritorios: 0,
         numTropas: 0,
         poblacionTotal: 0,
-        prevision: { oro: 0, comida: 0, hambre: false },
+        prevision: { oro: 0 },
       })),
       territorios: porTerritorio((id) => ({
         ...publico.territorios[id],

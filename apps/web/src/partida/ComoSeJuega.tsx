@@ -54,9 +54,6 @@ export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
           lealtad y puede rebelarse.
         </p>
       </Apartado>
-      <p>
-        <b>Comida.</b> Tus tropas comen. Si falta, pierdes tropas y lealtad.
-      </p>
       <Apartado titulo="En el mapa">
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {SIMBOLOS.map(({ nombre, icono }) => (

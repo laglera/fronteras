@@ -48,14 +48,11 @@ export const esquemaEvento = z.discriminatedUnion('tipo', [
     jugadorId,
     ronda: z.number().int().min(1),
     oro: natural,
-    /** Lo que ha cambiado su comida, contando la que gasta la población al crecer. */
-    comida: z.number().int(),
   }),
   z.strictObject({ tipo: z.literal('turnoTerminado'), jugadorId }),
   z.strictObject({ tipo: z.literal('capitalPerdida'), jugadorId, territorio }),
   z.strictObject({ tipo: z.literal('capitalTrasladada'), jugadorId, territorio }),
   z.strictObject({ tipo: z.literal('revuelta'), jugadorId, territorio }),
-  z.strictObject({ tipo: z.literal('hambre'), jugadorId, tropasPerdidas: natural }),
   z.strictObject({
     tipo: z.literal('reclutamiento'),
     jugadorId,

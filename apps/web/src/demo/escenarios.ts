@@ -47,7 +47,6 @@ function avanzada(
   const estado = crearPartida(4, cambios, apodos);
   estado.jugadores.forEach((j, i) => {
     j.oro = [14, 9, 11, 6][i]!;
-    j.comida = [8, 12, 5, 3][i]!;
     j.turnosTerminados = RONDA - 1 + (i < turno ? 1 : 0);
   });
   return {
@@ -113,19 +112,19 @@ const conquista = (
 });
 
 const TURNO_DE_LEO: Evento[] = [
-  { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: 3, oro: 9, comida: 4 },
+  { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: 3, oro: 9 },
   { tipo: 'reclutamiento', jugadorId: 'j2', territorio: 'ne-b', tropas: 2 },
   conquista('j2', 'ne-b', 'ne-c'),
   { tipo: 'turnoTerminado', jugadorId: 'j2' },
 ];
 const MI_TURNO: Evento[] = [
   ...TURNO_DE_LEO,
-  { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: RONDA, oro: 11, comida: 3 },
+  { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: RONDA, oro: 11 },
 ];
 const TURNO_DE_BOT: Evento[] = [
   ...MI_TURNO,
   { tipo: 'turnoTerminado', jugadorId: 'j1' },
-  { tipo: 'turnoIniciado', jugadorId: 'j4', ronda: RONDA, oro: 7, comida: 1 },
+  { tipo: 'turnoIniciado', jugadorId: 'j4', ronda: RONDA, oro: 7 },
   { tipo: 'reclutamiento', jugadorId: 'j4', territorio: 'se-e', tropas: 3 },
   conquista('j4', 'se-e', 'se-f'),
 ];
@@ -157,9 +156,8 @@ const CERCO: Cambios = {
   'so-f': { tropas: 6, fortificacion: 1 },
 };
 
-/** He perdido terreno desde mi turno anterior y me queda la comida justa. */
+/** He perdido terreno desde mi turno anterior. */
 const apuros = avanzada({ ...CERCO, 'no-a': { tropas: 20 } });
-apuros.jugadores[0]!.comida = 3;
 
 const APODOS_LARGOS = ['Capitana Lúa', 'Guillermo García', 'WWWWWWWWWWWWWWWW', 'Bartolomé Díaz'];
 const cargada = avanzada(
@@ -231,20 +229,20 @@ const enPartida = (
 export const ESCENARIOS = {
   miTurno: enPartida('Mi turno', avanzada(AVANCE)),
   cerco: enPartida('Mi turno, con cinco objetivos', avanzada(CERCO)),
-  apuros: enPartida('Mi turno, tras varios ataques y con poca comida', apuros, {
+  apuros: enPartida('Mi turno, tras varios ataques', apuros, {
     eventos: [
       { tipo: 'turnoTerminado', jugadorId: 'j1' },
-      { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: 3, oro: 9, comida: 4 },
+      { tipo: 'turnoIniciado', jugadorId: 'j2', ronda: 3, oro: 9 },
       conquista('j2', 'ne-c', 'no-c', 'j1'),
       conquista('j2', 'no-c', 'no-b', 'j1', {
         resultado: 'victoriaSinOcupacion',
         supervivientes: 1,
       }),
       { tipo: 'turnoTerminado', jugadorId: 'j2' },
-      { tipo: 'turnoIniciado', jugadorId: 'j3', ronda: 3, oro: 9, comida: 4 },
+      { tipo: 'turnoIniciado', jugadorId: 'j3', ronda: 3, oro: 9 },
       conquista('j3', 'so-a', 'no-e', 'j1'),
       { tipo: 'turnoTerminado', jugadorId: 'j3' },
-      { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: RONDA, oro: 11, comida: -3 },
+      { tipo: 'turnoIniciado', jugadorId: 'j1', ronda: RONDA, oro: 11 },
     ],
   }),
   socio: enPartida('Mi turno, con una alianza', negociando(0)),
@@ -260,7 +258,7 @@ export const ESCENARIOS = {
     eventos: [
       ...MI_TURNO,
       { tipo: 'turnoTerminado', jugadorId: 'j1' },
-      { tipo: 'turnoIniciado', jugadorId: 'j3', ronda: RONDA, oro: 9, comida: -2 },
+      { tipo: 'turnoIniciado', jugadorId: 'j3', ronda: RONDA, oro: 9 },
       { tipo: 'mensajeRapido', de: 'j3', mensaje: 'cuidado', destino: 'j2' },
     ],
   }),

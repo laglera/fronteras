@@ -14,7 +14,6 @@ import { comprobarFinal, perderCapital, terminarPorPuntos } from './final';
 import { vencerPactos } from './pactos';
 import {
   clonarTablero,
-  comidaPorTurno,
   guarnicion,
   jugadorDe,
   limitarLealtad,
@@ -54,40 +53,22 @@ function comprobarRevueltas(tablero: Tablero, jugador: Jugador, eventos: Evento[
   }
 }
 
-function pasarHambre(propios: readonly Territorio[], jugadorId: JugadorId, eventos: Evento[]) {
-  const { lealtadPerdidaPorHambre, divisorTropasHambre } = BALANCE.comida;
-  let tropasPerdidas = 0;
+function crecer(propios: readonly Territorio[]): void {
+  const { lealtadMinimaCrecer, crecimiento } = BALANCE.poblacion;
   for (const territorio of propios) {
-    territorio.lealtad = limitarLealtad(territorio.lealtad - lealtadPerdidaPorHambre);
-    if (territorio.tropas <= 1) continue;
-    const bajas = Math.max(1, Math.floor(territorio.tropas / divisorTropasHambre));
-    territorio.tropas -= bajas;
-    tropasPerdidas += bajas;
-  }
-  eventos.push({ tipo: 'hambre', jugadorId, tropasPerdidas });
-}
-
-function crecer(propios: readonly Territorio[], jugador: Jugador): void {
-  const { lealtadMinimaCrecer, comidaPorCrecer, crecimiento } = BALANCE.poblacion;
-  for (const territorio of porPoblacion(propios)) {
-    if (jugador.comida < comidaPorCrecer) return;
+    if (territorio.lealtad < lealtadMinimaCrecer) continue;
     const { poblacionMaxima } = MAPA[territorio.id];
-    if (territorio.lealtad < lealtadMinimaCrecer || territorio.poblacion >= poblacionMaxima) {
-      continue;
-    }
-    jugador.comida -= comidaPorCrecer;
     territorio.poblacion = Math.min(poblacionMaxima, territorio.poblacion + crecimiento);
   }
 }
 
-/** Los 7 pasos automáticos del inicio de turno, sobre la copia de trabajo. */
+/** Los pasos automáticos del inicio de turno, sobre la copia de trabajo. */
 function aplicarInicioDeTurno(
   tablero: Tablero,
   jugadorId: JugadorId,
   eventos: Evento[],
 ): Prevision {
   const jugador = jugadorDe(tablero, jugadorId);
-  const comidaInicial = jugador.comida;
   for (const id of TERRITORIO_IDS) tablero.territorios[id].reclutadasEsteTurno = 0;
 
   trasladarCapital(tablero, jugador, eventos);
@@ -101,17 +82,8 @@ function aplicarInicioDeTurno(
   const oro = propios.reduce((suma, t) => suma + oroPorTurno(t), 0);
   jugador.oro += oro;
 
-  const tropas = propios.reduce((suma, t) => suma + t.tropas, 0);
-  const reservas =
-    jugador.comida +
-    propios.reduce((suma, t) => suma + comidaPorTurno(t.id), 0) -
-    Math.ceil(tropas / BALANCE.comida.divisorMantenimiento);
-  jugador.comida = Math.max(0, reservas);
-  const hambre = reservas < 0;
-  if (hambre) pasarHambre(propios, jugadorId, eventos);
-
-  crecer(propios, jugador);
-  return { oro, comida: jugador.comida - comidaInicial, hambre };
+  crecer(propios);
+  return { oro };
 }
 
 export function prever(tablero: Tablero, jugadorId: JugadorId): Prevision {
@@ -122,9 +94,9 @@ export function prever(tablero: Tablero, jugadorId: JugadorId): Prevision {
 export function iniciarTurno(tablero: EstadoPartida, eventos: Evento[]): void {
   const { jugadorId } = tablero.turno;
   const consecuencias: Evento[] = [];
-  const { oro, comida } = aplicarInicioDeTurno(tablero, jugadorId, consecuencias);
+  const { oro } = aplicarInicioDeTurno(tablero, jugadorId, consecuencias);
   eventos.push(
-    { tipo: 'turnoIniciado', jugadorId, ronda: tablero.ronda, oro, comida },
+    { tipo: 'turnoIniciado', jugadorId, ronda: tablero.ronda, oro },
     ...consecuencias,
   );
   comprobarFinal(tablero, eventos);
