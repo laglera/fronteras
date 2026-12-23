@@ -30,13 +30,13 @@ export const usePantallaBaja = () => useCondicion(CONSULTA_BAJA);
 export function useAlto(
   ref: RefObject<HTMLElement | null>,
   inicial: number,
-  /** Si el elemento aparece y desaparece, si está ahora. */
-  presente = true,
+  /** Debe cambiar cuando el elemento aparece o lo sustituye otro: si no, se seguiría midiendo el de antes. */
+  cual: unknown = null,
 ): number {
   const [alto, setAlto] = useState(inicial);
   useLayoutEffect(() => {
     const elemento = ref.current;
-    if (!elemento || !presente) return;
+    if (!elemento) return;
     const medir = () => {
       const { height } = elemento.getBoundingClientRect();
       if (height) setAlto(Math.round(height));
@@ -46,7 +46,7 @@ export function useAlto(
     const observador = new ResizeObserver(medir);
     observador.observe(elemento);
     return () => observador.disconnect();
-  }, [ref, presente]);
+  }, [ref, cual]);
   return alto;
 }
 

@@ -27,6 +27,15 @@ test('en el móvil, al llegar mi turno se ven todos mis territorios', async ({ b
   };
   await expect.poll(tapados, { timeout: 2_000 }).toEqual([]);
   await leo.foto('mapa-movil-en-mi-turno');
+
+  await test.step('la tarjeta no tapa los botones del mapa', async () => {
+    await leo.elegir(mios[0]!);
+    const holgura = async () => {
+      const boton = (await leo.page.getByRole('button', { name: 'Acercar' }).boundingBox())!;
+      return (await leo.barra.boundingBox())!.y - (boton.y + boton.height);
+    };
+    await expect.poll(holgura, { timeout: 2_000 }).toBeGreaterThan(0);
+  });
 });
 
 /** Todo lo que puede ocupar la barra durante el turno propio. */

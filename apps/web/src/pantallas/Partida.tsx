@@ -57,12 +57,13 @@ export function Partida({ cliente, estado, vista }: Props) {
   const texto = useRef<HTMLDivElement>(null);
   const mapa = useRef<ControlMapa>(null);
   const arriba = useAlto(cabecera, 60);
-  const abajo = useAlto(pie, 148);
 
   const yo = jugadorDe(vista, vista.yo);
   const activo = jugadorDe(vista, vista.turno.jugadorId);
   const turno = useTurno(cliente, estado, vista);
   const { mio, orden, elegido, opciones, alcanzables, elegir, retroceder } = turno;
+  // La barra del turno propio es otro elemento.
+  const abajo = useAlto(pie, 148, mio);
   const enTarjeta = orden && territorioDe(orden);
   const [panel, setPanel] = useState<Panel | null>(null);
   // Cambia con cada cosa que se elige.
