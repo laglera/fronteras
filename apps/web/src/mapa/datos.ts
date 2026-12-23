@@ -1,4 +1,4 @@
-import type { TerritorioId } from '@fronteras/shared';
+import type { ContinenteId, TerritorioId } from '@fronteras/shared';
 import datos from './datos/territorios.json';
 
 /*
@@ -26,10 +26,11 @@ interface Tramo {
   puntos: readonly Punto[];
 }
 
-const { territorios, rutas, cerradas } = datos as unknown as {
+const { territorios, rutas, cerradas, continentes } = datos as unknown as {
   territorios: Record<TerritorioId, DibujoTerritorio>;
   rutas: readonly Tramo[];
   cerradas: readonly Tramo[];
+  continentes: string;
 };
 
 export const TERRITORIOS = territorios;
@@ -37,6 +38,39 @@ export const TERRITORIOS = territorios;
 export const RUTAS_MARITIMAS = rutas;
 /** Territorios que se tocan y no están conectados: un triángulo en cada punto. */
 export const FRONTERAS_CERRADAS = cerradas;
+
+/** Líneas de tierra que separan un continente de otro. */
+export const LINDES_CONTINENTES = continentes;
+/** Dónde puede rotularse cada continente, por orden: en el mar, a su lado. */
+export const SITIOS_CONTINENTES: Record<ContinenteId, readonly Punto[]> = {
+  norteamerica: [
+    [118, 350],
+    [118, 390],
+    [480, 385],
+  ],
+  sudamerica: [
+    [290, 540],
+    [270, 570],
+    [250, 620],
+  ],
+  europa: [
+    [575, 262],
+    [540, 232],
+  ],
+  africa: [
+    [620, 500],
+    [610, 560],
+    [610, 610],
+  ],
+  asia: [
+    [1265, 330],
+    [1290, 400],
+  ],
+  oceania: [
+    [1040, 560],
+    [1020, 600],
+  ],
+};
 
 /**
  * Posición del rótulo de cerca, para no tapar los nombres de los países. Los que no están usan la

@@ -1,5 +1,11 @@
-import { TERRITORIO_IDS, type TerritorioId } from '@fronteras/shared';
-import { etiquetaDe, TERRITORIOS, type NombrePais, type Punto } from './datos';
+import {
+  CONTINENTES,
+  CONTINENTE_IDS,
+  TERRITORIO_IDS,
+  type ContinenteId,
+  type TerritorioId,
+} from '@fronteras/shared';
+import { etiquetaDe, FRONTERAS_CERRADAS, SITIOS_CONTINENTES, TERRITORIOS, type NombrePais, type Punto } from './datos';
 
 /** Medidas en píxeles de los rótulos de cerca. */
 const ANCHO_LETRA_PAIS = 8.2;
@@ -20,20 +26,19 @@ export const chocan = (a: Caja, b: Caja) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 <
 
 export type Nivel = 'lejos' | 'medio' | 'cerca';
 
-/** Alto del segundo número, que va encima de la pastilla. De lejos solo se enseña el precio. */
-const ALTO_SEGUNDO = 17;
-/** El precio lleva algo de aire, para no quedar bajo el brillo de la pastilla. */
-const ALTO_COSTE = 22;
+/** Dónde va el nombre de un territorio respecto a su pastilla, de más a menos natural. */
+export const LADOS = ['abajo', 'arriba', 'derecha', 'izquierda'] as const;
+export type Lado = (typeof LADOS)[number];
+/** De la pastilla al nombre que lleva a un lado: caben dos cifras y el símbolo. */
+const APARTE = 30;
 
-/**
- * Lo que ocupan en pantalla la pastilla de un territorio, con el segundo número encima, y su nombre.
- */
+/** Lo que ocupan en pantalla la pastilla de un territorio y su nombre. */
 export function cajasDe(
   id: TerritorioId,
   nivel: Nivel,
   [x, y]: Punto,
   cifras = 1,
-  conCoste = false,
+  lado: Lado = 'abajo',
 ): { pastilla: Caja; nombre: Caja | null } {
   const { lineas } = TERRITORIOS[id];
   const [mitadAncho, mitadAlto] = {
@@ -41,11 +46,10 @@ export function cajasDe(
     medio: [16 + cifras * 5.5, 15],
     cerca: [16 + cifras * 5.5, 19],
   }[nivel] as [number, number];
-  const mitad = Math.max(mitadAncho, conCoste ? 36 : 0);
   const pastilla = {
-    x1: x - mitad,
-    x2: x + mitad,
-    y1: y - mitadAlto - (conCoste ? ALTO_COSTE : nivel === 'lejos' ? 0 : ALTO_SEGUNDO),
+    x1: x - mitadAncho,
+    x2: x + mitadAncho,
+    y1: y - mitadAlto,
     y2: y + mitadAlto,
   };
   if (nivel === 'lejos') return { pastilla, nombre: null };
@@ -54,31 +58,86 @@ export function cajasDe(
     return { pastilla, nombre: { x1: x, x2: x + ancho, y1: y - 18, y2: y + 18 } };
   }
   const letras = Math.max(...lineas.map((l) => l.length)) * 3.7;
-  const nombre = { x1: x - letras, x2: x + letras, y1: y + 18, y2: y + 14 + lineas.length * 15 };
+  const alto = lineas.length * 15;
+  const enMedio = { x1: x - letras, x2: x + letras };
+  const alLado = { y1: y - alto / 2, y2: y + alto / 2 };
+  const nombre = {
+    abajo: { ...enMedio, y1: y + 18, y2: y + 14 + alto },
+    arriba: { ...enMedio, y1: y - 16 - alto, y2: y - 18 },
+    derecha: { ...alLado, x1: x + APARTE, x2: x + APARTE + 2 * letras },
+    izquierda: { ...alLado, x1: x - APARTE - 2 * letras, x2: x - APARTE },
+  }[lado];
   return { pastilla, nombre };
 }
 
 /**
- * Territorios cuyo nombre cabe bajo su pastilla sin pisar a otro. Los demás enseñan solo sus tropas.
- * Se colocan en el orden recibido.
+ * En qué lado de su pastilla cabe el nombre de cada territorio sin pisar a otro. Los que no están
+ * enseñan solo sus tropas. Se colocan en el orden recibido.
  */
 export function nombresQueCaben(
   orden: readonly TerritorioId[],
   escala: number,
-): ReadonlySet<TerritorioId> {
+): ReadonlyMap<TerritorioId, Lado> {
   const cajas = orden.map((id) => {
     const [x, y] = etiquetaDe(id, false).map((n) => n * escala) as [number, number];
-    const { pastilla, nombre } = cajasDe(id, 'medio', [x, y]);
-    return { id, pastilla, nombre: nombre! };
+    return { id, centro: [x, y] as Punto, pastilla: cajasDe(id, 'medio', [x, y]).pastilla };
   });
-  const puestos: typeof cajas = [];
-  for (const c of cajas) {
-    const libre =
-      cajas.every((o) => o === c || !chocan(o.pastilla, c.nombre)) &&
-      puestos.every((o) => !chocan(o.nombre, c.nombre));
-    if (libre) puestos.push(c);
-  }
-  return new Set(puestos.map((c) => c.id));
+  const sitios = new Map<TerritorioId, Lado>();
+  const puestos: Caja[] = [];
+  const triangulos = FRONTERAS_CERRADAS.flatMap(({ puntos }) =>
+    puntos.map(([x, y]) => ({
+      x1: x * escala - 7,
+      x2: x * escala + 7,
+      y1: y * escala - 6,
+      y2: y * escala + 5,
+    })),
+  );
+  // Primero, todos los que caben debajo. Después, los demás donde quepan. Tapar una frontera cerrada,
+  // solo si no hay otro sitio.
+  for (const [lados, evitar] of [
+    [LADOS.slice(0, 1), triangulos],
+    [LADOS.slice(1), triangulos],
+    [LADOS, []],
+  ] as const)
+    for (const { id, centro } of cajas)
+      for (const lado of lados) {
+        if (sitios.has(id)) break;
+        const nombre = cajasDe(id, 'medio', centro, 1, lado).nombre!;
+        const libre =
+          !evitar.some((t) => chocan(t, nombre)) &&
+          cajas.every((o) => o.id === id || !chocan(o.pastilla, nombre)) &&
+          puestos.every((otro) => !chocan(otro, nombre));
+        if (!libre) continue;
+        sitios.set(id, lado);
+        puestos.push(nombre);
+      }
+  return sitios;
+}
+
+/** Dónde se rotula cada continente sin pisar a ningún territorio. Los que no caben no están. */
+export function colocarContinentes(
+  nivel: Nivel,
+  escala: number,
+  conNombre: ReadonlyMap<TerritorioId, Lado>,
+): ReadonlyMap<ContinenteId, Punto> {
+  const ocupadas = TERRITORIO_IDS.flatMap((id) => {
+    const [x, y] = etiquetaDe(id, nivel === 'cerca').map((n) => n * escala) as [number, number];
+    const lado = conNombre.get(id);
+    const { pastilla, nombre } = cajasDe(id, nivel, [x, y], 1, lado);
+    return nombre && (lado || nivel === 'cerca') ? [pastilla, nombre] : [pastilla];
+  });
+  const letra = nivel === 'lejos' ? 7.6 : 11.6;
+  return new Map(
+    CONTINENTE_IDS.flatMap((id) => {
+      const mitad = (CONTINENTES[id].nombre.length * letra) / 2 + (nivel === 'lejos' ? 6 : 12);
+      const punto = SITIOS_CONTINENTES[id].find(([px, py]) => {
+        const [x, y] = [px * escala, py * escala];
+        const caja = { x1: x - mitad, x2: x + mitad, y1: y - 9, y2: y + 9 };
+        return !ocupadas.some((otra) => chocan(caja, otra));
+      });
+      return punto ? [[id, punto] as const] : [];
+    }),
+  );
 }
 
 export interface RotuloPais {

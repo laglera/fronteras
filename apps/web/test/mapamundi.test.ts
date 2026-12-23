@@ -1,4 +1,4 @@
-import { sonVecinos, TERRITORIO_IDS } from '@fronteras/shared';
+import { CONTINENTES, CONTINENTE_IDS, sonVecinos, TERRITORIO_IDS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import {
   cargarPaises,
@@ -9,7 +9,13 @@ import {
   TERRITORIOS,
 } from '../src/mapa/datos';
 import { masJunto } from '../src/mapa/Mapamundi';
-import { colocarPaises, nombresQueCaben } from '../src/mapa/rotulos';
+import {
+  cajasDe,
+  chocan,
+  colocarContinentes,
+  colocarPaises,
+  nombresQueCaben,
+} from '../src/mapa/rotulos';
 
 const visible = ([x, y]: readonly [number, number]) =>
   x >= MUNDO.x1 && x <= MUNDO.x2 && y >= MUNDO.y1 && y <= MUNDO.y2;
@@ -35,11 +41,28 @@ describe('datos del mapamundi', () => {
     }
   });
 
-  it('nombra todos los territorios a la vista del mundo y calla los que se pisarían más lejos', () => {
-    expect(nombresQueCaben(TERRITORIO_IDS, 1).size).toBe(24);
-    const lejos = nombresQueCaben([...TERRITORIO_IDS].reverse(), 0.8);
+  it('nombra todos los territorios a la vista del mundo, también en una ventana pequeña', () => {
+    for (const escala of [1, 0.89, 0.8, 0.71])
+      expect([escala, nombresQueCaben(TERRITORIO_IDS, escala).size]).toEqual([escala, 24]);
+    // De más lejos no caben: se nombran antes los primeros.
+    const lejos = nombresQueCaben([...TERRITORIO_IDS].reverse(), 0.55);
     expect(lejos.size).toBeLessThan(24);
     expect(lejos.has(TERRITORIO_IDS.at(-1)!)).toBe(true);
+  });
+
+  it('rotula los continentes en el mar, sin pisar ningún territorio', () => {
+    const nombres = nombresQueCaben(TERRITORIO_IDS, 1);
+    const sitios = colocarContinentes('medio', 1, nombres);
+    expect([...sitios.keys()]).toEqual([...CONTINENTE_IDS]);
+    const letras = [...sitios].map(([id, [x, y]]) => {
+      const mitad = CONTINENTES[id].nombre.length * 5;
+      return { x1: x - mitad, x2: x + mitad, y1: y - 7, y2: y + 7 };
+    });
+    for (const id of TERRITORIO_IDS) {
+      const { pastilla, nombre } = cajasDe(id, 'medio', etiquetaDe(id, false), 1, nombres.get(id));
+      for (const caja of letras)
+        expect([id, chocan(caja, pastilla) || chocan(caja, nombre!)]).toEqual([id, false]);
+    }
   });
 
   it('con el mundo entero en un móvil, cada pastilla recibe los toques que caen en ella', () => {

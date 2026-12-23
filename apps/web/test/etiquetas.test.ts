@@ -1,8 +1,8 @@
-import { TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
+import { TERRITORIO_IDS, VECINOS, type TerritorioId } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { contorno, encuadrar, verMundo, type Camara, type Zona } from '../src/mapa/camara';
 import { etiquetaDe, TERRITORIOS, type Punto } from '../src/mapa/datos';
-import { cajaDe, colocarAviso, colocarJunto } from '../src/mapa/etiquetas';
+import { cajaDe, colocarAviso, colocarJunto, colocarRueda } from '../src/mapa/etiquetas';
 import { cajasDe, chocan, type Caja, type Nivel } from '../src/mapa/rotulos';
 
 const PANTALLAS: Record<string, Zona> = {
@@ -34,9 +34,7 @@ describe('resultado de una conquista', () => {
         const escena = { pastillas, nombres: new Map(), botones: [], marco };
         const caja = cajaDe(tamano, colocarJunto(id, tamano, escena));
         expect([id, caja.x1 >= 0, caja.x2 <= zona.ancho]).toEqual([id, true, true]);
-        // Encima de las tropas va la población, que sí puede quedar debajo un momento.
-        const tropas = (p: Caja) => ({ ...numero(p), y1: p.y2 - 27 });
-        const tapados = [...pastillas].filter(([, p]) => chocan(caja, tropas(p)));
+        const tapados = [...pastillas].filter(([, p]) => chocan(caja, numero(p)));
         // En un móvil no siempre queda hueco; se quita al tocar cualquier cosa.
         expect([id, tapados.length <= (nombre === 'movil' ? 1 : 0)]).toEqual([id, true]);
       }
@@ -79,4 +77,56 @@ describe('aviso de la primera partida', () => {
       }
     },
   );
+});
+
+describe('la rueda de un territorio', () => {
+  const OPCION = { ancho: 104, alto: 66 };
+  const CASOS = {
+    propio: { centro: null, opciones: [OPCION, OPCION, OPCION], nota: null },
+    'propio, con explicación': {
+      centro: null,
+      opciones: [OPCION, OPCION, OPCION],
+      nota: { ancho: 236, alto: 58 },
+    },
+    ajeno: { centro: { ancho: 232, alto: 128 }, opciones: [OPCION, OPCION], nota: null },
+  };
+  const apaisado: Zona = { ancho: 844, alto: 390, arriba: 53, abajo: 122 };
+  it.each(
+    Object.entries({ ...PANTALLAS, apaisado }).flatMap(([pantalla, zona]) =>
+      Object.entries(CASOS).map(([caso, piezas]) => [pantalla, caso, zona, piezas] as const),
+    ),
+  )('cabe entera y sin pisarse: %s, %s', (pantalla, _, zona, piezas) => {
+    for (const id of TERRITORIO_IDS) {
+      const vecino = VECINOS[id][0]!;
+      const puntos = [id, vecino].map((v) => TERRITORIOS[v].etiqueta);
+      const camara =
+        pantalla === 'escritorio' ? verMundo(zona) : encuadrar(contorno(puntos), zona, 56, 1.6);
+      const nivel: Nivel = camara.s < 0.6 ? 'lejos' : 'medio';
+      const en = (otro: TerritorioId): Punto => {
+        const [x, y] = etiquetaDe(otro, false);
+        return [x * camara.s + camara.x, y * camara.s + camara.y];
+      };
+      const pastillas = new Map(TERRITORIO_IDS.map((o) => [o, cajasDe(o, nivel, en(o)).pastilla]));
+      const marco = { x1: 0, x2: zona.ancho, y1: zona.arriba, y2: zona.alto - zona.abajo };
+      const escena = { pastillas, nombres: new Map(), botones: [], marco };
+      const sitio = colocarRueda(id, piezas, escena, new Set([vecino]));
+      const [cx, cy] = en(id);
+      const cajas = [
+        piezas.centro && cajaDe(piezas.centro, [cx + sitio.centro[0], cy + sitio.centro[1]]),
+        ...piezas.opciones.map((o, i) =>
+          cajaDe(o, [cx + sitio.opciones[i]![0], cy + sitio.opciones[i]![1]]),
+        ),
+        piezas.nota && cajaDe(piezas.nota, [cx + sitio.nota![0], cy + sitio.nota![1]]),
+      ].filter((caja) => caja !== null);
+      for (const [i, caja] of cajas.entries()) {
+        const dentro =
+          caja.x1 >= -1 && caja.x2 <= zona.ancho + 1 && caja.y1 >= marco.y1 - 1 && caja.y2 <= marco.y2 + 1;
+        expect([id, i, dentro]).toEqual([id, i, true]);
+        expect([id, i, cajas.some((otra, j) => j < i && chocan(caja, otra))]).toEqual([id, i, false]);
+        // Se sigue viendo el otro territorio de la orden. En un móvil no siempre queda hueco.
+        if (pantalla === 'escritorio')
+          expect([id, i, chocan(caja, numero(pastillas.get(vecino)!))]).toEqual([id, i, false]);
+      }
+    }
+  });
 });

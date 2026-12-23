@@ -3,6 +3,7 @@ import { memo, type MouseEvent } from 'react';
 import { colorDe, jugadorDe } from '../jugadores';
 import {
   FRONTERAS_CERRADAS,
+  LINDES_CONTINENTES,
   LIENZO,
   RUTAS_MARITIMAS,
   TERRITORIOS,
@@ -119,8 +120,9 @@ export const Duenos = memo(function Duenos({ vista, escala }: { vista: VistaPart
       <g
         fill="none"
         stroke="#fff"
-        strokeOpacity="0.92"
-        strokeWidth={Math.min(1.8, 0.5 + escala * 0.8) * px}
+        // Más tenue que el brillo de lo que se puede tocar, para no confundirlos.
+        strokeOpacity="0.55"
+        strokeWidth={Math.min(1.4, 0.4 + escala * 0.7) * px}
         strokeLinejoin="round"
       >
         {neutrales.map((id) => (
@@ -128,6 +130,17 @@ export const Duenos = memo(function Duenos({ vista, escala }: { vista: VistaPart
         ))}
       </g>
     </>
+  );
+});
+
+/** Dónde acaba un continente y empieza otro. */
+export const Lindes = memo(function Lindes({ escala }: { escala: number }) {
+  const px = Math.min(1, 0.4 + escala * 0.6) / escala;
+  return (
+    <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+      <path d={LINDES_CONTINENTES} stroke="#0a1a2c" strokeOpacity="0.55" strokeWidth={8 * px} />
+      <path d={LINDES_CONTINENTES} stroke="#ffe9b8" strokeWidth={3 * px} />
+    </g>
   );
 });
 
@@ -215,13 +228,13 @@ export function Destacados({ enfoque, escala }: { enfoque: Enfoque; escala: numb
           {TERRITORIO_IDS.filter((id) => !destaca(enfoque, id)).map(usar)}
         </g>
       )}
-      <g {...trazo} className="halo" strokeOpacity="0.4" strokeWidth={11 * px}>
+      <g {...trazo} className="halo" strokeOpacity="0.65" strokeWidth={15 * px}>
         {brillan.map(usar)}
       </g>
       <g {...trazo} stroke="#0a1a2c" strokeWidth={5 * px}>
         {brillan.map(usar)}
       </g>
-      <g {...trazo} fill="#fff" fillOpacity="0.1" strokeWidth={2.8 * px}>
+      <g {...trazo} fill="#fff" fillOpacity="0.2" strokeWidth={3.6 * px}>
         {brillan.map(usar)}
       </g>
       {elegido && (

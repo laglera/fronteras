@@ -168,3 +168,149 @@ export function colocarAviso(
     }
   return mejor && { id: mejor.id, centro: mejor.centro };
 }
+
+/** Lo que forma la rueda de un territorio. */
+export interface PiezasRueda {
+  /** Lo que va en el centro, encima de la pastilla; null si solo se ve la pastilla. */
+  centro: Tamano | null;
+  /** Los botones, en orden. El primero va arriba y los demás siguen las agujas del reloj. */
+  opciones: readonly Tamano[];
+  /** Una explicación, junto a los botones. */
+  nota: Tamano | null;
+}
+
+/** Centro de cada pieza, respecto al de la pastilla. */
+export interface SitioRueda {
+  centro: Punto;
+  opciones: readonly Punto[];
+  nota: Punto | null;
+}
+
+/** De la pastilla al centro de cada botón, si no hay nada en medio. */
+export const RADIO_RUEDA = 88;
+const HUECO_RUEDA = 8;
+/** Lo que se aleja un botón si en su sitio tapa algo. */
+const ALEJARSE = [0, 16, 34, 56, 84] as const;
+const PASO_ANGULO = 15;
+/** Cuánto y cada cuánto puede apartarse de la pastilla el centro de la rueda. */
+const DESVIO_CENTRO = 96;
+const PASO_CENTRO = 24;
+/** Lo que cuesta poner una pieza encima de otra: más que cualquier otra cosa. */
+const PISADA = 1000;
+
+const crecer = (caja: Caja, n: number): Caja => ({
+  x1: caja.x1 - n,
+  x2: caja.x2 + n,
+  y1: caja.y1 - n,
+  y2: caja.y2 + n,
+});
+
+/**
+ * Reparte las piezas de la rueda alrededor de un territorio sin salirse de la pantalla y sin tapar
+ * los que intervienen en la orden.
+ */
+export function colocarRueda(
+  id: TerritorioId,
+  { centro, opciones, nota }: PiezasRueda,
+  { pastillas, nombres, botones, marco }: Escena,
+  intervienen: ReadonlySet<TerritorioId>,
+): SitioRueda {
+  const suya = pastillas.get(id)!;
+  const [cx, cy] = [(suya.x1 + suya.x2) / 2, (suya.y1 + suya.y2) / 2];
+  const otras = [...pastillas].filter(([otro]) => otro !== id);
+  const importantes = otras.filter(([otro]) => intervienen.has(otro)).map(([, c]) => crecer(c, 3));
+  const demas = otras.filter(([otro]) => !intervienen.has(otro)).map(([, c]) => c);
+  const suNombre = nombres.get(id);
+
+  const costeDe = (caja: Caja, puestas: readonly Caja[], tapaElCentro: boolean) => {
+    const area = (caja.x2 - caja.x1) * (caja.y2 - caja.y1);
+    const pisadas = (cajas: readonly Caja[]) => cajas.filter((otra) => chocan(caja, otra)).length;
+    return (
+      600 * (1 - solape(caja, marco) / area) +
+      PISADA * pisadas(puestas) +
+      (tapaElCentro ? 0 : 200 * pisadas([suya])) +
+      60 * pisadas(importantes) +
+      30 * pisadas(botones) +
+      3 * pisadas(demas) +
+      (suNombre && !tapaElCentro ? 5 * pisadas([suNombre]) : 0)
+    );
+  };
+
+  /** El punto más cercano en el que una pieza no se sale de la pantalla. */
+  const dentro = ({ ancho, alto }: Tamano, [x, y]: Punto): Punto => [
+    Math.min(Math.max(x, marco.x1 + ancho / 2), marco.x2 - ancho / 2),
+    Math.min(Math.max(y, marco.y1 + alto / 2), marco.y2 - alto / 2),
+  ];
+
+  /** El mejor sitio para una pieza alrededor de `base`, empezando por su ángulo. */
+  const alrededor = (
+    base: Caja,
+    { ancho, alto }: Tamano,
+    preferido: number,
+    puestas: readonly Caja[],
+    minimo: number,
+  ) => {
+    const [bx, by] = [(base.x1 + base.x2) / 2, (base.y1 + base.y2) / 2];
+    let mejor = { punto: [bx, by] as Punto, coste: Infinity };
+    for (let giro = 0; giro < 360; giro += PASO_ANGULO) {
+      const angulo = ((preferido + giro) * Math.PI) / 180;
+      const [dx, dy] = [Math.cos(angulo), Math.sin(angulo)];
+      // Lo justo para no pisar la base en esa dirección.
+      const pegada = Math.min(
+        ((base.x2 - base.x1 + ancho) / 2 + HUECO_RUEDA) / Math.max(Math.abs(dx), 0.001),
+        ((base.y2 - base.y1 + alto) / 2 + HUECO_RUEDA) / Math.max(Math.abs(dy), 0.001),
+      );
+      for (const lejos of ALEJARSE) {
+        const distancia = Math.max(minimo, pegada) + lejos;
+        const punto = dentro({ ancho, alto }, [bx + dx * distancia, by + dy * distancia]);
+        const coste =
+          costeDe(cajaDe({ ancho, alto }, punto), puestas, false) +
+          (Math.min(giro, 360 - giro) / PASO_ANGULO) * 0.35 +
+          lejos * 0.06;
+        if (coste < mejor.coste) mejor = { punto, coste };
+      }
+    }
+    if (mejor.coste < PISADA) return mejor;
+    // Alrededor no queda sitio: vale el hueco más cercano de la pantalla.
+    for (let y = marco.y1 + alto / 2; y <= marco.y2 - alto / 2; y += REJILLA)
+      for (let x = marco.x1 + ancho / 2; x <= marco.x2 - ancho / 2; x += REJILLA) {
+        const coste =
+          costeDe(cajaDe({ ancho, alto }, [x, y]), puestas, false) +
+          Math.hypot(x - bx, y - by) * 0.06;
+        if (coste < mejor.coste) mejor = { punto: [x, y], coste };
+      }
+    return mejor;
+  };
+
+  const repartir = (desvio: Punto) => {
+    const nucleo = centro ? cajaDe(centro, dentro(centro, [cx + desvio[0], cy + desvio[1]])) : suya;
+    let coste = centro
+      ? costeDe(nucleo, [], true) + Math.hypot(...(desvio as [number, number])) * 0.08
+      : 0;
+    const puestas: Caja[] = centro ? [crecer(nucleo, HUECO_RUEDA - 2)] : [];
+    const puntos = opciones.map((tamano, i) => {
+      const preferido = -90 + (360 * i) / opciones.length;
+      const mejor = alrededor(nucleo, tamano, preferido, puestas, centro ? 0 : RADIO_RUEDA);
+      coste += mejor.coste;
+      puestas.push(crecer(cajaDe(tamano, mejor.punto), HUECO_RUEDA - 2));
+      return mejor.punto;
+    });
+    return { nucleo, coste, puntos, puestas };
+  };
+
+  let mejor = repartir([0, 0]);
+  if (centro)
+    for (let dx = -DESVIO_CENTRO; dx <= DESVIO_CENTRO; dx += PASO_CENTRO)
+      for (let dy = -DESVIO_CENTRO; dy <= DESVIO_CENTRO; dy += PASO_CENTRO) {
+        const otro = repartir([dx, dy]);
+        if (otro.coste < mejor.coste) mejor = otro;
+      }
+
+  const { nucleo, puntos, puestas } = mejor;
+  const relativo = ([x, y]: Punto): Punto => [x - cx, y - cy];
+  return {
+    centro: relativo([(nucleo.x1 + nucleo.x2) / 2, (nucleo.y1 + nucleo.y2) / 2]),
+    opciones: puntos.map(relativo),
+    nota: nota && relativo(alrededor(nucleo, nota, 90, puestas, RADIO_RUEDA / 2).punto),
+  };
+}

@@ -1,4 +1,5 @@
 import {
+  CONTINENTES,
   MAPA,
   TERRITORIO_IDS,
   type JugadorId,
@@ -14,12 +15,13 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
   type Ref,
 } from 'react';
-import { useAlto, usePantallaBaja, usePantallaEstrecha } from '../ganchos';
+import { usePantallaBaja, usePantallaEstrecha } from '../ganchos';
 import { colorDe, jugadorDe, Simbolo, sobreColorDe } from '../jugadores';
-import { IconoMiZona, IconoMundo, IconoPoblacion } from '../partida/Iconos';
+import { duenoDe } from '../partida/continentes';
+import { IconoMiZona, IconoMundo } from '../partida/Iconos';
+import type { RuedaMapa } from '../partida/Rueda';
 import { plural, tropas } from '../textos';
 import {
   contorno,
@@ -39,15 +41,37 @@ import {
   Duenos,
   Flecha,
   Fondo,
+  Lindes,
   Rutas,
   SIN_ENFOQUE,
   Zonas,
   type Enfoque,
 } from './Capas';
-import { cargarPaises, etiquetaDe, TERRITORIOS, type Paises, type Punto } from './datos';
+import {
+  cargarPaises,
+  etiquetaDe,
+  TERRITORIOS,
+  type Paises,
+  type Punto,
+} from './datos';
 import { useFondo } from './fondos';
-import { cajaDe, colocarAviso, colocarJunto, enganche, type Escena } from './etiquetas';
-import { cajasDe, chocan, colocarPaises, nombresQueCaben } from './rotulos';
+import {
+  cajaDe,
+  colocarAviso,
+  colocarJunto,
+  colocarRueda,
+  enganche,
+  type Escena,
+  type PiezasRueda,
+} from './etiquetas';
+import {
+  cajasDe,
+  chocan,
+  colocarContinentes,
+  colocarPaises,
+  nombresQueCaben,
+  type Lado,
+} from './rotulos';
 
 /** Desde esta escala se ven los países y los rótulos pasan a una línea. */
 const ESCALA_CERCA = 1.9;
@@ -72,8 +96,6 @@ export interface ResultadoMapa {
 
 /** Detalles de los territorios que dependen del momento del turno. */
 export interface Notas {
-  /** Tropas que cuesta conquistar los que están al alcance. */
-  costes?: ReadonlyMap<TerritorioId, number>;
   /** Explicación junto a lo que hay que tocar. */
   aviso?: { objetivo?: string; titulo: string; texto: string; alCerrar: () => void };
   /** Qué significa que un territorio esté activo, para quien no ve el brillo. */
@@ -88,14 +110,11 @@ const ALTO_OBJETIVO = 40;
 /** En un móvil en horizontal, con el botón al lado. */
 const AVISO_BAJO = { ancho: 376, alto: 66 };
 const ANCHO_RESULTADO = 250;
-const ANCHO_TARJETA = 336;
-/** Hasta que se mide. */
-const ALTO_TARJETA = 230;
-/** La propuesta recibida, con el aire que la separa del borde. */
-const PROPUESTA = { ancho: 400, alto: 200 };
-const cajaResultado = ({ titulo }: ResultadoMapa) => ({
+const lineas = (texto: string, letra: number) =>
+  Math.ceil((texto.length * letra) / (ANCHO_RESULTADO - 24));
+const cajaResultado = ({ titulo, texto }: ResultadoMapa) => ({
   ancho: ANCHO_RESULTADO,
-  alto: 44 + 22 * Math.ceil((titulo.length * 9.4) / (ANCHO_RESULTADO - 24)),
+  alto: 14 + 22 * lineas(titulo, 9.4) + 18 * lineas(texto, 7.4),
 });
 
 interface Props {
@@ -107,14 +126,16 @@ interface Props {
   notas?: Notas;
   resultado?: ResultadoMapa | null;
   jugada?: Jugada | null;
-  /** Órdenes para un territorio, que se ponen a su lado. */
-  tarjeta?: { id: TerritorioId; contenido: ReactNode } | null;
+  /** Lo que se puede hacer con un territorio, a su alrededor. */
+  rueda?: RuedaMapa | null;
+  /** Se ha tocado el mapa fuera de la rueda y de los territorios. */
+  alTocarFuera?: () => void;
   /** Píxeles que tapan las barras. */
   arriba?: number;
   abajo?: number;
   /** Alto de lo que flota pegado a la barra de arriba, además de ella. */
   sobre?: number;
-  /** Hay una propuesta de alianza en la esquina de arriba a la derecha. */
+  /** Hay un botón para las propuestas de alianza en la fila de abajo. */
   conPropuesta?: boolean;
   control?: Ref<ControlMapa>;
 }
@@ -136,7 +157,10 @@ const AIRE_ROTULO = { x: 56, arriba: 48, abajo: 46 };
 export function Mapamundi(props: Props) {
   const { vista, alElegir, seleccion = null, enfoque = SIN_ENFOQUE, jugada = null } = props;
   const { arriba = 0, abajo = 0, sobre = 0, notas = SIN_NOTAS, resultado = null } = props;
-  const { tarjeta = null, conPropuesta = false } = props;
+  const { rueda = null, alTocarFuera, conPropuesta = false } = props;
+  const centroRueda = rueda?.id ?? null;
+  // Solo cuenta lo que miden sus piezas, no que se hayan vuelto a pintar.
+  const piezas = rueda ? JSON.stringify(rueda.piezas) : '';
   const marco = useRef<HTMLDivElement>(null);
   const capa = useRef<HTMLDivElement>(null);
   const imagen = useFondo('dia');
@@ -214,6 +238,11 @@ export function Mapamundi(props: Props) {
     return nombresQueCaben(primeroLosMios, fija.s);
   }, [propios, fija.s]);
 
+  const continentes = useMemo(
+    () => colocarContinentes(nivel, fija.s, conNombre),
+    [nivel, fija.s, conNombre],
+  );
+
   const enPantalla = useCallback(
     (id: TerritorioId): Punto => {
       const [x, y] = etiquetaDe(id, cerca);
@@ -221,17 +250,16 @@ export function Mapamundi(props: Props) {
     },
     [cerca, fija],
   );
-  const { costes } = notas;
   const { activos } = enfoque;
   const avisoJunto = avisando && !avisoAbajo;
   /** En un móvil en horizontal no caben a la vez el aviso y los botones del mapa. */
   const sinBotones = baja && avisoJunto;
-  const colocando = resultado !== null || avisoJunto || tarjeta !== null;
+  const colocando = resultado !== null || avisoJunto || centroRueda !== null;
   const escena = useMemo<Escena | null>(() => {
     if (!colocando) return null;
     const cajas = TERRITORIO_IDS.map((id) => {
       const cifras = String(vista.territorios[id].tropas).length;
-      return [id, cajasDe(id, nivel, enPantalla(id), cifras, costes?.has(id))] as const;
+      return [id, cajasDe(id, nivel, enPantalla(id), cifras, conNombre.get(id))] as const;
     });
     const { ancho, alto } = zona;
     const lado = estrecha ? 16 : 24;
@@ -253,7 +281,9 @@ export function Mapamundi(props: Props) {
                 : [{ x1: ancho - lado - 145, x2: ancho, y1: suelo - 44, y2: suelo }]),
             ]
           : [
-              { x1: 0, x2: 510, y1: suelo - 44, y2: suelo },
+              // La crónica, que puede ocupar varias líneas, y lo que va a su derecha.
+              { x1: 0, x2: lado + 432, y1: suelo - 64, y2: suelo },
+              { x1: lado + 432, x2: lado + (conPropuesta ? 850 : 590), y1: suelo - 44, y2: suelo },
               { x1: ancho - lado - 44, x2: ancho - lado, y1: suelo - 89, y2: suelo },
               { x1: 0, x2: lado + 180, y1: arriba, y2: arriba + 72 },
             ]),
@@ -261,9 +291,9 @@ export function Mapamundi(props: Props) {
       ],
       marco: { x1: 6, x2: ancho - 6, y1: arriba + 6, y2: alto - abajo - 6 },
     };
-  }, [colocando, costes, vista, nivel, enPantalla, zona, estrecha, sinBotones, abajo, arriba, sobre, cerca, conNombre]);
-  const { sitioResultado, tapados, ocupado } = useMemo(() => {
-    if (!resultado || !escena) return { sitioResultado: null, tapados: NINGUNO, ocupado: [] };
+  }, [colocando, vista, nivel, enPantalla, zona, estrecha, sinBotones, conPropuesta, abajo, arriba, sobre, cerca, conNombre]);
+  const { sitioResultado, tapados } = useMemo(() => {
+    if (!resultado || !escena) return { sitioResultado: null, tapados: NINGUNO };
     const id = resultado.territorio;
     const tamano = cajaResultado(resultado);
     const nombres = [...escena.nombres];
@@ -275,7 +305,6 @@ export function Mapamundi(props: Props) {
       // Respecto al centro de la pastilla, para que acompañe al mapa mientras se arrastra.
       sitioResultado: [centro[0] - cx, centro[1] - cy] as Punto,
       tapados: new Set(nombres.filter(([, n]) => chocan(caja, n)).map(([otro]) => otro)),
-      ocupado: [caja],
     };
   }, [resultado, enfoque, escena, enPantalla]);
   const conObjetivo = notas.aviso?.objetivo !== undefined;
@@ -284,30 +313,22 @@ export function Mapamundi(props: Props) {
     return { ancho, alto: alto + (conObjetivo ? ALTO_OBJETIVO : 16) };
   }, [zona.alto, conObjetivo]);
   const sitioAviso = useMemo(() => {
+    const mios = propios.split(',') as TerritorioId[];
     // Sin nada que conquistar, se señala uno propio.
-    const cerca = activos.size ? [...activos] : (propios.split(',') as TerritorioId[]);
-    const sitio = avisoJunto && escena ? colocarAviso(cajaAviso, cerca, escena) : null;
+    const cerca = activos.size ? [...activos] : mios;
+    const deQuienJuega = [...activos, ...mios];
+    const sitio = avisoJunto && escena ? colocarAviso(cajaAviso, cerca, escena, deQuienJuega) : null;
     if (!sitio) return null;
     const [cx, cy] = enPantalla(sitio.id);
     return { id: sitio.id, sitio: [sitio.centro[0] - cx, sitio.centro[1] - cy] as Punto };
   }, [avisoJunto, escena, activos, propios, cajaAviso, enPantalla]);
 
-  const cajaTarjeta = useRef<HTMLDivElement>(null);
-  const altoTarjeta = useAlto(cajaTarjeta, ALTO_TARJETA, tarjeta !== null);
-  const tarjetaDe = tarjeta?.id ?? null;
-  const sitioTarjeta = useMemo(() => {
-    if (!tarjetaDe || !escena) return null;
-    // Lo que interviene en la orden no se tapa.
-    const evitar = TERRITORIO_IDS.filter((id) => destaca(enfoque, id));
-    const caja = { ancho: ANCHO_TARJETA, alto: altoTarjeta };
-    const botones = [...escena.botones, ...ocupado];
-    const { x2, y1 } = escena.marco;
-    if (conPropuesta) botones.push({ x1: x2 - PROPUESTA.ancho, x2, y1, y2: y1 + PROPUESTA.alto });
-    const sitio = colocarAviso(caja, [tarjetaDe], { ...escena, botones }, evitar);
-    if (!sitio) return null;
-    const [cx, cy] = enPantalla(tarjetaDe);
-    return [sitio.centro[0] - cx, sitio.centro[1] - cy] as Punto;
-  }, [tarjetaDe, escena, ocupado, conPropuesta, enfoque, altoTarjeta, enPantalla]);
+  const sitioRueda = useMemo(() => {
+    if (!centroRueda || !escena) return null;
+    const { centro, opciones, nota } = JSON.parse(piezas) as PiezasRueda;
+    const intervienen = new Set(TERRITORIO_IDS.filter((id) => destaca(enfoque, id)));
+    return colocarRueda(centroRueda, { centro, opciones, nota }, escena, intervienen);
+  }, [centroRueda, piezas, escena, enfoque]);
 
   // Las zonas del mapa no se redibujan cada vez que cambia la función.
   const elegirRef = useRef(alElegir);
@@ -325,7 +346,7 @@ export function Mapamundi(props: Props) {
 
   const alPulsarTecla = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.target as Element).closest('.tarjeta')) return;
+    if ((e.target as Element).closest('.rueda')) return;
     if (e.key === '+' || e.key === '=') control.acercar(PASO_ZOOM);
     else if (e.key === '-') control.acercar(1 / PASO_ZOOM);
     else if (e.key === '0') control.verMundo();
@@ -356,7 +377,7 @@ export function Mapamundi(props: Props) {
   const autor = jugada && jugadorDe(vista, jugada.jugadorId);
 
   return (
-    <div className="absolute inset-0 overflow-hidden bg-[#1a3f5e]">
+    <div className="absolute inset-0 overflow-clip bg-[#1a3f5e]">
       <div
         ref={marco}
         role="group"
@@ -365,6 +386,9 @@ export function Mapamundi(props: Props) {
         className="mapamundi"
         data-nivel={nivel}
         onKeyDown={alPulsarTecla}
+        onClick={(e) => {
+          if (!(e.target as Element).closest('[data-territorio], .rueda, .boton')) alTocarFuera?.();
+        }}
         {...gestos}
       >
         <div
@@ -395,6 +419,7 @@ export function Mapamundi(props: Props) {
                   strokeLinejoin="round"
                 />
               )}
+              <Lindes escala={fija.s} />
               <Rutas escala={fija.s} />
               <Destacados enfoque={enfoque} escala={fija.s} />
               {jugada && autor && (
@@ -443,6 +468,21 @@ export function Mapamundi(props: Props) {
             {nombre}
           </span>
         ))}
+        {[...continentes].map(([id, punto]) => {
+          const dueno = duenoDe(vista, id);
+          return (
+            <span
+              key={id}
+              className="continente"
+              aria-hidden="true"
+              data-entero={dueno ? true : undefined}
+              style={posicion(punto)}
+            >
+              {dueno && <Simbolo asiento={dueno.asiento} tamano={14} />}
+              {CONTINENTES[id].nombre}
+            </span>
+          );
+        })}
         {TERRITORIO_IDS.map((id) => (
           <Rotulo
             key={id}
@@ -450,6 +490,7 @@ export function Mapamundi(props: Props) {
             vista={vista}
             cerca={cerca}
             callado={(!cerca && !conNombre.has(id)) || tapados.has(id)}
+            lado={conNombre.get(id)}
             elegido={id === seleccion}
             deAhi={jugada?.origen === id}
             activo={activos.has(id)}
@@ -462,22 +503,9 @@ export function Mapamundi(props: Props) {
             alEnfocar={() => control.asegurar([etiquetaDe(id, cerca)])}
           />
         ))}
-        {tarjeta && (
-          <div className="aviso-mapa z-6!" style={posicion(etiquetaDe(tarjeta.id, cerca))}>
-            {sitioTarjeta && (
-              <Union sitio={sitioTarjeta} ancho={ANCHO_TARJETA} alto={altoTarjeta} />
-            )}
-            <div
-              ref={cajaTarjeta}
-              className="flotante"
-              style={{
-                left: (sitioTarjeta?.[0] ?? 0) - ANCHO_TARJETA / 2,
-                top: (sitioTarjeta?.[1] ?? 0) - altoTarjeta / 2,
-                width: ANCHO_TARJETA,
-              }}
-            >
-              {tarjeta.contenido}
-            </div>
+        {rueda && sitioRueda && (
+          <div className="aviso-mapa z-6!" style={posicion(etiquetaDe(rueda.id, cerca))}>
+            {rueda.pintar(sitioRueda)}
           </div>
         )}
         <div role="status">
@@ -656,6 +684,8 @@ interface PropsRotulo {
   cerca: boolean;
   /** Su nombre no cabe: solo se enseña al elegirlo. */
   callado: boolean;
+  /** Dónde va su nombre, si cabe. */
+  lado: Lado | undefined;
   elegido: boolean;
   /** De él sale la orden que se está señalando. */
   deAhi: boolean;
@@ -670,16 +700,12 @@ interface PropsRotulo {
   alEnfocar: () => void;
 }
 
-/**
- * Dos números, tropas y población, y el nombre. Si se puede conquistar, en vez de la población lleva
- * lo que cuesta. Es también el botón con el que se elige el territorio.
- */
+/** Las tropas y el nombre. Es también el botón con el que se elige el territorio. */
 function Rotulo(p: PropsRotulo) {
   const { id, vista, cerca, sitio, resultado } = p;
-  const coste = p.notas.costes?.get(id);
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
-  const { nombre, poblacion } = MAPA[id];
+  const { nombre } = MAPA[id];
   const color: CSSProperties = dueno
     ? { background: colorDe(dueno.asiento), color: sobreColorDe(dueno.asiento) }
     : {};
@@ -687,16 +713,6 @@ function Rotulo(p: PropsRotulo) {
   const contenido = (
     <>
       {sitio && caja && <Union sitio={sitio} {...caja} />}
-      {coste === undefined ? (
-        <span className="segundo">
-          <IconoPoblacion />
-          {poblacion}
-        </span>
-      ) : (
-        <span className="segundo" data-coste>
-          Cuesta {coste}
-        </span>
-      )}
       <span className="pastilla" style={color}>
         {dueno && <Simbolo asiento={dueno.asiento} tamano={12} plano />}
         {t.tropas}
@@ -723,6 +739,7 @@ function Rotulo(p: PropsRotulo) {
     'data-elegido': p.elegido || undefined,
     'data-origen': p.deAhi || undefined,
     'data-callado': p.callado || undefined,
+    'data-lado': cerca ? undefined : p.lado,
     'data-activo': p.activo || undefined,
     'data-atenuado': p.atenuado || undefined,
     style: posicion(etiquetaDe(id, cerca)),
@@ -738,7 +755,6 @@ function Rotulo(p: PropsRotulo) {
     !dueno ? 'neutral' : dueno.id === vista.yo ? 'tuyo' : `de ${dueno.apodo}`,
     tropas(t.tropas),
     t.agotadas > 0 && plural(t.agotadas, 'descansa', 'descansan'),
-    coste === undefined ? `${poblacion} de población` : `cuesta ${coste}`,
     p.activo && p.notas.activo,
   ];
   return (
