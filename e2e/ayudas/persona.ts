@@ -292,7 +292,13 @@ export class Persona extends Buzon {
 
   /** Toca un territorio y comprueba que ha quedado elegido. */
   async elegir(id: TerritorioId): Promise<void> {
+    const ajeno = !this.leToca;
     await this.tocarTerritorio(id);
+    if (ajeno) {
+      // El mapa va solo a lo que hacen los demás, y un toque en ese momento lo para y no elige.
+      const elegido = await this.elegido.waitFor({ timeout: 1_000 }).then(() => true, () => false);
+      if (!elegido) await this.tocarTerritorio(id);
+    }
     await expect(this.elegido, `al tocar ${MAPA[id].nombre}`).toHaveAccessibleName(
       new RegExp(`^${literal(MAPA[id].nombre)}, `),
     );
