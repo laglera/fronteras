@@ -316,8 +316,8 @@ describe('traicionar', () => {
 
 describe('ataques entre aliados', () => {
   const ataque = { tipo: 'atacar', origen: 'no-d', destino: 'so-d', tropas: 4 } as const;
-  /** no-d tiene de sobra y so-d cuesta 4; no-c, 3. */
-  const abierto = () => con(nueva(4), { 'no-d': { tropas: 12 }, 'so-d': { tropas: 2 } });
+  /** no-d tiene de sobra y so-d cuesta 3; no-c, 6. */
+  const abierto = () => con(nueva(4), { 'no-d': { tropas: 12 }, 'no-b': { tropas: 7 }, 'so-d': { tropas: 2 } });
 
   it('la alianza los impide hasta que se rompe', () => {
     const libre = abierto();
@@ -336,7 +336,7 @@ describe('ataques entre aliados', () => {
   it('no afecta a otros rivales ni a los neutrales', () => {
     const { estado } = firmar(abierto(), 0, 1);
     expect(codigo(estado, ataque)).toBeNull();
-    expect(codigo(estado, { ...ataque, origen: 'no-b', destino: 'no-c', tropas: 3 })).toBeNull();
+    expect(codigo(estado, { ...ataque, origen: 'no-b', destino: 'no-c', tropas: 6 })).toBeNull();
   });
 
 });

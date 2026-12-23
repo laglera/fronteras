@@ -5,30 +5,38 @@ export type Cuadrante = (typeof CUADRANTES)[number];
 export type Posicion = (typeof POSICIONES)[number];
 export type TerritorioId = `${Cuadrante}-${Posicion}`;
 
+/** Extensión de un territorio: 3 grande, 2 mediano y 1 pequeño. */
+export type Terreno = 1 | 2 | 3;
+
 /** Datos fijos de un territorio. Lo que cambia durante la partida está en `Territorio`. */
 export interface FichaTerritorio {
   readonly id: TerritorioId;
   readonly nombre: string;
   readonly cuadrante: Cuadrante;
   readonly posicion: Posicion;
-  /**
-   * De 1 a 3 y no cambia nunca. Son las tropas que deben quedarse siempre en el territorio. Cuanta
-   * más población suma un jugador, más tropas recibe cada turno.
-   */
-  readonly poblacion: number;
+  /** No cambia nunca. Cuanto más terreno suma un jugador, más tropas recibe cada turno. */
+  readonly terreno: Terreno;
   /** Rejilla de 6 columnas × 4 filas, empezando en 0 arriba a la izquierda. */
   readonly columna: number;
   readonly fila: number;
 }
 
-const FICHAS_POSICION = {
-  a: { poblacion: 3, columna: 0, fila: 0 },
-  b: { poblacion: 2, columna: 1, fila: 0 },
-  c: { poblacion: 1, columna: 2, fila: 0 },
-  d: { poblacion: 2, columna: 0, fila: 1 },
-  e: { poblacion: 1, columna: 1, fila: 1 },
-  f: { poblacion: 3, columna: 2, fila: 1 },
-} as const satisfies Record<Posicion, { poblacion: number; columna: number; fila: number }>;
+const CELDAS = {
+  a: { columna: 0, fila: 0 },
+  b: { columna: 1, fila: 0 },
+  c: { columna: 2, fila: 0 },
+  d: { columna: 0, fila: 1 },
+  e: { columna: 1, fila: 1 },
+  f: { columna: 2, fila: 1 },
+} as const satisfies Record<Posicion, { columna: number; fila: number }>;
+
+/** Según la superficie que ocupa cada territorio en el mapa: 8 de cada tamaño. */
+const TERRENO: Record<Cuadrante, Record<Posicion, Terreno>> = {
+  no: { a: 3, b: 2, c: 1, d: 2, e: 1, f: 1 },
+  ne: { a: 3, b: 2, c: 2, d: 3, e: 2, f: 1 },
+  so: { a: 2, b: 3, c: 3, d: 1, e: 1, f: 3 },
+  se: { a: 3, b: 1, c: 2, d: 1, e: 2, f: 3 },
+};
 
 const NOMBRES: Record<Cuadrante, Record<Posicion, string>> = {
   no: {
@@ -72,13 +80,13 @@ export const TERRITORIO_IDS: readonly TerritorioId[] = CUADRANTES.flatMap((c) =>
 export const MAPA: Readonly<Record<TerritorioId, FichaTerritorio>> = Object.fromEntries(
   CUADRANTES.flatMap((cuadrante) =>
     POSICIONES.map((posicion) => {
-      const p = FICHAS_POSICION[posicion];
+      const p = CELDAS[posicion];
       const ficha: FichaTerritorio = {
         id: `${cuadrante}-${posicion}`,
         nombre: NOMBRES[cuadrante][posicion],
         cuadrante,
         posicion,
-        poblacion: p.poblacion,
+        terreno: TERRENO[cuadrante][posicion],
         // El este y el sur son reflejos: las posiciones `a` quedan en las esquinas.
         columna: cuadrante.endsWith('e') ? 5 - p.columna : p.columna,
         fila: cuadrante.startsWith('s') ? 3 - p.fila : p.fila,
@@ -87,6 +95,53 @@ export const MAPA: Readonly<Record<TerritorioId, FichaTerritorio>> = Object.from
     }),
   ),
 ) as Record<TerritorioId, FichaTerritorio>;
+
+export const CONTINENTE_IDS = [
+  'norteamerica',
+  'sudamerica',
+  'europa',
+  'africa',
+  'asia',
+  'oceania',
+] as const;
+export type ContinenteId = (typeof CONTINENTE_IDS)[number];
+
+/** Quien tiene todos sus territorios recibe más tropas: cuántas está en `BALANCE.continentes`. */
+export interface FichaContinente {
+  readonly id: ContinenteId;
+  readonly nombre: string;
+  readonly territorios: readonly TerritorioId[];
+}
+
+export const CONTINENTES: Readonly<Record<ContinenteId, FichaContinente>> = {
+  norteamerica: {
+    id: 'norteamerica',
+    nombre: 'América del Norte',
+    territorios: ['no-a', 'no-b', 'no-d', 'no-e', 'so-d'],
+  },
+  sudamerica: {
+    id: 'sudamerica',
+    nombre: 'América del Sur',
+    territorios: ['so-a', 'so-b', 'so-e'],
+  },
+  europa: { id: 'europa', nombre: 'Europa', territorios: ['no-c', 'no-f', 'ne-c', 'ne-f'] },
+  africa: {
+    id: 'africa',
+    nombre: 'África con Arabia',
+    territorios: ['so-c', 'so-f', 'se-c', 'se-f'],
+  },
+  asia: {
+    id: 'asia',
+    nombre: 'Asia',
+    territorios: ['ne-a', 'ne-b', 'ne-d', 'ne-e', 'se-d', 'se-e'],
+  },
+  oceania: { id: 'oceania', nombre: 'Oceanía', territorios: ['se-a', 'se-b'] },
+};
+
+/** El continente al que pertenece cada territorio. */
+export const CONTINENTE_DE: Readonly<Record<TerritorioId, ContinenteId>> = Object.fromEntries(
+  CONTINENTE_IDS.flatMap((id) => CONTINENTES[id].territorios.map((t) => [t, id])),
+) as Record<TerritorioId, ContinenteId>;
 
 const DENTRO: readonly (readonly [Posicion, Posicion])[] = [
   ['a', 'b'],

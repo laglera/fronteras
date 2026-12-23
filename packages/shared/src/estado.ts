@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TERRITORIO_IDS, type TerritorioId } from './mapa';
+import { CONTINENTE_IDS, TERRITORIO_IDS, type TerritorioId } from './mapa';
 
 /*
  * Estado de la partida y vista de cada jugador.
@@ -14,6 +14,8 @@ const natural = entero.nonnegative();
 export const esquemaTerritorioId = z.enum(
   TERRITORIO_IDS as unknown as readonly [TerritorioId, ...TerritorioId[]],
 );
+
+export const esquemaContinenteId = z.enum(CONTINENTE_IDS);
 
 /** Identificador público dentro de una partida. No es secreto y no sirve para entrar. */
 export const esquemaJugadorId = z.string().regex(/^j[1-4]$/);
@@ -39,8 +41,8 @@ export const esquemaJugador = z.strictObject({
   esBot: z.boolean(),
   /** Orden de turno, desde 0. También decide cuadrante, color y símbolo. */
   asiento: natural.max(3),
-  /** Tropas recibidas al empezar el turno que aún no ha colocado. */
-  porColocar: natural,
+  /** Tropas recibidas al empezar el turno que aún no ha usado para reforzar. */
+  tropasNuevas: natural,
   eliminado: z.boolean(),
   turnosTerminados: natural,
   /** Última ronda, incluida, en la que no puede firmar pactos por haber traicionado. */
@@ -118,6 +120,8 @@ export const esquemaJugadorVista = esquemaJugador.extend({
   numTropas: natural,
   /** Las que recibirá al empezar su próximo turno si nada cambia. */
   tropasPorTurno: natural,
+  /** Los que tiene enteros ahora mismo. */
+  continentes: z.array(esquemaContinenteId),
 });
 export type JugadorVista = z.infer<typeof esquemaJugadorVista>;
 

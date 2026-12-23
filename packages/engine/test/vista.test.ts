@@ -29,14 +29,20 @@ describe('vista', () => {
   });
 
   it('calcula los totales, y las tropas por turno coinciden con las que recibe', () => {
-    const estado = reparto(4, [['no-a'], ['ne-a', 'ne-b', 'ne-d'], ['so-a']]);
+    // Lejano Oriente Ruso y Australia son grandes; Indonesia, pequeña. Oceanía entera da 1 más.
+    const estado = reparto(4, [['no-a'], ['ne-a', 'se-a', 'se-b'], ['so-a']]);
     const vista = motor.vistaPara(estado, idDe(estado, 0));
     expect(vista.jugadores[1]).toMatchObject({
       numTerritorios: 3,
       numTropas: 15,
       tropasPorTurno: 3,
+      continentes: ['oceania'],
     });
-    expect(evento(terminar(estado).eventos, 'turnoIniciado')?.tropas).toBe(3);
+    // En la segunda ronda ya no hay tropas de salida.
+    let siguiente = terminar(estado);
+    while (siguiente.estado.ronda === 1) siguiente = terminar(siguiente.estado);
+    siguiente = terminar(siguiente.estado);
+    expect(evento(siguiente.eventos, 'turnoIniciado')).toMatchObject({ jugadorId: idDe(estado, 1), tropas: 3 });
   });
 });
 

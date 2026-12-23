@@ -1,5 +1,5 @@
 /**
- * Todos los números de las reglas. Ninguna regla debe llevar un número escrito a mano. La población
+ * Todos los números de las reglas. Ninguna regla debe llevar un número escrito a mano. El terreno
  * de cada territorio está en `mapa.ts`.
  */
 export const BALANCE = {
@@ -8,22 +8,35 @@ export const BALANCE = {
     maxJugadores: 4,
     rondas: 10,
     territoriosParaGanar: 15,
+    /** Tropas que se quedan siempre en cada territorio propio, también en el recién conquistado. */
+    guarnicion: 1,
   },
 
   turno: {
     duracionMs: 90_000,
     /** Turnos seguidos sin actuar tras los que juega un bot por la persona. */
     turnosAusenteHastaBot: 2,
-    /** Al empezar el turno se recibe 1 tropa por cada tantos puntos de población propia. */
-    poblacionPorTropa: 2,
+    /** Al empezar el turno se recibe 1 tropa por cada tantos puntos de terreno propio. */
+    terrenoPorTropa: 3,
+  },
+
+  /** Tropas de más al empezar el turno por tener el continente entero. */
+  continentes: {
+    norteamerica: 2,
+    sudamerica: 2,
+    europa: 3,
+    africa: 3,
+    asia: 4,
+    oceania: 1,
   },
 
   inicio: {
-    /** Tropas de cada territorio al empezar = su población + este extra. */
-    extraPropio: 3,
-    extraNeutral: 1,
+    /** Tropas de cada territorio propio al empezar. */
+    propio: 3,
+    /** Las de cada neutral = su terreno + este extra, que depende de cuántos juegan. */
+    extraNeutral: { 2: 3, 4: 4 },
     /** Tropas de más en el primer turno, por asiento. Igualan las opciones de todos. */
-    extraPrimerTurno: { 2: [0, 1], 4: [1, 0, 0, 0] },
+    extraPrimerTurno: { 2: [1, 2], 4: [3, 3, 1, 2] },
   },
 
   pactos: {

@@ -46,7 +46,7 @@ export function conJugador(
 }
 
 /**
- * Mapa neutral salvo los territorios de cada asiento, con 5 tropas en todos y ninguna por colocar.
+ * Mapa neutral salvo los territorios de cada asiento, con 5 tropas en todos y ninguna nueva.
  * Los asientos que no se indican están eliminados.
  */
 export function reparto(cuantos: number, duenos: TerritorioId[][]): EstadoPartida {
@@ -56,7 +56,7 @@ export function reparto(cuantos: number, duenos: TerritorioId[][]): EstadoPartid
   }
   estado.jugadores.forEach((jugador, asiento) => {
     const ids = duenos[asiento] ?? [];
-    jugador.porColocar = 0;
+    jugador.tropasNuevas = 0;
     jugador.eliminado = ids.length === 0;
     for (const id of ids) estado.territorios[id].dueno = jugador.id;
   });

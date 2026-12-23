@@ -2,7 +2,6 @@ import { parseArgs } from 'node:util';
 import {
   BALANCE,
   CUADRANTES_POR_JUGADORES,
-  MAPA,
   TERRITORIO_IDS,
   esquemaAccion,
   esquemaEstado,
@@ -34,10 +33,10 @@ function comprobarEstado(estado: EstadoPartida): void {
       comprobar(Number.isInteger(valor) && valor >= 0, `${id}: ${campo} vale ${valor}`);
     }
     comprobar(t.agotadas <= t.tropas, `${id}: más agotadas (${t.agotadas}) que tropas`);
-    comprobar(t.tropas >= MAPA[id].poblacion, `${id}: ${t.tropas} tropas no cubren su población`);
+    comprobar(t.tropas >= 1, `${id}: se ha quedado sin tropas`);
   }
   for (const j of estado.jugadores) {
-    comprobar(Number.isInteger(j.porColocar) && j.porColocar >= 0, `${j.id}: ${j.porColocar} por colocar`);
+    comprobar(Number.isInteger(j.tropasNuevas) && j.tropasNuevas >= 0, `${j.id}: ${j.tropasNuevas} tropas nuevas`);
     const propios = TERRITORIO_IDS.filter((id) => estado.territorios[id].dueno === j.id).length;
     comprobar(j.eliminado === (propios === 0), `${j.id}: eliminado no cuadra con el mapa`);
   }
@@ -189,22 +188,10 @@ function jugar(
 const porcentaje = (parte: number, total: number) =>
   total === 0 ? '–' : `${((100 * parte) / total).toFixed(1)} %`;
 
-/**
- * Con 2 jugadores, una de cada dos partidas intercambia los cuadrantes: si no, el primero en jugar
- * siempre estaría en el mismo sitio. Con 4 se usa siempre el reparto real.
- */
-function cuadrantesDe(semilla: number, numJugadores: 2 | 4): readonly Cuadrante[] {
-  const cuadrantes: readonly Cuadrante[] = CUADRANTES_POR_JUGADORES[numJugadores];
-  return numJugadores === 2 && semilla % 2 === 0 ? cuadrantes.toReversed() : cuadrantes;
-}
-
 function simular(numJugadores: 2 | 4, partidas: number): void {
   const reparto = CUADRANTES_POR_JUGADORES[numJugadores];
-  const asientos = [...reparto.keys()];
-  /** Partidas jugadas y ganadas con cada asiento en cada cuadrante. */
-  const casillas = asientos.flatMap((asiento) =>
-    reparto.map((cuadrante) => ({ asiento, cuadrante, jugadas: 0, ganadas: 0 })),
-  );
+  /** Partidas ganadas desde cada asiento, que siempre sale del mismo cuadrante. */
+  const ganadas = reparto.map(() => 0);
   const motivos = new Map<string, number>();
   let alianzas = 0;
   let cambios = 0;
@@ -214,14 +201,11 @@ function simular(numJugadores: 2 | 4, partidas: number): void {
   let rondas = 0;
 
   for (let semilla = 1; semilla <= partidas; semilla++) {
-    const cuadrantes = cuadrantesDe(semilla, numJugadores);
     let partida: ReturnType<typeof jugar>;
     try {
-      partida = jugar(semilla, cuadrantes);
+      partida = jugar(semilla, reparto);
     } catch (causa) {
-      throw new Error(`Fallo con semilla ${semilla} y cuadrantes ${cuadrantes.join()}`, {
-        cause: causa,
-      });
+      throw new Error(`Fallo con semilla ${semilla}`, { cause: causa });
     }
     const { final, medidas } = partida;
     alianzas += medidas.alianzas;
@@ -232,34 +216,20 @@ function simular(numJugadores: 2 | 4, partidas: number): void {
     }
     const { resultado } = final;
     const ganador = final.jugadores.find((j) => j.id === resultado?.ganador);
-    if (!ganador) empates++;
-    for (const casilla of casillas) {
-      if (cuadrantes[casilla.asiento] !== casilla.cuadrante) continue;
-      casilla.jugadas++;
-      if (ganador?.asiento === casilla.asiento) casilla.ganadas++;
-    }
+    if (ganador) ganadas[ganador.asiento] = (ganadas[ganador.asiento] ?? 0) + 1;
+    else empates++;
     if (resultado) motivos.set(resultado.motivo, (motivos.get(resultado.motivo) ?? 0) + 1);
     rondas += final.ronda;
   }
-
-  const victorias = (grupo: typeof casillas) =>
-    porcentaje(
-      grupo.reduce((suma, c) => suma + c.ganadas, 0),
-      grupo.reduce((suma, c) => suma + c.jugadas, 0),
-    ).padStart(8);
 
   const margen = 196 * Math.sqrt((1 / numJugadores) * (1 - 1 / numJugadores) * (1 / partidas));
   console.log(
     `\n${numJugadores} jugadores · ${partidas} partidas · victorias (margen ±${margen.toFixed(1)})`,
   );
-  console.log(`  ${''.padEnd(10)}${reparto.map((c) => c.padStart(8)).join('')}${'total'.padStart(8)}`);
-  for (const asiento of asientos) {
-    const fila = casillas.filter((c) => c.asiento === asiento);
-    const celdas = fila.map((c) => victorias([c])).join('');
-    console.log(`  Asiento ${asiento + 1} ${celdas}${victorias(fila)}`);
+  for (const [asiento, cuadrante] of reparto.entries()) {
+    const parte = porcentaje(ganadas[asiento] ?? 0, partidas);
+    console.log(`  Asiento ${asiento + 1} (${cuadrante}): ${parte.padStart(6)}`);
   }
-  const totales = reparto.map((c) => victorias(casillas.filter((x) => x.cuadrante === c)));
-  console.log(`  Cuadrante ${totales.join('')}`);
   console.log(`  Empates: ${porcentaje(empates, partidas)}`);
   console.log(`  Duración media: ${(rondas / partidas).toFixed(1)} rondas`);
   const porPartida = (n: number) => (n / partidas).toFixed(2);

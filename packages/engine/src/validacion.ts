@@ -1,4 +1,5 @@
 import {
+  BALANCE,
   MAPA,
   VECINOS,
   sonVecinos,
@@ -20,6 +21,7 @@ import { coste, jugadorDe, tropasDisponibles } from './tablero';
 
 const nombre = (id: TerritorioId) => MAPA[id].nombre;
 const cuantasTropas = (n: number) => (n === 1 ? '1 tropa' : `${n} tropas`);
+const cuantasNuevas = (n: number) => (n === 1 ? '1 tropa nueva' : `${n} tropas nuevas`);
 
 /** ¿Puede actuar este jugador ahora? */
 function errorDeTurno(tablero: Tablero, jugadorId: JugadorId): ErrorMotor | null {
@@ -45,7 +47,7 @@ function errorDeCantidad(tropas: number): ErrorMotor | null {
     : error('cantidadInvalida', 'Elige al menos 1 tropa, sin decimales.');
 }
 
-function errorDeColocar(
+function errorDeReforzar(
   tablero: Tablero,
   jugadorId: JugadorId,
   territorio: TerritorioId,
@@ -53,13 +55,13 @@ function errorDeColocar(
 ): ErrorMotor | null {
   const previo = errorDeDueno(tablero, jugadorId, territorio) ?? errorDeCantidad(tropas);
   if (previo) return previo;
-  const { porColocar } = jugadorDe(tablero, jugadorId);
-  if (tropas <= porColocar) return null;
+  const { tropasNuevas } = jugadorDe(tablero, jugadorId);
+  if (tropas <= tropasNuevas) return null;
   return error(
-    'sinTropasPorColocar',
-    porColocar === 0
-      ? 'Ya has colocado todas las tropas de este turno.'
-      : `Solo te ${porColocar === 1 ? 'queda' : 'quedan'} ${cuantasTropas(porColocar)} por colocar.`,
+    'sinTropasNuevas',
+    tropasNuevas === 0
+      ? 'Ya has usado todas las tropas nuevas de este turno.'
+      : `Solo te ${tropasNuevas === 1 ? 'queda' : 'quedan'} ${cuantasNuevas(tropasNuevas)}.`,
   );
 }
 
@@ -67,11 +69,11 @@ function errorDeTropas(tablero: Tablero, origen: TerritorioId, tropas: number): 
   const territorio = tablero.territorios[origen];
   const disponibles = tropasDisponibles(territorio);
   if (tropas <= disponibles) return null;
-  const { poblacion } = MAPA[origen];
+  const { guarnicion } = BALANCE.partida;
   const motivo =
-    territorio.agotadas > 0 && territorio.tropas > poblacion
+    territorio.agotadas > 0 && territorio.tropas > guarnicion
       ? 'Las que ya se han movido o han atacado descansan hasta tu próximo turno.'
-      : `Allí deben quedarse siempre ${poblacion}, tantas como su población.`;
+      : `Allí debe quedarse siempre al menos ${guarnicion}.`;
   return error(
     'tropasInsuficientes',
     disponibles === 0
@@ -139,8 +141,8 @@ export function validarAccion(
   const previo = errorDeTurno(tablero, jugadorId);
   if (previo) return previo;
   switch (accion.tipo) {
-    case 'colocar':
-      return errorDeColocar(tablero, jugadorId, accion.territorio, accion.tropas);
+    case 'reforzar':
+      return errorDeReforzar(tablero, jugadorId, accion.territorio, accion.tropas);
     case 'mover':
       return errorDeMover(tablero, jugadorId, accion.origen, accion.destino, accion.tropas);
     case 'atacar':
@@ -158,7 +160,7 @@ export function opcionesTerritorio(
   const validar = (accion: Accion) => validarAccion(tablero, jugadorId, accion);
   const disponibles = tropasDisponibles(tablero.territorios[territorio]);
   const general = errorDeTurno(tablero, jugadorId) ?? errorDeDueno(tablero, jugadorId, territorio);
-  const motivoColocar = validar({ tipo: 'colocar', territorio, tropas: 1 });
+  const motivoReforzar = validar({ tipo: 'reforzar', territorio, tropas: 1 });
 
   const esPropio = tablero.territorios[territorio].dueno === jugadorId;
   const propios: TerritorioId[] = [];
@@ -188,9 +190,9 @@ export function opcionesTerritorio(
       : errorDeTropas(tablero, territorio, 1));
 
   return {
-    colocar: {
-      maximo: motivoColocar ? 0 : jugadorDe(tablero, jugadorId).porColocar,
-      motivo: motivoColocar,
+    reforzar: {
+      maximo: motivoReforzar ? 0 : jugadorDe(tablero, jugadorId).tropasNuevas,
+      motivo: motivoReforzar,
     },
     mover: {
       maximo: motivoMover ? 0 : disponibles,

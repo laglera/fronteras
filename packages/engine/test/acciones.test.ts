@@ -10,12 +10,12 @@ import { azarDeTexto } from '../src/azar';
 import { motor } from '../src/index';
 import { codigo, con, conJugador, evento, hacer, idDe, nueva, reparto, terminar, tipos } from './ayudas';
 
-/** Todos los territorios tienen 5 tropas. Población: no-a 3, no-b 2, no-d 2, so-f 3. */
+/** Todos los territorios tienen 5 tropas: pueden salir 4 y conquistarlos cuesta 6. */
 const base = () =>
-  conJugador(reparto(4, [['no-a', 'no-b', 'so-f'], ['ne-a'], ['so-a']]), 0, { porColocar: 6 });
+  conJugador(reparto(4, [['no-a', 'no-b', 'so-f'], ['ne-a'], ['so-a']]), 0, { tropasNuevas: 6 });
 
-const colocar = (territorio: TerritorioId, tropas: number): Accion => ({
-  tipo: 'colocar',
+const reforzar = (territorio: TerritorioId, tropas: number): Accion => ({
+  tipo: 'reforzar',
   territorio,
   tropas,
 });
@@ -37,14 +37,14 @@ function mensaje(estado: EstadoPartida, accion: Accion) {
   return r.ok ? null : r.error.mensaje;
 }
 
-describe('colocar', () => {
+describe('reforzar', () => {
   it('gasta las tropas recibidas, en uno o varios territorios, y pueden actuar', () => {
-    const { estado, eventos } = hacer(base(), colocar('no-a', 4));
-    expect(estado.jugadores[0]!.porColocar).toBe(2);
+    const { estado, eventos } = hacer(base(), reforzar('no-a', 4));
+    expect(estado.jugadores[0]!.tropasNuevas).toBe(2);
     expect(estado.territorios['no-a']).toMatchObject({ tropas: 9, agotadas: 0 });
     expect(eventos).toEqual([
       {
-        tipo: 'colocacion',
+        tipo: 'refuerzo',
         jugadorId: idDe(estado, 0),
         territorio: 'no-a',
         tropas: 4,
@@ -52,34 +52,34 @@ describe('colocar', () => {
       },
     ]);
     expect(codigo(estado, mover('no-a', 'no-b', 6))).toBeNull();
-    expect(codigo(estado, colocar('so-f', 2))).toBeNull();
+    expect(codigo(estado, reforzar('so-f', 2))).toBeNull();
   });
 
-  it('no deja colocar más de las que quedan ni en territorio ajeno', () => {
-    expect(mensaje(base(), colocar('no-a', 7))).toBe('Solo te quedan 6 tropas por colocar.');
-    const una = conJugador(base(), 0, { porColocar: 1 });
-    expect(mensaje(una, colocar('no-a', 2))).toBe('Solo te queda 1 tropa por colocar.');
-    const nada = conJugador(base(), 0, { porColocar: 0 });
-    expect(codigo(nada, colocar('no-a', 1))).toBe('sinTropasPorColocar');
-    expect(codigo(base(), colocar('ne-a', 1))).toBe('territorioAjeno');
+  it('no deja reforzar más de las que quedan ni en territorio ajeno', () => {
+    expect(mensaje(base(), reforzar('no-a', 7))).toBe('Solo te quedan 6 tropas nuevas.');
+    const una = conJugador(base(), 0, { tropasNuevas: 1 });
+    expect(mensaje(una, reforzar('no-a', 2))).toBe('Solo te queda 1 tropa nueva.');
+    const nada = conJugador(base(), 0, { tropasNuevas: 0 });
+    expect(codigo(nada, reforzar('no-a', 1))).toBe('sinTropasNuevas');
+    expect(codigo(base(), reforzar('ne-a', 1))).toBe('territorioAjeno');
   });
 
   it('al terminar el turno, las que quedan van de una en una a lo peor defendido de la frontera', () => {
     // no-a queda en el interior; no-b, no-d y so-f tocan a otros.
     const estado = con(
       conJugador(reparto(4, [['no-a', 'no-b', 'no-d', 'so-f'], ['ne-a'], ['so-a']]), 0, {
-        porColocar: 6,
+        tropasNuevas: 6,
       }),
       { 'no-a': { tropas: 3 }, 'no-b': { tropas: 3 }, 'no-d': { tropas: 4 }, 'so-f': { tropas: 9 } },
     );
     const { estado: fin, eventos } = terminar(estado);
-    expect(fin.jugadores[0]!.porColocar).toBe(0);
+    expect(fin.jugadores[0]!.tropasNuevas).toBe(0);
     expect(fin.territorios['no-a'].tropas).toBe(3);
     expect(fin.territorios['no-b'].tropas).toBe(7);
     expect(fin.territorios['no-d'].tropas).toBe(6);
     expect(fin.territorios['so-f'].tropas).toBe(9);
-    expect(tipos(eventos)).toEqual(['colocacion', 'colocacion', 'turnoTerminado', 'turnoIniciado']);
-    expect(evento(eventos, 'colocacion')).toMatchObject({ automatica: true });
+    expect(tipos(eventos)).toEqual(['refuerzo', 'refuerzo', 'turnoTerminado', 'turnoIniciado']);
+    expect(evento(eventos, 'refuerzo')).toMatchObject({ automatica: true });
   });
 });
 
@@ -91,15 +91,15 @@ describe('mover', () => {
     expect(estado.territorios['no-b']).toMatchObject({ tropas: 7, agotadas: 4 });
   });
 
-  it('deja tantas tropas como población y no usa las agotadas', () => {
-    expect(codigo(base(), mover('no-a', 'no-b', 2))).toBeNull();
-    expect(mensaje(base(), mover('no-a', 'no-b', 3))).toBe(
-      'Desde Canadá Oeste puedes enviar como máximo 2 tropas. Allí deben quedarse siempre 3, tantas como su población.',
+  it('deja siempre 1 tropa y no usa las agotadas', () => {
+    expect(codigo(base(), mover('no-a', 'no-b', 4))).toBeNull();
+    expect(mensaje(base(), mover('no-a', 'no-b', 5))).toBe(
+      'Desde Canadá Oeste puedes enviar como máximo 4 tropas. Allí debe quedarse siempre al menos 1.',
     );
     const cansado = con(base(), { 'no-a': { tropas: 9, agotadas: 7 } });
     expect(codigo(cansado, mover('no-a', 'no-b', 2))).toBeNull();
     expect(mensaje(cansado, mover('no-a', 'no-b', 3))).toContain('descansan');
-    const justo = con(base(), { 'no-a': { tropas: 3 } });
+    const justo = con(base(), { 'no-a': { tropas: 1 } });
     expect(mensaje(justo, mover('no-a', 'no-b', 1))).toContain('no hay tropas libres');
   });
 
@@ -116,14 +116,13 @@ describe('mover', () => {
 });
 
 describe('atacar', () => {
-  // no-d tiene 5 tropas y población 2: cuesta 7.
   const fuerte = (tropas = 12) => con(base(), { 'no-a': { tropas } });
 
-  it('cuesta las tropas que defienden más la población', () => {
-    expect(motor.coste(base(), 'no-d')).toBe(7);
-    expect(motor.coste(con(base(), { 'no-d': { tropas: 2 } }), 'no-d')).toBe(4);
-    expect(mensaje(fuerte(), atacar('no-a', 'no-d', 6))).toBe(
-      'Conquistar EE. UU. Oeste cuesta 7 tropas.',
+  it('cuesta las tropas que defienden más 1', () => {
+    expect(motor.coste(base(), 'no-d')).toBe(6);
+    expect(motor.coste(con(base(), { 'no-d': { tropas: 2 } }), 'no-d')).toBe(3);
+    expect(mensaje(fuerte(), atacar('no-a', 'no-d', 5))).toBe(
+      'Conquistar EE. UU. Oeste cuesta 6 tropas.',
     );
   });
 
@@ -145,6 +144,23 @@ describe('atacar', () => {
     ]);
   });
 
+  it('avisa cuando completa un continente o le falta uno', () => {
+    const estado = con(reparto(4, [['so-a'], ['ne-a'], ['no-a']]), { 'so-a': { tropas: 30 } });
+    const casi = hacer(estado, atacar('so-a', 'so-b', 20));
+    expect(casi.eventos.at(-1)).toEqual({
+      tipo: 'continenteCasi',
+      jugadorId: idDe(estado, 0),
+      continente: 'sudamerica',
+      falta: 'so-e',
+    });
+    const siguiente = con(casi.estado, { 'so-b': { agotadas: 0 } });
+    expect(hacer(siguiente, atacar('so-b', 'so-e', 6)).eventos.at(-1)).toEqual({
+      tipo: 'continenteCompleto',
+      jugadorId: idDe(estado, 0),
+      continente: 'sudamerica',
+    });
+  });
+
   it('nunca depende del azar', () => {
     const resultados = [1, 2, 3].map(
       (semilla) => hacer({ ...fuerte(), semilla }, atacar('no-a', 'no-d', 7)).estado.territorios,
@@ -155,8 +171,8 @@ describe('atacar', () => {
   it('exige un vecino ajeno y tropas libres', () => {
     expect(codigo(base(), atacar('no-a', 'no-b', 1))).toBe('territorioPropio');
     expect(codigo(base(), atacar('no-a', 'ne-a', 9))).toBe('noSonVecinos');
-    expect(mensaje(fuerte(9), atacar('no-a', 'no-d', 7))).toContain('como máximo 6 tropas');
-    expect(codigo(fuerte(10), atacar('no-a', 'no-d', 7))).toBeNull();
+    expect(mensaje(fuerte(7), atacar('no-a', 'no-d', 7))).toContain('como máximo 6 tropas');
+    expect(codigo(fuerte(8), atacar('no-a', 'no-d', 7))).toBeNull();
   });
 });
 
@@ -180,7 +196,7 @@ describe('pureza', () => {
     const estado = con(base(), { 'no-a': { tropas: 12 } });
     const copia = structuredClone(estado);
     const acciones: Accion[] = [
-      colocar('no-a', 2),
+      reforzar('no-a', 2),
       mover('no-a', 'no-b', 2),
       atacar('no-a', 'no-d', 7),
       { tipo: 'terminarTurno' },
@@ -203,8 +219,8 @@ describe('opciones de un territorio', () => {
       if (maximo > 0) expect(valida(crear(maximo))).toBe(true);
       expect(valida(crear(maximo + 1))).toBe(false);
     };
-    comprobarMaximo(o.colocar.maximo, (n) => colocar(territorio, n));
-    expect(o.colocar.maximo > 0).toBe(o.colocar.motivo === null);
+    comprobarMaximo(o.reforzar.maximo, (n) => reforzar(territorio, n));
+    expect(o.reforzar.maximo > 0).toBe(o.reforzar.motivo === null);
     for (const vecino of VECINOS[territorio]) {
       const puedeMover = o.mover.destinos.includes(vecino);
       expect(valida(mover(territorio, vecino, 1))).toBe(puedeMover);
@@ -235,7 +251,7 @@ describe('opciones de un territorio', () => {
         const posibles: Accion[] = [{ tipo: 'terminarTurno' }];
         for (const id of ids) {
           const o = motor.opcionesTerritorio(estado, yo, id);
-          if (o.colocar.maximo > 0) posibles.push(colocar(id, o.colocar.maximo));
+          if (o.reforzar.maximo > 0) posibles.push(reforzar(id, o.reforzar.maximo));
           for (const d of o.mover.destinos) posibles.push(mover(id, d, o.mover.maximo));
           for (const { territorio, motivo } of o.atacar.destinos) {
             if (!motivo) posibles.push(atacar(id, territorio, o.atacar.maximo));
@@ -255,9 +271,9 @@ describe('opciones de un territorio', () => {
     const aislado = motor.opcionesTerritorio(estado, yo, 'so-f');
     expect(aislado.mover.motivo?.codigo).toBe('noSonVecinos');
     expect(motor.opcionesTerritorio(estado, yo, 'no-a').atacar).toMatchObject({
-      maximo: 2,
+      maximo: 4,
       motivo: null,
-      destinos: [{ territorio: 'no-d', coste: 7, motivo: { codigo: 'tropasInsuficientes' } }],
+      destinos: [{ territorio: 'no-d', coste: 6, motivo: { codigo: 'tropasInsuficientes' } }],
     });
     const cansado = con(estado, { 'no-a': { agotadas: 5 } });
     expect(motor.opcionesTerritorio(cansado, yo, 'no-a').atacar).toMatchObject({

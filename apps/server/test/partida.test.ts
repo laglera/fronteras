@@ -12,7 +12,7 @@ import {
   estadoGuardado,
   objeto,
   partidaEmpezada,
-  colocar,
+  reforzar,
   terminar,
 } from './ayudas';
 import { AJENO, DETALLE_INTERNO } from './motorFalso';
@@ -32,7 +32,7 @@ describe('turnos', () => {
     expect(vista.vista.turno).toEqual({ jugadorId: 'j1', numero: 1 });
     expect(vista.finTurnoMs! - vista.ahoraMs).toBeGreaterThan(DURACION - 5_000);
 
-    const id = ana.actuar(colocar(2));
+    const id = ana.actuar(reforzar(2));
     expect(await ana.siguiente()).toMatchObject({ t: 'eventos', version: vista.version + 1 });
     expect(await ana.siguiente()).toMatchObject({ t: 'vista', idAccion: id });
     const ajena = await blas.recibir('vista');
@@ -52,7 +52,7 @@ describe('turnos', () => {
     const { codigo, clientes } = await partidaEmpezada(2);
     const otra = await Cliente.unir(codigo, 'Ana', clientes[0]!.token);
     await otra.recibir('vista');
-    otra.actuar(colocar());
+    otra.actuar(reforzar());
     const vistas = await Promise.all([otra.recibir('vista'), clientes[0]!.recibir('vista')]);
     for (const v of vistas) expect(v.vista.territorios['no-a'].tropas).toBe(2);
   });
@@ -80,7 +80,7 @@ describe('acciones rechazadas', () => {
     const antes = await estadoGuardado(codigo);
     const id = blas.actuar(terminar);
     expect(await blas.recibir('error')).toMatchObject({ codigo: 'noEsTuTurno', idAccion: id });
-    ana.actuar({ tipo: 'colocar', territorio: AJENO, tropas: 1 });
+    ana.actuar({ tipo: 'reforzar', territorio: AJENO, tropas: 1 });
     expect((await ana.recibir('error')).codigo).toBe('territorioAjeno');
     expect(await estadoGuardado(codigo)).toEqual(antes);
 
@@ -92,9 +92,9 @@ describe('acciones rechazadas', () => {
   it('repetidas: no se aplican otra vez, ni después de un reinicio', async () => {
     const { codigo, clientes, vista } = await partidaEmpezada(2);
     const [ana, blas] = clientes as [Cliente, Cliente];
-    const id = ana.actuar(colocar());
+    const id = ana.actuar(reforzar());
     const primera = await ana.recibir('vista');
-    ana.actuar(colocar(), vista.version, id);
+    ana.actuar(reforzar(), vista.version, id);
     expect(await ana.siguiente()).toMatchObject({
       t: 'vista',
       idAccion: id,
@@ -104,7 +104,7 @@ describe('acciones rechazadas', () => {
     await evictDurableObject(objeto(codigo), { webSockets: 'close' });
     const vuelta = await Cliente.unir(codigo, 'Ana', ana.token);
     await vuelta.recibir('vista');
-    vuelta.actuar(colocar(), vista.version, id);
+    vuelta.actuar(reforzar(), vista.version, id);
     const repetida = await vuelta.recibir('vista');
     expect(repetida.idAccion).toBe(id);
     expect(repetida.vista.territorios['no-a'].tropas).toBe(2);
@@ -119,9 +119,9 @@ describe('acciones rechazadas', () => {
   it('antiguas: error y vista actual', async () => {
     const { clientes, vista } = await partidaEmpezada(2);
     const ana = clientes[0]!;
-    ana.actuar(colocar());
+    ana.actuar(reforzar());
     const actual = await ana.recibir('vista');
-    const id = ana.actuar(colocar(), vista.version);
+    const id = ana.actuar(reforzar(), vista.version);
     expect(await ana.siguiente()).toMatchObject({ codigo: 'versionAntigua', idAccion: id });
     const respuesta = await ana.siguiente();
     expect(respuesta).toMatchObject({ t: 'vista', version: actual.version, vista: actual.vista });
@@ -138,9 +138,9 @@ describe('acciones rechazadas', () => {
       'null',
       '[]',
       JSON.stringify({ t: 'otro' }),
-      JSON.stringify({ ...base, accion: { ...colocar(), tropas: -1 } }),
-      JSON.stringify({ ...base, accion: colocar(), jugadorId: 'j2' }),
-      new TextEncoder().encode(JSON.stringify({ ...base, accion: colocar() })).buffer,
+      JSON.stringify({ ...base, accion: { ...reforzar(), tropas: -1 } }),
+      JSON.stringify({ ...base, accion: reforzar(), jugadorId: 'j2' }),
+      new TextEncoder().encode(JSON.stringify({ ...base, accion: reforzar() })).buffer,
     ];
     for (const malo of malos) {
       ana.enviarTexto(malo);
@@ -152,7 +152,7 @@ describe('acciones rechazadas', () => {
     }
     // El límite es de bytes, no de caracteres.
     for (const relleno of ['x'.repeat(LIMITES.bytesPorMensaje), 'ñ'.repeat(1_100)]) {
-      ana.enviarTexto(JSON.stringify({ ...base, accion: colocar(), relleno }));
+      ana.enviarTexto(JSON.stringify({ ...base, accion: reforzar(), relleno }));
       expect((await ana.recibir('error')).codigo).toBe('mensajeDemasiadoGrande');
     }
     expect(await estadoGuardado(codigo)).toEqual(antes);
@@ -171,7 +171,7 @@ describe('acciones rechazadas', () => {
     expect((await blas.recibir('error')).codigo).toBe('demasiadosMensajes');
     expect((await estadoGuardado(codigo)).propuestas).toEqual([]);
     // El límite es de cada conexión.
-    ana.actuar(colocar());
+    ana.actuar(reforzar());
     await ana.recibir('vista');
 
     pasanMs(LIMITES.ventanaMensajesMs);
@@ -203,7 +203,7 @@ describe('reinicio y temporizador', () => {
   it('la partida sobrevive a un reinicio con la misma hora límite', async () => {
     const { codigo, clientes, vista } = await partidaEmpezada(2);
     const [ana, blas] = clientes as [Cliente, Cliente];
-    ana.actuar(colocar(5));
+    ana.actuar(reforzar(5));
     await blas.recibir('vista');
     await abortAllDurableObjects();
 
@@ -223,7 +223,7 @@ describe('reinicio y temporizador', () => {
     await evictDurableObject(objeto(codigo));
     ana.enviarTexto(LATIDO.ping);
     expect(await ana.siguienteTexto()).toBe(LATIDO.pong);
-    ana.actuar(colocar());
+    ana.actuar(reforzar());
     expect((await blas.recibir('vista')).finTurnoMs).toBe(vista.finTurnoMs);
   });
 
@@ -274,7 +274,7 @@ describe('reinicio y temporizador', () => {
     const { clientes } = await partidaEmpezada(2);
     const ana = clientes[0]!;
     pasanMs(DURACION);
-    ana.actuar(colocar());
+    ana.actuar(reforzar());
     expect((await ana.recibir('vista')).vista.turno.jugadorId).toBe('j2');
     expect((await ana.recibir('error')).codigo).toBe('versionAntigua');
   });
@@ -295,7 +295,7 @@ describe('diplomacia y privacidad', () => {
     expect(await blas.siguiente()).toMatchObject({ t: 'vista', idAccion: id });
     expect((await estadoGuardado(codigo)).propuestas).toHaveLength(1);
 
-    ana.actuar(colocar(), vista.version);
+    ana.actuar(reforzar(), vista.version);
     expect((await ana.recibir('vista')).vista.propuestas).toEqual([]);
 
     // Responder a una propuesta ajena no funciona; aceptarla sube la versión para todos.
@@ -328,13 +328,13 @@ describe('diplomacia y privacidad', () => {
     const [ana, blas, cloe] = clientes as [Cliente, Cliente, Cliente];
     blas.negociar({ tipo: 'proponer', para: 'j3' });
     await cloe.recibir('vista');
-    ana.actuar(colocar());
+    ana.actuar(reforzar());
     await blas.recibir('vista', (v) => v.vista.territorios['no-a'].tropas === 2);
     await ana.recibir('vista');
     ana.actuar(terminar);
     await Promise.all(clientes.map((c) => c.recibir('vista', (v) => v.vista.turno.numero === 2)));
     const vuelta = await Cliente.unir(codigo, 'Ana', ana.token);
-    vuelta.actuar(colocar(), 0);
+    vuelta.actuar(reforzar(), 0);
     await vuelta.recibir('error');
     // `hastaAhora` pasa por el esquema estricto lo que quede sin leer.
     await Promise.all([...clientes, vuelta].map((c) => c.hastaAhora()));

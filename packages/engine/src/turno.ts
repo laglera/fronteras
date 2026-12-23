@@ -1,6 +1,5 @@
 import {
   BALANCE,
-  MAPA,
   VECINOS,
   type EstadoPartida,
   type Evento,
@@ -14,7 +13,7 @@ import { vencerPactos } from './pactos';
 import { jugadorDe, recuento, territoriosDe } from './tablero';
 
 /** Pasa a un territorio tropas de las recibidas en el turno. */
-export function colocar(
+export function reforzar(
   tablero: Tablero,
   jugadorId: JugadorId,
   territorio: TerritorioId,
@@ -22,32 +21,32 @@ export function colocar(
   automatica: boolean,
   eventos: Evento[],
 ): void {
-  jugadorDe(tablero, jugadorId).porColocar -= tropas;
+  jugadorDe(tablero, jugadorId).tropasNuevas -= tropas;
   tablero.territorios[territorio].tropas += tropas;
-  eventos.push({ tipo: 'colocacion', jugadorId, territorio, tropas, automatica });
+  eventos.push({ tipo: 'refuerzo', jugadorId, territorio, tropas, automatica });
 }
 
 /**
- * Al terminar el turno, las tropas sin colocar van de una en una al territorio peor defendido de la
+ * Al terminar el turno, las tropas sin reforzar van de una en una al territorio peor defendido de la
  * frontera: el que menos cuesta conquistar.
  */
-export function colocarSobrantes(tablero: Tablero, jugadorId: JugadorId, eventos: Evento[]): void {
-  const { porColocar } = jugadorDe(tablero, jugadorId);
+export function reforzarSobrantes(tablero: Tablero, jugadorId: JugadorId, eventos: Evento[]): void {
+  const { tropasNuevas } = jugadorDe(tablero, jugadorId);
   const propios = territoriosDe(tablero, jugadorId);
   const frontera = propios.filter(({ id }) =>
     VECINOS[id].some((vecino) => tablero.territorios[vecino].dueno !== jugadorId),
   );
   const candidatos = frontera.length > 0 ? frontera : propios;
   const reparto = new Map<Territorio, number>();
-  const defensa = (t: Territorio) => t.tropas + MAPA[t.id].poblacion + (reparto.get(t) ?? 0);
-  for (let i = 0; i < porColocar; i++) {
+  const defensa = (t: Territorio) => t.tropas + (reparto.get(t) ?? 0);
+  for (let i = 0; i < tropasNuevas; i++) {
     const [primero, ...resto] = candidatos;
     if (!primero) return;
     const debil = resto.reduce((a, b) => (defensa(b) < defensa(a) ? b : a), primero);
     reparto.set(debil, (reparto.get(debil) ?? 0) + 1);
   }
   for (const [{ id }, tropas] of reparto) {
-    colocar(tablero, jugadorId, id, tropas, true, eventos);
+    reforzar(tablero, jugadorId, id, tropas, true, eventos);
   }
 }
 
@@ -55,9 +54,17 @@ export function colocarSobrantes(tablero: Tablero, jugadorId: JugadorId, eventos
 export function iniciarTurno(tablero: EstadoPartida, eventos: Evento[], extra = 0): void {
   const { jugadorId } = tablero.turno;
   for (const territorio of territoriosDe(tablero, jugadorId)) territorio.agotadas = 0;
-  const tropas = recuento(tablero, jugadorId).tropasPorTurno + extra;
-  jugadorDe(tablero, jugadorId).porColocar = tropas;
-  eventos.push({ tipo: 'turnoIniciado', jugadorId, ronda: tablero.ronda, tropas });
+  const { tropasPorTurno, tropasPorTerreno, continentes } = recuento(tablero, jugadorId);
+  const tropas = tropasPorTurno + extra;
+  jugadorDe(tablero, jugadorId).tropasNuevas = tropas;
+  eventos.push({
+    tipo: 'turnoIniciado',
+    jugadorId,
+    ronda: tablero.ronda,
+    tropas,
+    porTerreno: tropasPorTerreno,
+    continentes,
+  });
 }
 
 /** Tropas de más que recibe un asiento en la primera ronda. */

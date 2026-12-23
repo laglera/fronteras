@@ -1,7 +1,10 @@
 import {
   BALANCE,
+  CONTINENTES,
+  CONTINENTE_IDS,
   MAPA,
   TERRITORIO_IDS,
+  type ContinenteId,
   type EstadoPartida,
   type Jugador,
   type JugadorId,
@@ -10,14 +13,14 @@ import {
   type TerritorioId,
 } from '@fronteras/shared';
 
-/** Tropas que pueden mover o atacar: ni agotadas ni las que controlan a la población. */
-export function tropasDisponibles({ id, tropas, agotadas }: Territorio): number {
-  return Math.max(0, Math.min(tropas - agotadas, tropas - MAPA[id].poblacion));
+/** Tropas que pueden mover o atacar: ni agotadas ni la que se queda siempre. */
+export function tropasDisponibles({ tropas, agotadas }: Territorio): number {
+  return Math.max(0, Math.min(tropas - agotadas, tropas - BALANCE.partida.guarnicion));
 }
 
-/** Tropas que hay que enviar para vencer a las que defienden y controlar a la población. */
+/** Tropas que hay que enviar para vencer a las que defienden y ocupar el territorio. */
 export function coste(tablero: Tablero, id: TerritorioId): number {
-  return tablero.territorios[id].tropas + MAPA[id].poblacion;
+  return tablero.territorios[id].tropas + BALANCE.partida.guarnicion;
 }
 
 export function buscarJugador(tablero: Tablero, id: JugadorId): Jugador | undefined {
@@ -36,20 +39,34 @@ export function territoriosDe(tablero: Tablero, id: JugadorId): Territorio[] {
   return TERRITORIO_IDS.map((t) => tablero.territorios[t]).filter((t) => t.dueno === id);
 }
 
+/** Territorios que le faltan a un jugador para tener un continente entero. */
+export const faltanPara = (tablero: Tablero, id: JugadorId, continente: ContinenteId) =>
+  CONTINENTES[continente].territorios.filter((t) => tablero.territorios[t].dueno !== id);
+
 export interface Recuento {
   territorios: number;
   tropas: number;
-  /** Las que recibe al empezar cada turno. */
+  /** Las que recibe al empezar cada turno, y de ellas las que da el terreno. */
   tropasPorTurno: number;
+  tropasPorTerreno: number;
+  /** Los que tiene enteros. */
+  continentes: ContinenteId[];
 }
 
 export function recuento(tablero: Tablero, id: JugadorId): Recuento {
   const propios = territoriosDe(tablero, id);
-  const poblacion = propios.reduce((suma, t) => suma + MAPA[t.id].poblacion, 0);
+  const terreno = propios.reduce((suma, t) => suma + MAPA[t.id].terreno, 0);
+  const tropasPorTerreno = Math.floor(terreno / BALANCE.turno.terrenoPorTropa);
+  const continentes = CONTINENTE_IDS.filter((c) => faltanPara(tablero, id, c).length === 0);
   return {
     territorios: propios.length,
     tropas: propios.reduce((suma, t) => suma + t.tropas, 0),
-    tropasPorTurno: Math.floor(poblacion / BALANCE.turno.poblacionPorTropa),
+    tropasPorTurno: continentes.reduce(
+      (suma, c) => suma + BALANCE.continentes[c],
+      tropasPorTerreno,
+    ),
+    tropasPorTerreno,
+    continentes,
   };
 }
 

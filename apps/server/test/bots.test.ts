@@ -10,7 +10,7 @@ import {
   objeto,
   partidaConBots,
   partidaEmpezada,
-  colocar,
+  reforzar,
   terminar,
 } from './ayudas';
 import { AJENO, DETALLE_INTERNO, motorFalso } from './motorFalso';
@@ -29,7 +29,7 @@ const repetirAlarma = (codigo: string) =>
 describe('turno de un bot', () => {
   it('hace cada acción tras una pausa, y repetir la alarma no la duplica', async () => {
     vi.spyOn(motorFalso, 'elegirAccionBot').mockImplementation((v) =>
-      v.territorios['no-a'].tropas < 3 ? colocar() : terminar,
+      v.territorios['no-a'].tropas < 3 ? reforzar() : terminar,
     );
     const { codigo, ana } = await partidaConBots(1);
     ana.actuar(terminar);
@@ -59,7 +59,7 @@ describe('turno de un bot', () => {
     const { codigo, ana } = await partidaConBots(1);
     ana.actuar(terminar);
     await ana.recibir('vista');
-    ana.actuar(colocar());
+    ana.actuar(reforzar());
     expect((await ana.recibir('error')).codigo).toBe('noEsTuTurno');
     await evictDurableObject(objeto(codigo));
     await avanzarHastaAlarma(codigo);
@@ -67,7 +67,7 @@ describe('turno de un bot', () => {
   });
 
   it('nunca pasa de la hora límite', async () => {
-    vi.spyOn(motorFalso, 'elegirAccionBot').mockReturnValue(colocar());
+    vi.spyOn(motorFalso, 'elegirAccionBot').mockReturnValue(reforzar());
     const { codigo, ana } = await partidaConBots(1);
     ana.actuar(terminar);
     const { finTurnoMs } = await ana.recibir('vista');
@@ -79,7 +79,7 @@ describe('turno de un bot', () => {
   });
 
   it.each<[string, () => Accion]>([
-    ['rechaza el motor', () => ({ tipo: 'colocar', territorio: AJENO, tropas: 1 })],
+    ['rechaza el motor', () => ({ tipo: 'reforzar', territorio: AJENO, tropas: 1 })],
     ['no cumple el contrato', () => ({ tipo: 'inventada' }) as unknown as Accion],
     ['lanza un error', () => { throw new Error('fallo del bot'); }],
   ])('pierde el turno si su acción %s', async (_, elegir) => {

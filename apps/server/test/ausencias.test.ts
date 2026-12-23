@@ -10,7 +10,7 @@ import {
   estadoGuardado,
   objeto,
   partidaEmpezada,
-  colocar,
+  reforzar,
   terminar,
 } from './ayudas';
 import { AJENO, motorFalso } from './motorFalso';
@@ -68,10 +68,10 @@ describe('personas ausentes', () => {
   });
 
   it.each([
-    ['jugar sin terminar el turno', async (ana: Cliente) => void ana.actuar(colocar(), 2)],
+    ['jugar sin terminar el turno', async (ana: Cliente) => void ana.actuar(reforzar(), 2)],
     [
       'intentar algo que no se puede',
-      async (ana: Cliente) => void ana.actuar({ tipo: 'colocar', territorio: AJENO, tropas: 1 }, 2),
+      async (ana: Cliente) => void ana.actuar({ tipo: 'reforzar', territorio: AJENO, tropas: 1 }, 2),
     ],
     [
       'proponer un pacto',
@@ -112,7 +112,7 @@ describe('volver', () => {
     await sustituida(blas, false);
     await sustituida(ana, false);
     expect(await alarmaDe(codigo)).toBe(finTurnoMs);
-    ana.actuar(colocar());
+    ana.actuar(reforzar());
     expect((await ana.recibir('vista')).vista.territorios['no-a'].tropas).toBe(2);
     // Repetirlo no cambia nada.
     ana.enviar({ t: 'volver' });
@@ -120,7 +120,7 @@ describe('volver', () => {
   });
 
   it('con el turno casi agotado deja un tiempo mínimo, y todos ven la hora nueva', async () => {
-    vi.spyOn(motorFalso, 'elegirAccionBot').mockReturnValue(colocar());
+    vi.spyOn(motorFalso, 'elegirAccionBot').mockReturnValue(reforzar());
     const { codigo, ana, blas } = await anaAusente();
     vi.setSystemTime(Date.now() + DURACION - 1_000);
     const finTurnoMs = Date.now() + MINIMO_AL_VOLVER_MS;
@@ -136,12 +136,12 @@ describe('volver', () => {
 
   it('una acción también devuelve el control, incluso si ya no vale', async () => {
     const { ana, blas } = await anaAusente();
-    ana.actuar(colocar());
+    ana.actuar(reforzar());
     await sustituida(blas, false);
     expect((await blas.recibir('vista')).vista.territorios['no-a'].tropas).toBe(2);
 
     const otra = await anaAusente();
-    otra.ana.actuar(colocar(), 0);
+    otra.ana.actuar(reforzar(), 0);
     expect((await otra.ana.recibir('error')).codigo).toBe('versionAntigua');
     await sustituida(otra.blas, false);
     expect(await alarmaDe(otra.codigo)).toBe(Date.now() + DURACION);
@@ -157,7 +157,7 @@ describe('volver', () => {
     });
     await vuelta.recibir('vista');
     expect(await alarmaDe(codigo)).toBe(Date.now() + DURACION);
-    vuelta.actuar(colocar());
+    vuelta.actuar(reforzar());
     await vuelta.recibir('vista');
   });
 
@@ -191,7 +191,7 @@ describe('si se va el anfitrión', () => {
     });
     await avanzarHastaAlarma(codigo);
     await blas.recibir('vista', (v) => v.vista.turno.jugadorId === 'j2');
-    blas.actuar(colocar());
+    blas.actuar(reforzar());
     await blas.recibir('vista');
   });
 });

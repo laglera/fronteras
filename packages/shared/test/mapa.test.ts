@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONEXIONES,
+  CONTINENTES,
+  CONTINENTE_DE,
+  CONTINENTE_IDS,
   CUADRANTES,
   CUADRANTES_POR_JUGADORES,
   MAPA,
@@ -41,10 +44,30 @@ describe('mapa', () => {
     expect(vistos.size).toBe(24);
   });
 
-  it('los cuatro cuadrantes son equivalentes', () => {
+  it('los cuatro cuadrantes tienen las mismas conexiones', () => {
     for (const p of ['a', 'b', 'c', 'd', 'e', 'f'] as const) {
       expect(new Set(CUADRANTES.map((c) => VECINOS[`${c}-${p}`].length)).size).toBe(1);
-      expect(new Set(CUADRANTES.map((c) => MAPA[`${c}-${p}`].poblacion)).size).toBe(1);
+    }
+  });
+
+  it('hay 8 territorios de cada tamaño y todos están en un solo continente', () => {
+    for (const terreno of [1, 2, 3]) {
+      expect(TERRITORIO_IDS.filter((id) => MAPA[id].terreno === terreno)).toHaveLength(8);
+    }
+    const repartidos = CONTINENTE_IDS.flatMap((c) => CONTINENTES[c].territorios);
+    expect([...repartidos].sort()).toEqual([...TERRITORIO_IDS].sort());
+    for (const id of TERRITORIO_IDS) {
+      expect(CONTINENTES[CONTINENTE_DE[id]].territorios).toContain(id);
+    }
+  });
+
+  it('cada continente es una pieza: se recorre sin salir de él', () => {
+    for (const { territorios } of Object.values(CONTINENTES)) {
+      const vistos = new Set([territorios[0]!]);
+      for (const id of vistos) {
+        for (const v of VECINOS[id]) if (territorios.includes(v)) vistos.add(v);
+      }
+      expect(vistos.size).toBe(territorios.length);
     }
   });
 

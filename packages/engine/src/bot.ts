@@ -1,4 +1,6 @@
 import {
+  BALANCE,
+  CONTINENTE_DE,
   MAPA,
   TERRITORIO_IDS,
   VECINOS,
@@ -9,7 +11,7 @@ import {
 } from '@fronteras/shared';
 import { azarDeTexto } from './azar';
 import { bloqueoPorPacto } from './pactos';
-import { coste, jugadorDe, tropasDisponibles } from './tablero';
+import { coste, faltanPara, jugadorDe, tropasDisponibles } from './tablero';
 import { validarAccion } from './validacion';
 
 /** La semilla hace que el bot no juegue igual dos partidas con el mismo reparto. */
@@ -22,12 +24,12 @@ const VALOR_CABEZA = 1.5;
 
 /*
  * El bot no guarda memoria: cada llamada mira la vista y elige la primera de estas opciones que
- * tenga sentido. Colocar gasta las tropas nuevas y mover o atacar agota las demás, así que siempre
+ * tenga sentido. Reforzar gasta las tropas nuevas y mover o atacar agota las demás, así que siempre
  * acaba terminando el turno.
  */
 export function elegirAccionBot(publica: VistaPartida, semilla: number): Accion {
   const vista: VistaBot = { ...publica, semilla };
-  const accion = conquistar(vista) ?? reforzar(vista) ?? acercarAlFrente(vista);
+  const accion = conquistar(vista) ?? prepararse(vista) ?? acercarAlFrente(vista);
   // Red de seguridad: ante cualquier descuido, termina el turno.
   return accion && validarAccion(vista, vista.yo, accion) === null
     ? accion
@@ -89,12 +91,26 @@ function mejor<T>(candidatos: readonly { puntos: number; valor: T }[]): T | null
   return elegido ? elegido.valor : null;
 }
 
-/** Un territorio vale por sí mismo, para ganar, y por las tropas que da cada turno. */
+/** Cuánto vale tener un territorio: por sí mismo, para ganar, y por las tropas que da cada turno. */
+function valorPropio(vista: VistaBot, id: TerritorioId): number {
+  const continente = CONTINENTE_DE[id];
+  const faltan = faltanPara(vista, vista.yo, continente).filter((t) => t !== id).length;
+  // Una tropa por turno vale lo que el terreno que la da. Un continente a medias aún no da nada.
+  const tropas = BALANCE.continentes[continente] / (1 + faltan) ** 2;
+  return 1 + MAPA[id].terreno + BALANCE.turno.terrenoPorTropa * tropas;
+}
+
+/** Quitárselo a otro vale además lo que deja de darle, si así le rompe un continente. */
 function valorDe(vista: VistaBot, id: TerritorioId): number {
   const dueno = vista.jugadores.find((j) => j.id === vista.territorios[id].dueno);
+  const continente = CONTINENTE_DE[id];
+  const roto = dueno?.continentes.includes(continente) ? BALANCE.continentes[continente] : 0;
   const enCabeza =
     dueno !== undefined && vista.jugadores.every((j) => j.numTerritorios <= dueno.numTerritorios);
-  return (1 + MAPA[id].poblacion) * (enCabeza ? VALOR_CABEZA : 1);
+  return (
+    (valorPropio(vista, id) + BALANCE.turno.terrenoPorTropa * roto) *
+    (enCabeza ? VALOR_CABEZA : 1)
+  );
 }
 
 /** Todo lo que se podría conquistar alguna vez y las tropas que faltan en el origen para hacerlo. */
@@ -113,18 +129,18 @@ function objetivos(vista: VistaBot) {
   });
 }
 
-/** Ataca donde mejor le salga. Si le faltan tropas y las tiene por colocar, antes las coloca. */
+/** Ataca donde mejor le salga. Si le faltan tropas y le quedan nuevas, antes refuerza el origen. */
 function conquistar(vista: VistaBot): Accion | null {
-  const { porColocar } = jugadorDe(vista, vista.yo);
+  const { tropasNuevas } = jugadorDe(vista, vista.yo);
   const elegido = mejor(
     objetivos(vista)
-      .filter(({ libres, necesarias }) => necesarias <= libres + porColocar)
+      .filter(({ libres, necesarias }) => necesarias <= libres + tropasNuevas)
       .map((objetivo) => ({ puntos: objetivo.puntos, valor: objetivo })),
   );
   if (!elegido) return null;
   const { origen, destino, libres, necesarias } = elegido;
   if (necesarias > libres) {
-    return { tipo: 'colocar', territorio: origen, tropas: necesarias - libres };
+    return { tipo: 'reforzar', territorio: origen, tropas: necesarias - libres };
   }
   // Si el origen deja de tener enemigos al lado, se adelantan todas las tropas libres.
   const quedaDetras = vecinosAjenos(vista, origen).every((id) => id === destino);
@@ -132,12 +148,12 @@ function conquistar(vista: VistaBot): Accion | null {
 }
 
 /**
- * Coloca lo que no le da para conquistar: o cubre un territorio que pueden quitarle, o reúne tropas
+ * Reparte lo que no le da para conquistar: o cubre un territorio que pueden quitarle, o reúne tropas
  * para el siguiente ataque.
  */
-function reforzar(vista: VistaBot): Accion | null {
-  const { porColocar } = jugadorDe(vista, vista.yo);
-  if (porColocar === 0) return null;
+function prepararse(vista: VistaBot): Accion | null {
+  const { tropasNuevas } = jugadorDe(vista, vista.yo);
+  if (tropasNuevas === 0) return null;
   const candidatos = objetivos(vista).map(({ origen, libres, necesarias, destino }) => {
     const faltan = necesarias - libres;
     return {
@@ -151,12 +167,12 @@ function reforzar(vista: VistaBot): Accion | null {
       0,
       ...rivales
         .filter((t) => t.dueno !== null && sePuedeAtacar(vista, t.id))
-        .map((t) => t.tropas - MAPA[t.id].poblacion),
+        .map((t) => t.tropas - BALANCE.partida.guarnicion),
     );
     const faltan = amenaza - coste(vista, id) + 1;
-    if (faltan < 1 || faltan > porColocar) continue;
+    if (faltan < 1 || faltan > tropasNuevas) continue;
     candidatos.push({
-      puntos: (preferencia(vista, id, id) * (1 + MAPA[id].poblacion)) / faltan,
+      puntos: (preferencia(vista, id, id) * valorPropio(vista, id)) / faltan,
       valor: { territorio: id, faltan },
     });
   }
@@ -165,8 +181,8 @@ function reforzar(vista: VistaBot): Accion | null {
     ? [elegido.territorio]
     : [...buscarFrente(vista).keys(), ...misTerritorios(vista).map(({ id }) => id)];
   if (!territorio) return null;
-  const tropas = Math.min(porColocar, elegido?.faltan ?? porColocar);
-  return { tipo: 'colocar', territorio, tropas };
+  const tropas = Math.min(tropasNuevas, elegido?.faltan ?? tropasNuevas);
+  return { tipo: 'reforzar', territorio, tropas };
 }
 
 /** Acerca al frente, por territorio propio, las tropas que están lejos de él. */

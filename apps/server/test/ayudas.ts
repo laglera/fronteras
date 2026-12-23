@@ -202,7 +202,7 @@ export function partidaGuardada(codigo: string) {
 
 export const estadoGuardado = async (codigo: string) => (await partidaGuardada(codigo)).estado;
 
-export const colocar = (tropas = 1): Accion => ({ tipo: 'colocar', territorio: 'no-a', tropas });
+export const reforzar = (tropas = 1): Accion => ({ tipo: 'reforzar', territorio: 'no-a', tropas });
 export const terminar: Accion = { tipo: 'terminarTurno' };
 
 export const alarmaDe = (codigo: string) =>

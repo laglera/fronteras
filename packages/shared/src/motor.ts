@@ -37,7 +37,7 @@ export type ResultadoMotor = Exito | Fallo;
 
 /** `motivo` explica por qué la opción no está disponible; null si lo está. */
 export interface OpcionesTerritorio {
-  colocar: { maximo: number; motivo: ErrorMotor | null };
+  reforzar: { maximo: number; motivo: ErrorMotor | null };
   mover: { maximo: number; destinos: TerritorioId[]; motivo: ErrorMotor | null };
   atacar: {
     maximo: number;
@@ -74,7 +74,7 @@ export interface Motor {
   /** Quita los eventos privados que no son de este jugador. */
   eventosPara(eventos: readonly Evento[], jugadorId: JugadorId): Evento[];
 
-  /** Tropas que hay que enviar para conquistar un territorio: las que lo defienden más su población. */
+  /** Tropas que hay que enviar para conquistar un territorio: las que lo defienden más 1. */
   coste(tablero: Tablero, territorio: TerritorioId): number;
 
   /** Qué puede hacer el jugador ahora mismo desde un territorio. */

@@ -4,7 +4,7 @@ import { LIMITES } from '@fronteras/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nuevoToken } from '../src/azar';
 import { colaGlobal } from '../src/cola';
-import { Cliente, ClienteCola, estadoGuardado, colocar } from './ayudas';
+import { Cliente, ClienteCola, estadoGuardado, reforzar } from './ayudas';
 import { motorFalso } from './motorFalso';
 
 const abiertas: ClienteCola[] = [];
@@ -127,7 +127,7 @@ describe('partida aleatoria', () => {
       { conectado: false, esBot: false },
     ]);
     await cliente.recibir('vista');
-    cliente.actuar(colocar());
+    cliente.actuar(reforzar());
     await cliente.recibir('vista');
   });
 });

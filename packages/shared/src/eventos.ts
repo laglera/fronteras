@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  esquemaContinenteId,
   esquemaJugadorId,
   esquemaPacto,
   esquemaPropuesta,
@@ -26,16 +27,19 @@ export const esquemaEvento = z.discriminatedUnion('tipo', [
     tipo: z.literal('turnoIniciado'),
     jugadorId,
     ronda: z.number().int().min(1),
-    /** Tropas que recibe para colocar. */
+    /** Todas las que recibe. Lo que no dan el terreno ni los continentes es la ventaja de salida. */
     tropas: natural,
+    porTerreno: natural,
+    /** Los que tiene enteros, cada uno con sus tropas de más. */
+    continentes: z.array(esquemaContinenteId),
   }),
   z.strictObject({ tipo: z.literal('turnoTerminado'), jugadorId }),
   z.strictObject({
-    tipo: z.literal('colocacion'),
+    tipo: z.literal('refuerzo'),
     jugadorId,
     territorio,
     tropas: natural,
-    /** Terminó el turno sin colocarlas y se han colocado solas. */
+    /** Terminó el turno sin usarlas y se han repartido solas. */
     automatica: z.boolean(),
   }),
   z.strictObject({
@@ -55,6 +59,19 @@ export const esquemaEvento = z.discriminatedUnion('tipo', [
     enviadas: natural,
     /** Las que pierde cada bando: todas las que defendían. */
     bajas: natural,
+  }),
+  /** Una conquista le da el último territorio que le faltaba. */
+  z.strictObject({
+    tipo: z.literal('continenteCompleto'),
+    jugadorId,
+    continente: esquemaContinenteId,
+  }),
+  /** Una conquista lo deja a falta de un solo territorio. */
+  z.strictObject({
+    tipo: z.literal('continenteCasi'),
+    jugadorId,
+    continente: esquemaContinenteId,
+    falta: territorio,
   }),
   z.strictObject({ tipo: z.literal('jugadorEliminado'), jugadorId }),
 

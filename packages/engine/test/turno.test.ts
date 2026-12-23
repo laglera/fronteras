@@ -2,14 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { con, conJugador, evento, hacer, idDe, reparto, terminar } from './ayudas';
 
 describe('inicio del turno', () => {
-  it('da 1 tropa por cada 2 de población, redondeando hacia abajo', () => {
-    // 3 + 2 + 2 = 7 de población.
+  it('da 1 tropa por cada 3 de terreno, redondeando hacia abajo, y las de cada continente', () => {
+    // 3 + 1 + 1 = 5 de terreno, y Oceanía entera. Al segundo de dos le tocan 2 más de salida.
     const { estado, eventos } = terminar(reparto(2, [['no-a'], ['se-a', 'se-b', 'se-d']]));
-    expect(evento(eventos, 'turnoIniciado')).toMatchObject({ ronda: 1, tropas: 4 });
-    expect(estado.jugadores[1]!.porColocar).toBe(4);
-    // En la primera ronda, el segundo de dos recibe 1 más. En las siguientes, no.
+    expect(evento(eventos, 'turnoIniciado')).toMatchObject({
+      ronda: 1,
+      tropas: 4,
+      porTerreno: 1,
+      continentes: ['oceania'],
+    });
+    expect(estado.jugadores[1]!.tropasNuevas).toBe(4);
+    // En las rondas siguientes ya no.
     const despues = terminar(terminar(estado).estado);
-    expect(evento(despues.eventos, 'turnoIniciado')).toMatchObject({ ronda: 2, tropas: 3 });
+    expect(evento(despues.eventos, 'turnoIniciado')).toMatchObject({ ronda: 2, tropas: 2 });
+  });
+
+  it('un continente al que le falta un territorio no da nada', () => {
+    const { eventos } = terminar(reparto(2, [['no-a', 'se-b'], ['se-a']]));
+    expect(evento(eventos, 'turnoIniciado')).toMatchObject({ continentes: [] });
   });
 
   it('recupera las agotadas de quien empieza, no las ajenas', () => {
@@ -20,10 +30,10 @@ describe('inicio del turno', () => {
     expect(estado.territorios['no-a'].agotadas).toBe(2);
   });
 
-  it('las tropas sin colocar no se guardan para el turno siguiente', () => {
-    const estado = conJugador(reparto(2, [['no-a'], ['se-a']]), 0, { porColocar: 9 });
+  it('las tropas sin reforzar no se guardan para el turno siguiente', () => {
+    const estado = conJugador(reparto(2, [['no-a'], ['se-a']]), 0, { tropasNuevas: 9 });
     const { estado: fin } = terminar(terminar(estado).estado);
-    expect(fin.jugadores[0]!.porColocar).toBe(1);
+    expect(fin.jugadores[0]!.tropasNuevas).toBe(1);
     expect(fin.territorios['no-a'].tropas).toBe(14);
   });
 });

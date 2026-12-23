@@ -9,13 +9,14 @@ import {
 } from '@fronteras/shared';
 
 /*
- * Motor con las reglas justas para probar el servidor: se coloca sin límites salvo
- * en `AJENO`, los turnos rotan,
- * los pactos no tienen condiciones y cualquier ataque gana la partida. `mover` falla a propósito.
- * Los bots solo terminan su turno.
+ * Motor con las reglas justas para probar el servidor: se refuerza sin límites salvo en `AJENO`, los
+ * turnos rotan, los pactos no tienen condiciones y cualquier ataque gana la partida. `mover` falla a
+ * propósito. Los bots solo terminan su turno.
  */
 
-/** Colocar aquí siempre se rechaza. */
+const SIN_TROPAS = { tropas: 0, porTerreno: 0, continentes: [] };
+
+/** Reforzar aquí siempre se rechaza. */
 export const AJENO: TerritorioId = 'se-f';
 
 export const DETALLE_INTERNO = 'detalle interno del motor';
@@ -43,7 +44,7 @@ export const motorFalso: Motor = {
       jugadores: participantes.map((p, asiento) => ({
         ...p,
         asiento,
-        porColocar: 10,
+        tropasNuevas: 10,
         eliminado: false,
         turnosTerminados: 0,
         sinPactosHastaRonda: null,
@@ -65,7 +66,7 @@ export const motorFalso: Motor = {
       estado,
       eventos: [
         { tipo: 'partidaIniciada', orden: participantes.map((p) => p.id) },
-        { tipo: 'turnoIniciado', jugadorId: primero, ronda: 1, tropas: 0 },
+        { tipo: 'turnoIniciado', jugadorId: primero, ronda: 1, ...SIN_TROPAS },
       ],
     };
   },
@@ -76,11 +77,11 @@ export const motorFalso: Motor = {
     const estado = structuredClone(previo);
     const eventos: Evento[] = [];
     switch (accion.tipo) {
-      case 'colocar':
+      case 'reforzar':
         if (accion.territorio === AJENO) return fallo('territorioAjeno');
         estado.territorios[accion.territorio].tropas += accion.tropas;
         eventos.push({
-          tipo: 'colocacion',
+          tipo: 'refuerzo',
           jugadorId,
           territorio: accion.territorio,
           tropas: accion.tropas,
@@ -102,7 +103,7 @@ export const motorFalso: Motor = {
         estado.turno = { jugadorId: siguiente, numero: previo.turno.numero + 1 };
         eventos.push(
           { tipo: 'turnoTerminado', jugadorId },
-          { tipo: 'turnoIniciado', jugadorId: siguiente, ronda: estado.ronda, tropas: 0 },
+          { tipo: 'turnoIniciado', jugadorId: siguiente, ronda: estado.ronda, ...SIN_TROPAS },
         );
         break;
       }
@@ -155,6 +156,7 @@ export const motorFalso: Motor = {
         numTerritorios: 0,
         numTropas: 0,
         tropasPorTurno: 0,
+        continentes: [],
       })),
       propuestas: publico.propuestas.filter((p) => p.de === yo || p.para === yo),
     };

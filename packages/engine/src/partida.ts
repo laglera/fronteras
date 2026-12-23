@@ -28,14 +28,14 @@ function crearTerritorio(
   jugadores: readonly Jugador[],
   cuadrantes: readonly Cuadrante[],
 ): Territorio {
-  const { cuadrante, posicion, poblacion } = MAPA[id];
-  const { extraPropio, extraNeutral } = BALANCE.inicio;
+  const { cuadrante, posicion, terreno } = MAPA[id];
+  const { propio, extraNeutral } = BALANCE.inicio;
   const inicial = POSICIONES_INICIALES.includes(posicion);
   const dueno = inicial ? jugadores[cuadrantes.indexOf(cuadrante)] : undefined;
   return {
     id,
     dueno: dueno?.id ?? null,
-    tropas: poblacion + (dueno ? extraPropio : extraNeutral),
+    tropas: dueno ? propio : terreno + extraNeutral[jugadores.length === 2 ? 2 : 4],
     agotadas: 0,
   };
 }
@@ -62,7 +62,7 @@ export function crearPartidaEn(
     apodo,
     esBot,
     asiento,
-    porColocar: 0,
+    tropasNuevas: 0,
     eliminado: false,
     turnosTerminados: 0,
     sinPactosHastaRonda: null,

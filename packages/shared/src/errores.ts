@@ -11,7 +11,7 @@ export const CODIGOS_MOTOR = [
   'noSonVecinos',
   'tropasInsuficientes',
   'cantidadInvalida',
-  'sinTropasPorColocar',
+  'sinTropasNuevas',
   'pactoVigente',
   'pactosNoDisponibles',
   'pactosVetados',

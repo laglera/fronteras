@@ -7,7 +7,7 @@ const cantidad = z.number().int().min(1).max(999);
 export const esquemaAccion = z.discriminatedUnion('tipo', [
   /** Pone en un territorio propio tropas de las recibidas al empezar el turno. */
   z.strictObject({
-    tipo: z.literal('colocar'),
+    tipo: z.literal('reforzar'),
     territorio: esquemaTerritorioId,
     tropas: cantidad,
   }),

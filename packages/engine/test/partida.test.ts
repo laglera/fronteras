@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
 import { crearPartidaEn } from '../src/partida';
-import { evento, hacer, idDe, nueva, participantes, terminar, tipos } from './ayudas';
+import { con, evento, hacer, idDe, nueva, participantes, terminar, tipos } from './ayudas';
 
 describe('preparación', () => {
   it.each([2, 4] as const)('reparte los territorios con %i jugadores', (cuantos) => {
@@ -20,17 +20,18 @@ describe('preparación', () => {
       const { id } = estado.jugadores[asiento]!;
       const propios = TERRITORIO_IDS.filter((t) => estado.territorios[t].dueno === id);
       expect(propios).toEqual(['a', 'b', 'd', 'e'].map((p) => `${cuadrante}-${p}`));
-      expect(propios.map((t) => estado.territorios[t].tropas)).toEqual([6, 5, 5, 4]);
+      expect(propios.map((t) => estado.territorios[t].tropas)).toEqual([3, 3, 3, 3]);
     });
     const neutrales = TERRITORIO_IDS.filter((t) => estado.territorios[t].dueno === null);
     expect(neutrales).toHaveLength(24 - 4 * cuantos);
   });
 
-  it('da a los neutrales su población más 1', () => {
-    const { territorios } = nueva(2);
-    expect(territorios['no-f']).toEqual({ id: 'no-f', dueno: null, tropas: 4, agotadas: 0 });
-    expect(territorios['ne-a']).toMatchObject({ dueno: null, tropas: 4 });
-    expect(territorios['ne-e']).toMatchObject({ dueno: null, tropas: 2 });
+  it('defiende mejor a los neutrales grandes, y a todos un poco más con cuatro jugadores', () => {
+    const dos = nueva(2).territorios;
+    expect(dos['no-f']).toEqual({ id: 'no-f', dueno: null, tropas: 4, agotadas: 0 });
+    expect(dos['ne-e']).toMatchObject({ dueno: null, tropas: 5 });
+    expect(dos['ne-a']).toMatchObject({ dueno: null, tropas: 6 });
+    expect(nueva(4).territorios['no-f']).toMatchObject({ dueno: null, tropas: 5 });
   });
 
   it('deja aplicado el inicio de turno del primero y no el de los demás', () => {
@@ -39,12 +40,19 @@ describe('preparación', () => {
       participantes: participantes(4),
     });
     expect(tipos(eventos)).toEqual(['partidaIniciada', 'turnoIniciado']);
-    // 3 + 2 + 2 + 1 de población son 4 tropas, y el primero de cuatro recibe 1 más.
-    expect(eventos[1]).toMatchObject({ jugadorId: idDe(estado, 0), ronda: 1, tropas: 5 });
-    expect(estado.jugadores.map((j) => j.porColocar)).toEqual([5, 0, 0, 0]);
+    // 3 + 2 + 2 + 1 de terreno son 2 tropas, y el primero de cuatro sale con 3 más.
+    expect(eventos[1]).toEqual({
+      tipo: 'turnoIniciado',
+      jugadorId: idDe(estado, 0),
+      ronda: 1,
+      tropas: 5,
+      porTerreno: 2,
+      continentes: [],
+    });
+    expect(estado.jugadores.map((j) => j.tropasNuevas)).toEqual([5, 0, 0, 0]);
   });
 
-  it('compensa el orden solo en el primer turno', () => {
+  it('iguala las salidas solo en el primer turno', () => {
     const recibidas = (cuantos: 2 | 4) => {
       let { estado, eventos } = motor.crearPartida({
         semilla: 3,
@@ -56,8 +64,9 @@ describe('preparación', () => {
         return tropas;
       });
     };
-    expect(recibidas(2)).toEqual([4, 5, 4, 4]);
-    expect(recibidas(4)).toEqual([5, 4, 4, 4, 4, 4, 4, 4]);
+    expect(recibidas(2)).toEqual([3, 5, 2, 3]);
+    // El tercero empieza con América del Sur entera y el cuarto con Oceanía.
+    expect(recibidas(4)).toEqual([5, 6, 5, 5, 2, 3, 4, 3]);
   });
 
   it('puede intercambiar los cuadrantes sin cambiar los asientos ni sus tropas', () => {
@@ -104,14 +113,14 @@ describe('determinismo', () => {
   });
 
   it('se puede continuar desde un estado guardado como JSON', () => {
-    const estado = nueva(4);
-    const accion = { tipo: 'atacar', origen: 'no-b', destino: 'no-c', tropas: 3 } as const;
+    const estado = con(nueva(4), { 'no-b': { tropas: 7 } });
+    const accion = { tipo: 'atacar', origen: 'no-b', destino: 'no-c', tropas: 6 } as const;
     expect(hacer(JSON.parse(JSON.stringify(estado)), accion)).toEqual(hacer(estado, accion));
   });
 });
 
 it('usa las constantes de balance, sin duplicarlas', () => {
-  expect(nueva(4).territorios['ne-a'].tropas).toBe(
-    MAPA['ne-a'].poblacion + BALANCE.inicio.extraPropio,
-  );
+  const { territorios } = nueva(4);
+  expect(territorios['ne-a'].tropas).toBe(BALANCE.inicio.propio);
+  expect(territorios['ne-c'].tropas).toBe(MAPA['ne-c'].terreno + BALANCE.inicio.extraNeutral[4]);
 });

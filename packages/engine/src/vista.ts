@@ -18,12 +18,13 @@ export function vistaPara(estado: EstadoPartida, jugadorId: JugadorId): VistaPar
     resultado: publico.resultado,
     yo: jugadorId,
     jugadores: publico.jugadores.map((jugador): JugadorVista => {
-      const { territorios, tropas, tropasPorTurno } = recuento(publico, jugador.id);
+      const { territorios, tropas, tropasPorTurno, continentes } = recuento(publico, jugador.id);
       return {
         ...jugador,
         numTerritorios: territorios,
         numTropas: tropas,
         tropasPorTurno,
+        continentes,
       };
     }),
     territorios: publico.territorios,
