@@ -75,18 +75,17 @@ describe('territorios', () => {
     expect(acciones).not.toHaveBeenCalled();
   });
 
-  it('«Más detalles» se cierra al cambiar de orden y no vuelve solo', async () => {
+  it('«Detalles» se cierra al cambiar de orden y no vuelve solo', async () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     const panel = () => screen.queryByRole('complementary');
-    await usuario.click(screen.getByRole('button', { name: 'Ir a atacar' }));
     await usuario.click(territorio('Países Nórdicos'));
-    await usuario.click(screen.getByRole('button', { name: 'Más detalles' }));
+    await usuario.click(screen.getByRole('button', { name: 'Detalles' }));
     expect(panel()).toBeTruthy();
     await usuario.click(territorio('Rusia'));
     expect(panel()).toBeNull();
-    await usuario.click(screen.getByRole('button', { name: 'Más detalles' }));
+    await usuario.click(screen.getByRole('button', { name: 'Detalles' }));
     expect(panel()).toBeTruthy();
-    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar la tarjeta' }));
     expect(panel()).toBeNull();
     await usuario.click(territorio('Rusia'));
     expect(panel()).toBeNull();
@@ -100,7 +99,7 @@ describe('territorios', () => {
     expect(etiqueta('Europa Occidental')).toContain('aislado de tu capital');
     expect(etiqueta('Canadá Oeste')).not.toMatch(/falta|rebelarse|aislado/);
     await usuario.click(territorio('Europa Occidental'));
-    expect(screen.getByText('Aislado de tu capital: aquí no puedes reclutar.')).toBeTruthy();
+    expect(screen.getByText('Sin camino hasta tu capital, aquí no puedes reclutar.')).toBeTruthy();
     await usuario.click(territorio('EE. UU. Oeste'));
     expect(screen.getByText('A punto de rebelarse.')).toBeTruthy();
   });

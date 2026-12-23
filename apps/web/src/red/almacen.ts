@@ -34,7 +34,7 @@ function borrar(clave: string): void {
 
 const CLAVE_AVISOS = 'fronteras:avisos';
 
-/** Avisos de la primera partida ya vistos, separados por comas. */
+/** Qué aviso de la primera partida ya se ha visto. */
 export const leerAvisos = () => leer(CLAVE_AVISOS) ?? '';
 export const guardarAvisos = (vistos: string) => escribir(CLAVE_AVISOS, vistos);
 

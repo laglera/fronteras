@@ -1,5 +1,6 @@
 import { motor } from '@fronteras/engine';
 import {
+  BALANCE,
   MAPA,
   TERRITORIO_IDS,
   VECINOS,
@@ -11,7 +12,6 @@ import {
 } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import type { Persona } from './persona';
-import { TEXTOS } from './textos';
 
 /*
  * Lo que la pantalla promete antes de atacar, comparado con lo que calcula el motor. Los textos se
@@ -47,23 +47,48 @@ export function ataquesPosibles(vista: VistaPartida) {
   });
 }
 
-/** Si hay al lado alguien a quien los pactos dejan atacar, con tropas para hacerlo o sin ellas. */
-export function hayEnemigosAlLado({ yo, territorios, pactos }: VistaPartida): boolean {
-  const socios = pactos.filter((p) => p.jugadores.includes(yo)).flatMap((p) => p.jugadores);
-  return TERRITORIO_IDS.filter((id) => territorios[id].dueno === yo)
-    .flatMap((id) => VECINOS[id])
-    .some((v) => {
-      const { dueno } = territorios[v];
-      return dueno !== yo && (dueno === null || !socios.includes(dueno));
-    });
+/** Tropas que se pueden comprar todavía, según el oro y lo que cabe en cada territorio. */
+export function porReclutar(vista: VistaPartida): number {
+  const { oro } = vista.jugadores.find((j) => j.id === vista.yo)!;
+  const caben = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo)
+    .map((id) => motor.opcionesTerritorio(vista, vista.yo, id).reclutar.maximo)
+    .reduce((a, b) => a + b, 0);
+  return Math.min(caben, Math.floor(oro / BALANCE.reclutar.oroPorTropa));
 }
 
-/** Sin ataques posibles, el motivo no puede culpar a los pactos si hay enemigos al lado. */
-export async function comprobarMotivoSinAtaques(p: Persona): Promise<void> {
-  if (ataquesPosibles(p.vista).length > 0 || !hayEnemigosAlLado(p.vista)) return;
-  await expect(p.titular).toHaveText(TEXTOS.sinTropasParaAtacar);
-  await expect(p.barra.getByText(TEXTOS.soloSocios)).toHaveCount(0);
+/**
+ * Lo que cabe esperar de atacar `destino` desde `origen` con todo lo que hay: conquistarlo ya,
+ * conquistarlo si antes se recluta, que decida la suerte o que no haya manera. null si no se puede
+ * atacar con las tropas de ahora.
+ */
+export function esperadoContra(vista: VistaPartida, origen: TerritorioId, destino: TerritorioId) {
+  const { atacar, reclutar } = motor.opcionesTerritorio(vista, vista.yo, origen);
+  if (atacar.motivo || atacar.destinos.find((d) => d.territorio === destino)?.motivo !== null)
+    return null;
+  const libres = atacar.maximo;
+  const previa = previaDe(vista, { origen, destino, tropas: libres });
+  const faltan = previa.tropasParaOcupacionSegura - libres;
+  const alcance =
+    faltan <= 0
+      ? 'ya'
+      : faltan <= reclutar.maximo
+        ? 'reclutando'
+        : previa.ocupacion === 'posible'
+          ? 'suerte'
+          : 'no';
+  return { alcance, libres, faltan, previa } as const;
 }
+
+/** Lo que se puede conquistar con seguridad en este momento con las tropas que aún pueden atacar. */
+export const conquistables = (vista: VistaPartida): TerritorioId[] =>
+  TERRITORIO_IDS.filter((destino) =>
+    VECINOS[destino].some((origen) => {
+      if (vista.territorios[destino].dueno === vista.yo) return false;
+      if (vista.territorios[origen].dueno !== vista.yo) return false;
+      const alcance = esperadoContra(vista, origen, destino)?.alcance;
+      return alcance === 'ya' || alcance === 'reclutando';
+    }),
+  );
 
 /** Territorio propio con enemigos al lado donde caben al menos 4 tropas nuevas. */
 export function frontera({ vista }: Persona): TerritorioId {
@@ -119,9 +144,9 @@ export async function comprobarEtiqueta(
   origen: TerritorioId,
   destino: TerritorioId,
 ): Promise<string> {
-  const { maximo } = motor.opcionesTerritorio(p.vista, p.jugadorId!, origen).atacar;
-  const previa = previaDe(p.vista, { origen, destino, tropas: maximo });
-  const etiqueta = p.territorio(destino).getByText(etiquetaEsperada(previa));
+  const { alcance, faltan, previa } = esperadoContra(p.vista, origen, destino)!;
+  const texto = alcance === 'reclutando' ? `Reclutando ${faltan}` : etiquetaEsperada(previa);
+  const etiqueta = p.territorio(destino).getByText(texto, { exact: true });
   await expect(
     etiqueta,
     `etiqueta de ${MAPA[destino].nombre} desde ${MAPA[origen].nombre}`,
@@ -131,17 +156,26 @@ export async function comprobarEtiqueta(
 
 /** Lo anunciado coincide con el motor y no lo desmiente lo que ha ocurrido. */
 export function comprobarAnuncio(
-  titular: string,
+  anuncio: string,
   destino: TerritorioId,
   previa: VistaPreviaCombate,
   { resultado }: InformeCombate,
 ): void {
-  expect(titular).toMatch(fraseEsperada(previa, destino));
-  const caso = `«${titular}» → ${resultado}`;
-  if (titular.startsWith('Conquistarás')) expect(resultado, caso).toBe('conquista');
-  if (titular.startsWith('Perderías')) expect(resultado, caso).toBe('derrota');
-  if (titular.startsWith('Vencerías')) expect(resultado, caso).toBe('victoriaSinOcupacion');
-  if (titular.startsWith('Podrías')) expect(resultado, caso).not.toBe('conquista');
+  const caso = `«${anuncio}» → ${resultado}`;
+  if (anuncio === 'sin conquistar') {
+    expect(previa.ocupacion).toBe('imposible');
+    expect(resultado, caso).not.toBe('conquista');
+    return;
+  }
+  if (anuncio.endsWith('% de conquistar')) {
+    expect(anuncio).toBe(`${porcentaje(previa)} % de conquistar`);
+    return;
+  }
+  expect(anuncio).toMatch(fraseEsperada(previa, destino));
+  if (anuncio.startsWith('Conquistarás')) expect(resultado, caso).toBe('conquista');
+  if (anuncio.startsWith('Perderías')) expect(resultado, caso).toBe('derrota');
+  if (anuncio.startsWith('Vencerías')) expect(resultado, caso).toBe('victoriaSinOcupacion');
+  if (anuncio.startsWith('Podrías')) expect(resultado, caso).not.toBe('conquista');
 }
 
 /** Lo que se lee sobre el mapa después de atacar. */

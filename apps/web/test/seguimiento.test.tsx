@@ -97,7 +97,7 @@ describe('resumen al empezar mi turno', () => {
     expect(resumen(ataque('j2', 'j1', 'ne-c', 'no-f'), empieza('j1'), orden)).toBeNull();
   });
 
-  it('no sustituye a la frase del paso y se quita al tocar un territorio', async () => {
+  it('no sustituye a la frase del turno y se quita al tocar un territorio', async () => {
     const { usuario } = mostrar({
       ...ESCENARIOS.miTurno,
       segundos: 86_400,
@@ -110,10 +110,10 @@ describe('resumen al empezar mi turno', () => {
     const visible = () =>
       screen.queryAllByText(TEXTO).filter((e) => !e.closest('button')).length > 0;
     expect(visible()).toBe(true);
-    expect(screen.getByRole('heading', { name: /^Puedes reclutar 7 tropas/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Puedes conquistar 4 territorios/ })).toBeTruthy();
     await usuario.click(territorio('Canadá Este'));
     expect(visible()).toBe(false);
-    await usuario.click(screen.getByRole('button', { name: 'Deshacer todo' }));
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar la tarjeta' }));
     expect(visible()).toBe(false);
   });
 });

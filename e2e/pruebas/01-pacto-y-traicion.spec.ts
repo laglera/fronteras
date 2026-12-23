@@ -66,18 +66,15 @@ test('cuatro participantes: pacto, traición y final', async ({ browser }) => {
   const atacarAlSocio = () =>
     test.step('atacar al socio está impedido', async () => {
       const { origen, destino } = fronteras(ana.vista, ana.jugadorId!, leo.jugadorId!)[0]!;
-      await ana.irAlPaso('Atacar');
       const suyos = TERRITORIO_IDS.filter((t) => ana.vista.territorios[t].dueno === leo.jugadorId);
       // Ni al empezar ni con el origen elegido brilla nada de Leo.
       expect((await ana.activos()).filter((t) => suyos.includes(t))).toEqual([]);
-      if ((await ana.activos()).includes(origen)) {
-        await ana.elegir(origen);
-        expect((await ana.activos()).filter((t) => suyos.includes(t))).toEqual([]);
-      }
+      await ana.elegir(origen);
+      expect((await ana.activos()).filter((t) => suyos.includes(t))).toEqual([]);
       await ana.elegir(destino);
-      await expect(ana.titular).toHaveText(MAPA[destino].nombre);
-      await expect(ana.barra).toContainText(TEXTOS.socio('Leo'));
-      await expect(ana.boton('Atacar')).toHaveCount(0);
+      await expect(ana.tarjeta).toHaveAccessibleName(`Órdenes en ${MAPA[destino].nombre}`);
+      await expect(ana.tarjeta).toContainText(TEXTOS.socio('Leo'));
+      await expect(ana.boton(/^Atacar|^Reclutar/)).toHaveCount(0);
       await ana.foto('ataque-al-socio-impedido');
 
       // Tampoco vale saltarse la interfaz.

@@ -67,7 +67,7 @@ describe('el aviso de una traición', () => {
     fireEvent.pointerDown(canada);
     fireEvent.pointerUp(canada);
     fireEvent.click(canada);
-    expect(territorio('Canadá Este').getAttribute('aria-label')).toContain('1 tropa marcada');
+    expect(screen.getByRole('region', { name: 'Órdenes en Canadá Este' })).toBeTruthy();
     pasar(200);
     expect(entero()).toBeNull();
     expect(tira()).toBeTruthy();

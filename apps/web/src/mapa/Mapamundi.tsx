@@ -14,9 +14,10 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
-import { usePantallaBaja, usePantallaEstrecha } from '../ganchos';
+import { useAlto, usePantallaBaja, usePantallaEstrecha } from '../ganchos';
 import { colorDe, jugadorDe, Simbolo, sobreColorDe } from '../jugadores';
 import { IconoAviso, IconoCapital, IconoMiZona, IconoMundo } from '../partida/Iconos';
 import { plural, tropas } from '../textos';
@@ -83,8 +84,6 @@ export interface ResultadoMapa {
 /** Detalles de los territorios que dependen del momento del turno. */
 export interface Notas {
   etiquetas?: ReadonlyMap<TerritorioId, EtiquetaMapa>;
-  /** Tropas marcadas y aún sin reclutar. */
-  refuerzos?: ReadonlyMap<TerritorioId, number>;
   /** Territorios con problemas y cuáles son. */
   alertas?: ReadonlyMap<TerritorioId, string>;
   /** Explicación junto a lo que hay que tocar. */
@@ -101,6 +100,11 @@ const ALTO_OBJETIVO = 40;
 /** En un móvil en horizontal, con el botón al lado. */
 const AVISO_BAJO = { ancho: 400, alto: 66 };
 const ANCHO_RESULTADO = 250;
+const ANCHO_TARJETA = 336;
+/** Hasta que se mide. */
+const ALTO_TARJETA = 230;
+/** La propuesta recibida, con el aire que la separa del borde. */
+const PROPUESTA = { ancho: 400, alto: 200 };
 const cajaResultado = ({ titulo }: ResultadoMapa) => ({
   ancho: ANCHO_RESULTADO,
   alto: 44 + 22 * Math.ceil((titulo.length * 9.4) / (ANCHO_RESULTADO - 24)),
@@ -115,15 +119,19 @@ interface Props {
   notas?: Notas;
   resultado?: ResultadoMapa | null;
   jugada?: Jugada | null;
+  /** Órdenes para un territorio, que se ponen a su lado. */
+  tarjeta?: { id: TerritorioId; contenido: ReactNode } | null;
   /** Píxeles que tapan las barras. */
   arriba?: number;
   abajo?: number;
   /** Alto de lo que flota pegado a la barra de arriba, además de ella. */
   sobre?: number;
+  /** Hay una propuesta de pacto en la esquina de arriba a la derecha. */
+  conPropuesta?: boolean;
   control?: Ref<ControlMapa>;
 }
 
-/** En una pantalla estrecha se empieza sobre los territorios propios. */
+/** En una pantalla estrecha se empieza sobre los territorios propios y los que se pueden tocar. */
 const encuadrePropio = (ids: readonly TerritorioId[], margen: Margen) => (zona: Zona) =>
   encuadrar(contorno(ids.map((id) => TERRITORIOS[id].etiqueta)), zona, margen, ESCALA_PROPIA);
 
@@ -140,6 +148,7 @@ const AIRE_ROTULO = { x: 56, arriba: 48, abajo: 46 };
 export function Mapamundi(props: Props) {
   const { vista, alElegir, seleccion = null, enfoque = SIN_ENFOQUE, jugada = null } = props;
   const { arriba = 0, abajo = 0, sobre = 0, notas = SIN_NOTAS, resultado = null } = props;
+  const { tarjeta = null, conPropuesta = false } = props;
   const marco = useRef<HTMLDivElement>(null);
   const capa = useRef<HTMLDivElement>(null);
   const imagen = useFondo('dia');
@@ -169,7 +178,7 @@ export function Mapamundi(props: Props) {
   const encuadreInicial = useMemo(
     () =>
       estrecha && alElegir && propios
-        ? encuadrePropio(propios.split(',') as TerritorioId[], margen)
+        ? encuadrePropio([...(propios.split(',') as TerritorioId[]), ...enfoque.activos], margen)
         : verMundo,
     // Solo cuenta lo que se tiene al abrir la partida: ganar terreno no mueve el mapa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -224,18 +233,16 @@ export function Mapamundi(props: Props) {
     },
     [cerca, fija],
   );
-  const { etiquetas, refuerzos } = notas;
+  const { etiquetas } = notas;
   const { activos } = enfoque;
   const avisoJunto = avisando && !avisoAbajo;
-  const colocando = resultado !== null || !!etiquetas?.size || avisoJunto;
+  const colocando = resultado !== null || !!etiquetas?.size || avisoJunto || tarjeta !== null;
   const escena = useMemo<Escena | null>(() => {
     if (!colocando) return null;
     const cajas = TERRITORIO_IDS.map((id) => {
       const { tropas: n, dueno } = vista.territorios[id];
       const capital = jugadorDe(vista, dueno)?.capital === id;
       const cajas = cajasDe(id, nivel, enPantalla(id), String(n).length, capital);
-      const refuerzo = refuerzos?.get(id);
-      if (refuerzo) cajas.pastilla.x2 += 24 + 9 * String(refuerzo).length;
       return [id, cajas] as const;
     });
     const { ancho, alto } = zona;
@@ -264,15 +271,15 @@ export function Mapamundi(props: Props) {
       ],
       marco: { x1: 6, x2: ancho - 6, y1: arriba + 6, y2: alto - abajo - 6 },
     };
-  }, [colocando, vista, refuerzos, nivel, enPantalla, zona, estrecha, abajo, arriba, sobre, cerca, conNombre]);
-  const { sitios, tapados } = useMemo(() => {
+  }, [colocando, vista, nivel, enPantalla, zona, estrecha, abajo, arriba, sobre, cerca, conNombre]);
+  const { sitios, tapados, ocupado } = useMemo(() => {
     const peticiones: Peticion[] = resultado
       ? [{ id: resultado.territorio, ...cajaResultado(resultado) }]
       : [...(etiquetas ?? [])]
           // La de un territorio que no se ve parecería de otro.
           .filter(([id]) => escena && chocan(escena.pastillas.get(id)!, escena.marco))
           .map(([id, { texto }]) => ({ id, ancho: anchoEtiqueta(texto), alto: ALTO_ETIQUETA }));
-    if (!peticiones.length || !escena) return { sitios: null, tapados: NINGUNO };
+    if (!peticiones.length || !escena) return { sitios: null, tapados: NINGUNO, ocupado: [] };
     const nombres = [...escena.nombres];
     const puestas = colocarEtiquetas(peticiones, {
       ...escena,
@@ -294,6 +301,7 @@ export function Mapamundi(props: Props) {
       tapados: new Set(
         nombres.filter(([, n]) => ocupado.some((o) => chocan(o, n))).map(([id]) => id),
       ),
+      ocupado,
     };
   }, [resultado, etiquetas, enfoque, escena, enPantalla]);
   const conObjetivo = notas.aviso?.objetivo !== undefined;
@@ -302,11 +310,30 @@ export function Mapamundi(props: Props) {
     return { ancho, alto: alto + (conObjetivo ? ALTO_OBJETIVO : 16) };
   }, [zona.alto, conObjetivo]);
   const sitioAviso = useMemo(() => {
-    const sitio = avisoJunto && escena ? colocarAviso(cajaAviso, [...activos], escena) : null;
+    // Sin nada que conquistar, se señala uno propio.
+    const cerca = activos.size ? [...activos] : (propios.split(',') as TerritorioId[]);
+    const sitio = avisoJunto && escena ? colocarAviso(cajaAviso, cerca, escena) : null;
     if (!sitio) return null;
     const [cx, cy] = enPantalla(sitio.id);
     return { id: sitio.id, sitio: [sitio.centro[0] - cx, sitio.centro[1] - cy] as Punto };
-  }, [avisoJunto, escena, activos, cajaAviso, enPantalla]);
+  }, [avisoJunto, escena, activos, propios, cajaAviso, enPantalla]);
+
+  const cajaTarjeta = useRef<HTMLDivElement>(null);
+  const altoTarjeta = useAlto(cajaTarjeta, ALTO_TARJETA, tarjeta !== null);
+  const tarjetaDe = tarjeta?.id ?? null;
+  const sitioTarjeta = useMemo(() => {
+    if (!tarjetaDe || !escena) return null;
+    // Lo que interviene en la orden no se tapa.
+    const evitar = TERRITORIO_IDS.filter((id) => destaca(enfoque, id));
+    const caja = { ancho: ANCHO_TARJETA, alto: altoTarjeta };
+    const botones = [...escena.botones, ...ocupado];
+    const { x2, y1 } = escena.marco;
+    if (conPropuesta) botones.push({ x1: x2 - PROPUESTA.ancho, x2, y1, y2: y1 + PROPUESTA.alto });
+    const sitio = colocarAviso(caja, [tarjetaDe], { ...escena, botones }, evitar);
+    if (!sitio) return null;
+    const [cx, cy] = enPantalla(tarjetaDe);
+    return [sitio.centro[0] - cx, sitio.centro[1] - cy] as Punto;
+  }, [tarjetaDe, escena, ocupado, conPropuesta, enfoque, altoTarjeta, enPantalla]);
 
   // Las zonas del mapa no se redibujan cada vez que cambia la función.
   const elegirRef = useRef(alElegir);
@@ -324,6 +351,7 @@ export function Mapamundi(props: Props) {
 
   const alPulsarTecla = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as Element).closest('.tarjeta')) return;
     if (e.key === '+' || e.key === '=') control.acercar(PASO_ZOOM);
     else if (e.key === '-') control.acercar(1 / PASO_ZOOM);
     else if (e.key === '0') control.verMundo();
@@ -460,6 +488,24 @@ export function Mapamundi(props: Props) {
             alEnfocar={() => control.asegurar([etiquetaDe(id, cerca)])}
           />
         ))}
+        {tarjeta && (
+          <div className="aviso-mapa z-6!" style={posicion(etiquetaDe(tarjeta.id, cerca))}>
+            {sitioTarjeta && (
+              <Union sitio={sitioTarjeta} ancho={ANCHO_TARJETA} alto={altoTarjeta} />
+            )}
+            <div
+              ref={cajaTarjeta}
+              className="flotante"
+              style={{
+                left: (sitioTarjeta?.[0] ?? 0) - ANCHO_TARJETA / 2,
+                top: (sitioTarjeta?.[1] ?? 0) - altoTarjeta / 2,
+                width: ANCHO_TARJETA,
+              }}
+            >
+              {tarjeta.contenido}
+            </div>
+          </div>
+        )}
         <div role="status">
           {notas.aviso && avisando && avisoAbajo && (
             <div className="aviso-pie surgir" style={{ bottom: abajo + FRANJA + 8 }}>
@@ -654,7 +700,6 @@ interface PropsRotulo {
 function Rotulo(p: PropsRotulo) {
   const { id, vista, cerca, sitio, resultado } = p;
   const etiqueta = p.notas.etiquetas?.get(id);
-  const refuerzo = p.notas.refuerzos?.get(id) ?? 0;
   const alerta = p.notas.alertas?.get(id);
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
@@ -674,7 +719,6 @@ function Rotulo(p: PropsRotulo) {
         {dueno && <Simbolo asiento={dueno.asiento} tamano={12} plano />}
         {t.tropas}
         {alerta && <IconoAviso className="alerta" />}
-        {refuerzo > 0 && <span className="refuerzo">+{refuerzo}</span>}
       </span>
       <span className="nombre">
         {cerca
@@ -731,7 +775,6 @@ function Rotulo(p: PropsRotulo) {
     tropas(t.tropas),
     t.agotadas > 0 && plural(t.agotadas, 'agotada', 'agotadas'),
     alerta && alerta.toLowerCase(),
-    refuerzo > 0 && plural(refuerzo, 'tropa marcada', 'tropas marcadas'),
     etiqueta && etiqueta.texto.toLowerCase(),
     p.activo && p.notas.activo,
   ];

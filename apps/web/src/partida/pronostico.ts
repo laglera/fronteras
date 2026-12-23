@@ -1,18 +1,13 @@
-import {
-  MAPA,
-  type TerritorioId,
-  type VistaPartida,
-  type VistaPreviaCombate,
-} from '@fronteras/shared';
+import { MAPA, type TerritorioId, type VistaPreviaCombate } from '@fronteras/shared';
 import type { EtiquetaMapa } from '../mapa/Capas';
-import type { Consultas } from '../motor/consultas';
 import { faltanTropas, pronombre, pronombreInicial } from '../textos';
+import type { Plan } from './ordenes';
 
 /** Desde este tanto por ciento. Más cerca de cara o cruz, «probable» engañaría. */
 const PROBABLE = 60;
 
 /** Mientras no sea seguro ni imposible, no se redondea hasta parecerlo. */
-const porcentaje = (p: VistaPreviaCombate) =>
+export const porcentaje = (p: VistaPreviaCombate) =>
   Math.min(99, Math.max(1, Math.round(p.probabilidadOcupacion * 100)));
 
 /** Resumen de un ataque con todas las tropas disponibles, para ponerlo sobre el mapa. */
@@ -29,29 +24,18 @@ export function etiquetaAtaque(p: VistaPreviaCombate, destino: TerritorioId): Et
   }
 }
 
-/** Etiqueta de cada objetivo posible desde un territorio. */
-export function etiquetasDesde(
-  consultas: Consultas,
-  vista: VistaPartida,
-  origen: TerritorioId,
-  tropas: number,
-  destinos: readonly TerritorioId[],
-): ReadonlyMap<TerritorioId, EtiquetaMapa> {
-  return new Map(
-    destinos.flatMap((destino) => {
-      const c = consultas.vistaPreviaCombate(vista, vista.yo, { origen, destino, tropas });
-      return c.ok ? [[destino, etiquetaAtaque(c.previa, destino)] as const] : [];
-    }),
+/** Qué pasaría con cada objetivo de un territorio, para ponerlo sobre el mapa. */
+export const etiquetasDe = (planes: readonly Plan[]): ReadonlyMap<TerritorioId, EtiquetaMapa> =>
+  new Map(
+    planes.map(({ destino, alcance, reclutar, seguras, libres, previa }) => [
+      destino,
+      alcance === 'reclutando'
+        ? { texto: `Reclutando ${reclutar}`, tono: 'medio' }
+        : previa
+          ? etiquetaAtaque(previa, destino)
+          : { texto: faltanTropas(seguras - libres), tono: 'malo' },
+    ]),
   );
-}
-
-/** Etiqueta de todo lo que se podría atacar desde un territorio con todas sus tropas libres. */
-export function objetivosDe(consultas: Consultas, vista: VistaPartida, origen: TerritorioId) {
-  const { atacar } = consultas.opcionesTerritorio(vista, vista.yo, origen);
-  if (atacar.motivo) return undefined;
-  const destinos = atacar.destinos.filter((d) => !d.motivo).map((d) => d.territorio);
-  return etiquetasDesde(consultas, vista, origen, atacar.maximo, destinos);
-}
 
 /** Lo que pasará si se confirma el ataque, en una frase. */
 export function fraseAtaque(p: VistaPreviaCombate, destino: TerritorioId): string {

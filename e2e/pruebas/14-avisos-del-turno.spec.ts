@@ -2,7 +2,7 @@ import { BALANCE, MAPA, TERRITORIO_IDS, VECINOS, type TerritorioId } from '@fron
 import { expect } from '@playwright/test';
 import { comprobarLimpieza, empezarPartida, fronteras } from '../ayudas/partida';
 import { alguienPuedeSeguir, MOVIL, Persona } from '../ayudas/persona';
-import { ataquesPosibles, hayEnemigosAlLado } from '../ayudas/pronostico';
+import { ataquesPosibles } from '../ayudas/pronostico';
 import { test } from '../ayudas/prueba';
 import { TEXTOS } from '../ayudas/textos';
 
@@ -18,7 +18,7 @@ async function empezarComoVecinos(personas: readonly [Persona, Persona], bots: n
   throw new Error('Ninguna sala ha sentado juntas a las dos personas.');
 }
 
-test('sin tropas para atacar, no se culpa a los pactos', async ({ browser }) => {
+test('sin tropas para atacar se dice, y a los socios solo se les nombra a ellos', async ({ browser }) => {
   test.setTimeout(300_000);
   const ana = await Persona.nueva(browser, 'Ana');
   const leo = await Persona.nueva(browser, 'Leo');
@@ -38,20 +38,29 @@ test('sin tropas para atacar, no se culpa a los pactos', async ({ browser }) => 
   }
   expect(ana.ataques.length).toBeGreaterThan(0);
 
-  // El caso delicado: un enemigo al lado de tropas agotadas, y tropas libres que no llegan a nadie.
   const { territorios } = ana.vista;
-  const libres = TERRITORIO_IDS.filter((id) => {
-    const { dueno, tropas, agotadas } = territorios[id];
-    return dueno === ana.jugadorId && tropas > 1 && tropas > agotadas;
-  });
-  expect(hayEnemigosAlLado(ana.vista)).toBe(true);
-  expect(fronteras(ana.vista, ana.jugadorId!, leo.jugadorId!).length).toBeGreaterThan(0);
-  expect(libres.length).toBeGreaterThan(0);
-  const deQuien = libres.flatMap((id) => VECINOS[id].map((v) => territorios[v].dueno));
-  expect(deQuien.every((d) => d === ana.jugadorId || d === leo.jugadorId)).toBe(true);
-  await expect(ana.titular).toHaveText(TEXTOS.sinTropasParaAtacar);
-  await expect(ana.page.getByText(TEXTOS.soloSocios)).toHaveCount(0);
+  const vecinos = TERRITORIO_IDS.filter(
+    (id) =>
+      territorios[id].dueno !== ana.jugadorId &&
+      VECINOS[id].some((v) => territorios[v].dueno === ana.jugadorId),
+  );
+  const deLeo = vecinos.filter((id) => territorios[id].dueno === leo.jugadorId);
+  expect(deLeo.length).toBeGreaterThan(0);
+  expect(vecinos.length).toBeGreaterThan(deLeo.length);
+  for (const id of vecinos) {
+    await ana.elegir(id);
+    await expect(ana.boton(/^Atacar con/)).toHaveCount(0);
+    if (deLeo.includes(id)) await expect(ana.frase).toContainText(TEXTOS.socio('Leo'));
+    else {
+      await expect(ana.tarjeta).not.toContainText(TEXTOS.socio('Leo'));
+      // O no hay con qué, o se puede con tropas nuevas.
+      await expect(ana.frase).toHaveText(
+        new RegExp(`${TEXTOS.sinTropasParaAtacar.source}|^Te faltan? \\d+ tropas?`),
+      );
+    }
+  }
   await ana.foto('motivo-sin-tropas-con-pacto');
+  await ana.cerrarTarjeta();
 
   await test.step('arriba se ve cuánto falta para ganar', async () => {
     const mios = TERRITORIO_IDS.filter((id) => territorios[id].dueno === ana.jugadorId).length;

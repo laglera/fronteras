@@ -1,15 +1,23 @@
 import { BALANCE } from '@fronteras/shared';
 import type { ReactNode } from 'react';
 import { IconoAviso, IconoCapital, IconoFronteraCerrada, IconoRuta } from './Iconos';
-import { NOMBRE_PASO, PASOS, type Paso } from './pasos';
 
-const { partida, turno, reclutar, poblacion } = BALANCE;
+const { partida, turno, reclutar, fortificar, poblacion } = BALANCE;
 
-const PASO: Record<Paso, string> = {
-  reclutar: `Toca tus territorios para sumar tropas. Cada una cuesta ${reclutar.oroPorTropa} de oro.`,
-  atacar: 'Toca un territorio tuyo y luego a quién atacas. El mapa te dice si lo conquistas.',
-  mover: 'Lleva tropas a tus fronteras. Las que mueves ya no hacen nada más en ese turno.',
-};
+const ORDENES = [
+  {
+    nombre: 'Atacar',
+    texto: 'toca un territorio ajeno. Verás si lo conquistas o cuántas tropas te faltan.',
+  },
+  {
+    nombre: 'Reclutar',
+    texto: `toca un territorio tuyo. Cada tropa cuesta ${reclutar.oroPorTropa} de oro y puede atacar en el mismo turno.`,
+  },
+  {
+    nombre: 'Mover',
+    texto: 'toca un territorio tuyo. Las tropas que mueves ya no hacen nada más en ese turno.',
+  },
+];
 
 const SIMBOLOS = [
   { nombre: 'Capital', icono: <IconoCapital /> },
@@ -28,22 +36,20 @@ export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
           <b>más puntos tras {partida.rondas} rondas</b>. Dan puntos tus territorios y su población.
         </p>
       </Apartado>
-      <Apartado titulo={`Tu turno: 3 pasos en ${turno.duracionMs / 1000} segundos`}>
-        <ol className="grid gap-2">
-          {PASOS.map((paso, i) => (
-            <li key={paso} className="flex gap-3">
-              <span
-                aria-hidden="true"
-                className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-white text-[15px] leading-none font-bold text-noche"
-              >
-                {i + 1}
-              </span>
-              <p>
-                <b>{NOMBRE_PASO[paso]}.</b> {PASO[paso]}
-              </p>
+      <Apartado titulo={`Tu turno: ${turno.duracionMs / 1000} segundos, en el orden que quieras`}>
+        <ul className="grid gap-2">
+          {ORDENES.map(({ nombre, texto }) => (
+            <li key={nombre}>
+              <b>{nombre}:</b> {texto}
             </li>
           ))}
-        </ol>
+        </ul>
+      </Apartado>
+      <Apartado titulo="Oro">
+        <p>
+          Tus territorios dan oro en cada turno, más cuanta más población y lealtad tienen. Sirve
+          para reclutar y para fortificar, que cuesta {fortificar.oroPorNivel}.
+        </p>
       </Apartado>
       <Apartado titulo="La regla que lo cambia todo">
         <p className="text-lg leading-6 font-bold">
@@ -65,7 +71,7 @@ export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
         </ul>
       </Apartado>
       <button type="button" className="boton boton-acero w-full" onClick={alRepetir}>
-        Repetir los avisos de cada paso
+        Repetir el aviso del primer turno
       </button>
     </div>
   );

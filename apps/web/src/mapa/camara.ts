@@ -170,8 +170,6 @@ export interface ControlMapa {
   asegurar: (puntos: readonly Punto[]) => void;
   /** Como `asegurar`, pero también se acerca si los puntos quedan muy juntos. */
   acercarse: (puntos: readonly Punto[]) => void;
-  /** Si los puntos ya están a la vista, o no podrían verse mejor. */
-  seVen: (puntos: readonly Punto[]) => boolean;
   /** Encuadra los puntos, aunque ya se vean. */
   centrar: (puntos: readonly Punto[]) => void;
   /** Hora del último gesto de la persona, para no moverle el mapa mientras lo usa. */
@@ -475,11 +473,6 @@ export function useCamara(
         alInicio.current = false;
         volar(destino);
       },
-      seVen: (puntos) =>
-        iguales(
-          asegurar(actual.current, puntos, zonaRef.current, margenRef.current),
-          actual.current,
-        ),
       centrar: (puntos) => {
         alInicio.current = false;
         volar(encuadrar(contorno(puntos), zonaRef.current, margenRef.current, ESCALA_PROPIA));

@@ -1,7 +1,6 @@
 import { motor } from '@fronteras/engine';
 import {
   BALANCE,
-  MAPA,
   TERRITORIO_IDS,
   type Accion,
   type EstadoPartida,
@@ -10,10 +9,9 @@ import {
 } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
-import { MOVIL, Persona } from '../ayudas/persona';
-import { ataquesPosibles, etiquetaEsperada, frontera } from '../ayudas/pronostico';
+import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
+import { porReclutar } from '../ayudas/pronostico';
 import { test } from '../ayudas/prueba';
-import { TEXTOS } from '../ayudas/textos';
 
 /** Cómo debe quedar la partida tras unas órdenes en las que no interviene el azar. */
 function segunElMotor(vista: VistaPartida, acciones: readonly Accion[]): VistaPartida {
@@ -29,93 +27,76 @@ function segunElMotor(vista: VistaPartida, acciones: readonly Accion[]): VistaPa
 const misTerritorios = (p: Persona) =>
   TERRITORIO_IDS.filter((id) => p.vista.territorios[id].dueno === p.jugadorId);
 
-const ordenes = (p: Persona, desde: number) => p.enviados.slice(desde).flatMap((m) => m.accion ?? []);
-
-test('lo marcado se recluta con una sola orden por territorio', async ({ browser }) => {
+test('se recluta en varios territorios y el oro baja lo justo', async ({ browser }) => {
   const ana = await Persona.nueva(browser, 'Ana');
   await empezarPartida([ana], 3);
   await ana.esperarTurno();
   const { capital, oro } = ana.jugador(ana.jugadorId!);
   const otro = misTerritorios(ana).find((id) => id !== capital)!;
+  const queda = (n: number) =>
+    expect(ana.barra).toContainText(`Tienes ${n} de oro: puedes reclutar ${porReclutar(ana.vista)} tropa`);
+  await queda(oro);
 
-  await test.step('se puede quitar y deshacer sin gastar nada', async () => {
-    const desde = ana.enviados.length;
-    await ana.marcar([
-      { territorio: otro, tropas: 1 },
-      { territorio: capital!, tropas: 3 },
-    ]);
-    await ana.pulsar(ana.boton(`Quitar una tropa de ${MAPA[capital!].nombre}`));
-    await ana.comprobarMarcadas(capital!, 2);
-    await expect(ana.boton('Reclutar 3 e ir a atacar')).toBeVisible();
-    await ana.pulsar(ana.boton('Deshacer todo'));
-    await expect(ana.mapa.getByRole('button', { name: /marcadas?/ })).toHaveCount(0);
-    await expect(ana.boton('Ir a atacar')).toBeVisible();
-    expect(ordenes(ana, desde)).toEqual([]);
-    expect(ana.jugador(ana.jugadorId!).oro).toBe(oro);
-  });
-
-  await test.step('el número de tropas posibles baja con cada toque y no pasa del oro', async () => {
-    const caben = Math.floor(oro / BALANCE.reclutar.oroPorTropa);
-    await expect(ana.titular).toHaveText(TEXTOS.quedanPorReclutar(caben));
-    await ana.tocarTerritorio(capital!);
-    await expect(ana.titular).toHaveText(TEXTOS.quedanPorReclutar(caben - 1));
-    await ana.pulsar(ana.boton('Deshacer todo'));
+  await test.step('elegir y cerrar no gasta nada', async () => {
+    await ana.elegir(capital!);
+    await ana.poner(3);
+    await ana.cerrarTarjeta();
+    expect(ana.enviados.flatMap((m) => m.accion ?? [])).toEqual([]);
   });
 
   const antes = ana.vista;
-  const desde = ana.enviados.length;
-  const marcas = [
-    { territorio: capital!, tropas: 4 },
-    { territorio: otro, tropas: 1 },
-  ];
-  await ana.marcar(marcas);
-  await ana.foto('tropas-marcadas');
-  const respuesta = ana.mensajes.length;
-  await ana.pulsarDeLaBarra('Reclutar 5 e ir a atacar');
-  await ana.esperarAplicadas(respuesta, 2);
-  await ana.comprobarPaso('Atacar');
-
-  const esperadas = marcas.map((m) => ({ tipo: 'reclutar', ...m }) as const);
-  expect(ordenes(ana, desde)).toEqual(esperadas);
-  const debida = segunElMotor(antes, esperadas);
+  const ordenes = [
+    { tipo: 'reclutar', territorio: capital!, tropas: 4 },
+    { tipo: 'reclutar', territorio: otro, tropas: 1 },
+  ] as const;
+  for (const orden of ordenes) await ana.ordenar(orden);
+  await ana.foto('tras-reclutar');
+  expect(ana.enviados.flatMap((m) => m.accion ?? [])).toEqual(ordenes);
+  const debida = segunElMotor(antes, ordenes);
   expect(ana.vista.jugadores).toEqual(debida.jugadores);
   expect(ana.vista.territorios).toEqual(debida.territorios);
-  expect(ana.jugador(ana.jugadorId!).oro).toBe(oro - 5 * BALANCE.reclutar.oroPorTropa);
+  await queda(oro - 5 * BALANCE.reclutar.oroPorTropa);
   comprobarLimpieza([ana]);
 });
 
-test('al reclutar se ve lo que las tropas marcadas permitirán atacar', async ({ browser }) => {
-  const ana = await Persona.nueva(browser, 'Ana');
-  await empezarPartida([ana], 3);
-  await ana.esperarTurno();
-  const origen = frontera(ana);
-  const { maximo } = motor.opcionesTerritorio(ana.vista, ana.jugadorId!, origen).reclutar;
-  const antes = ana.vista;
-
-  for (const tropas of [1, 2, 3, 4]) {
-    await ana.tocarTerritorio(origen);
-    await ana.comprobarMarcadas(origen, tropas);
-    await expect(ana.barra).toContainText(TEXTOS.marcadasDe(tropas, maximo));
-    const despues = segunElMotor(antes, [{ tipo: 'reclutar', territorio: origen, tropas }]);
-    // El oro de arriba ya descuenta lo marcado.
-    const { oro } = despues.jugadores.find((j) => j.id === despues.yo)!;
-    await expect(ana.page.locator('header')).toContainText(new RegExp(`Oro\\s*${oro}\\b`));
-    const objetivos = ataquesPosibles(despues).filter(
-      ({ accion, maximo }) => accion.origen === origen && accion.tropas === maximo,
-    );
-    expect(objetivos.length).toBeGreaterThan(0);
-    for (const { accion, previa } of objetivos) {
-      await expect(
-        ana.territorio(accion.destino).getByText(etiquetaEsperada(previa)),
-        `${MAPA[accion.destino].nombre} con ${tropas} marcadas`,
-      ).toBeVisible();
+for (const [aparato, opciones] of [
+  ['escritorio', ESCRITORIO],
+  ['móvil', MOVIL],
+] as const) {
+  test(`si faltan tropas, un solo botón las recluta y conquista, en ${aparato}`, async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const ana = await Persona.nueva(browser, 'Ana', opciones);
+    await empezarPartida([ana], 1);
+    // El primer turno puede ser el de quien empieza, que aún no ataca.
+    let destino: TerritorioId | undefined;
+    for (let turno = 0; turno < 4 && !destino; turno++) {
+      await ana.esperarTurno();
+      for (const id of await ana.activos()) {
+        await ana.elegir(id);
+        if (await ana.boton(/^Reclutar \d+ y atacar/).isVisible()) {
+          destino = id;
+          break;
+        }
+        await ana.cerrarTarjeta();
+      }
+      if (!destino) await ana.terminarTurno();
     }
-  }
-  await ana.foto('objetivos-al-reclutar');
-  comprobarLimpieza([ana]);
-});
+    expect(destino, 'se ha visto un ataque que pide reclutar').toBeDefined();
+    await ana.foto(`reclutar-y-atacar-${ana.movil ? 'movil' : 'escritorio'}`);
+    const desde = ana.mensajes.length;
+    const enviados = ana.enviados.length;
+    await ana.pulsarOrden(/^Reclutar \d+ y atacar/);
+    await ana.esperarAplicadas(desde, 2);
+    expect(ana.enviados.slice(enviados).map((m) => m.accion?.tipo)).toEqual(['reclutar', 'atacar']);
+    expect(ana.vista.territorios[destino!].dueno).toBe(ana.jugadorId);
+    await ana.comprobarResultado(ana.ultimoCombate(desde));
+    comprobarLimpieza([ana]);
+  });
+}
 
-test('se fortifica desde el paso de reclutar y su oro cuenta', async ({ browser }) => {
+test('fortificar gasta su oro y cuenta en lo que queda', async ({ browser }) => {
   const ana = await Persona.nueva(browser, 'Ana');
   await empezarPartida([ana], 3);
   await ana.esperarTurno();
@@ -127,74 +108,7 @@ test('se fortifica desde el paso de reclutar y su oro cuenta', async ({ browser 
   );
   // Con lo que queda se recluta lo que dice el motor, ni más ni menos.
   const { maximo } = motor.opcionesTerritorio(ana.vista, ana.jugadorId!, capital!).reclutar;
-  await ana.reclutar([{ territorio: capital!, tropas: maximo }]);
-  comprobarLimpieza([ana]);
-});
-
-test('al fortificar sin oro libre se quitan solo las tropas necesarias de ese territorio', async ({
-  browser,
-}) => {
-  const ana = await Persona.nueva(browser, 'Ana', MOVIL);
-  await empezarPartida([ana], 3);
-  await ana.esperarTurno();
-  const yo = ana.jugador(ana.jugadorId!);
-  const capital = yo.capital!;
-  const { oroPorTropa } = BALANCE.reclutar;
-  const { oroPorNivel } = BALANCE.fortificar;
-  const maximoDe = (id: TerritorioId) =>
-    motor.opcionesTerritorio(ana.vista, yo.id, id).reclutar.maximo;
-  // Se llena la capital y se gasta en otros lo justo para que no llegue el oro.
-  const enCapital = maximoDe(capital);
-  const [otro] = misTerritorios(ana).filter((id) => id !== capital && maximoDe(id) > 1);
-  let enOtro = 1;
-  const libre = () => yo.oro - (enCapital + enOtro) * oroPorTropa;
-  while (libre() >= oroPorNivel) enOtro++;
-  expect(enOtro, 'cabe en un solo territorio').toBeLessThanOrEqual(maximoDe(otro!));
-  const quita = Math.ceil((oroPorNivel - libre()) / oroPorTropa);
-  const { height } = (await ana.barra.boundingBox())!;
-  await ana.marcar([
-    { territorio: otro!, tropas: enOtro },
-    { territorio: capital, tropas: enCapital },
-  ]);
-  await ana.foto('fortificar-quitando-tropas');
-  expect((await ana.barra.boundingBox())!.height, 'la barra no crece').toBe(height);
-  await ana.pulsarDeLaBarra(
-    `Fortificar por ${oroPorNivel} de oro (quita ${quita} ${quita === 1 ? 'tropa' : 'tropas'})`,
-  );
-  await expect.poll(() => ana.vista.territorios[capital].fortificacion).toBe(1);
-  await ana.comprobarMarcadas(capital, enCapital - quita);
-  await ana.comprobarMarcadas(otro!, enOtro);
-  comprobarLimpieza([ana]);
-});
-
-test('las tropas marcadas se reclutan solas antes de que acabe el tiempo', async ({ browser }) => {
-  test.setTimeout(240_000);
-  const ana = await Persona.nueva(browser, 'Ana', MOVIL);
-  await empezarPartida([ana], 1);
-  await ana.esperarTurno();
-  const { capital } = ana.jugador(ana.jugadorId!);
-  const otro = misTerritorios(ana).find((id) => id !== capital)!;
-  const marcas = [
-    { territorio: capital!, tropas: 2 },
-    { territorio: otro, tropas: 1 },
-  ];
-  const { finTurnoMs } = ana.vistaActual!;
-  const enviados = ana.enviados.length;
-  const desde = ana.mensajes.length;
-  await ana.marcar(marcas);
-
-  const reclutado = () => ana.eventos(desde).filter((e) => e.tipo === 'reclutamiento');
-  await ana.esperar('que se recluten solas', () => reclutado().length === 2, 95_000);
-  const sobra = finTurnoMs! - Date.now();
-  console.log(`  reclutadas con ${(sobra / 1000).toFixed(1)} s por delante`);
-  expect(ana.leToca).toBe(true);
-  expect(ordenes(ana, enviados)).toEqual(marcas.map((m) => ({ tipo: 'reclutar', ...m })));
-  await expect(ana.barra.getByText(TEXTOS.reclutadasPorTiempo)).toBeVisible({ timeout: 1_500 });
-  await ana.foto('reclutadas-por-tiempo');
-
-  await ana.esperar('el fin del turno', () => !ana.leToca, 15_000);
-  const sucesos = ana.eventos(desde).filter((e) => 'jugadorId' in e && e.jugadorId === ana.jugadorId);
-  expect(sucesos.map((e) => e.tipo)).toEqual(['reclutamiento', 'reclutamiento', 'turnoTerminado']);
-  await expect(ana.barra.getByText(TEXTOS.sinReclutar)).toHaveCount(0);
+  await expect(ana.tarjeta.getByRole('spinbutton')).toHaveValue(String(maximo));
+  await ana.reclutar(capital!, maximo);
   comprobarLimpieza([ana]);
 });

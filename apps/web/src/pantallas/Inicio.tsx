@@ -1,7 +1,7 @@
 import { esquemaCodigo, LIMITES, NOMBRE_JUEGO, RUTAS } from '@fronteras/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { ComoSeJuega } from '../partida/ComoSeJuega';
-import { repetirAvisos } from '../partida/primeraVez';
+import { repetirAviso } from '../partida/primeraVez';
 import { guardarApodo, leerApodo } from '../red/almacen';
 import { crearPartida } from '../red/api';
 import { navegar, RUTA_ALEATORIA } from '../ruta';
@@ -66,12 +66,12 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
         <div className="mt-6 grid gap-3 estrecha:mt-4">
           <ComoSeJuega
             alRepetir={() => {
-              repetirAvisos();
+              repetirAviso();
               setRepetidos(true);
             }}
           />
           <p role="status" className="text-niebla empty:hidden">
-            {repetidos && 'Los verás en tu próximo turno.'}
+            {repetidos && 'Lo verás en tu próximo turno.'}
           </p>
           <button
             type="button"

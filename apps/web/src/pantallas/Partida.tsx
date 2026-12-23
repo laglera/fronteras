@@ -1,5 +1,5 @@
 import type { OperacionDiplomatica, TerritorioId, VistaPartida } from '@fronteras/shared';
-import { MAPA, TERRITORIO_IDS } from '@fronteras/shared';
+import { MAPA } from '@fronteras/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAlto, usePantallaEstrecha } from '../ganchos';
 import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
@@ -17,20 +17,23 @@ import {
 } from '../partida/Avisos';
 import { BarraInferior } from '../partida/BarraInferior';
 import { BarraSuperior } from '../partida/BarraSuperior';
-import { BarraTurno, Ficha } from '../partida/BarraTurno';
+import { BarraTurno } from '../partida/BarraTurno';
 import { ComoSeJuega } from '../partida/ComoSeJuega';
 import { Cronica } from '../partida/Cronica';
 import { Detalles } from '../partida/Detalles';
+import { Ficha } from '../partida/Ficha';
 import { enfoqueDe, significado } from '../partida/guia';
 import { Marcador } from '../partida/Marcador';
+import { planesDesde } from '../partida/ordenes';
 import { PanelLateral } from '../partida/PanelLateral';
 import { Pactos } from '../partida/Pactos';
 import { problemasPropios } from '../partida/problemas';
-import { etiquetasDesde, objetivosDe } from '../partida/pronostico';
-import { AVISOS, darPorVisto, repetirAvisos, useAvisoVisto } from '../partida/primeraVez';
+import { etiquetasDe } from '../partida/pronostico';
+import { AVISO, darPorVisto, repetirAviso, useAvisoVisto } from '../partida/primeraVez';
 import { PropuestaRecibida } from '../partida/Propuestas';
 import { IconoCronica } from '../partida/Iconos';
 import { jugadaDe, ordenesAjenas, resultadoDe, resumenDe } from '../partida/seguimiento';
+import { Tarjeta, territorioDe } from '../partida/Tarjeta';
 import { useTurno } from '../partida/useTurno';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { textoEvento } from '../textos';
@@ -63,15 +66,14 @@ export function Partida({ cliente, estado, vista }: Props) {
   const yo = jugadorDe(vista, vista.yo);
   const activo = jugadorDe(vista, vista.turno.jugadorId);
   const turno = useTurno(cliente, estado, vista);
-  const { mio, paso, foco, cantidad, elegir, retroceder } = turno;
-  const { origen, destino, mirado } = foco;
-  const elegido = mirado ?? destino ?? origen;
+  const { mio, orden, elegido, opciones, alcanzables, elegir, retroceder } = turno;
+  const enTarjeta = orden && territorioDe(orden);
   const [panel, setPanel] = useState<Panel | null>(null);
-  // La ficha es de lo que se estaba mirando: con otra orden, o sin nada elegido, se cierra.
-  const orden = `${paso}-${origen}-${destino}`;
-  const [ordenAnterior, setOrdenAnterior] = useState(orden);
-  if (ordenAnterior !== orden) setOrdenAnterior(orden);
-  if (panel === 'detalles' && (ordenAnterior !== orden || !elegido)) setPanel(null);
+  // Cambia con cada cosa que se elige. La ficha es de lo que se estaba mirando: entonces se cierra.
+  const momento = `${orden?.tipo}-${elegido}-${orden?.tipo === 'atacar' ? orden.plan.origen : ''}`;
+  const [momentoAnterior, setMomentoAnterior] = useState(momento);
+  if (momentoAnterior !== momento) setMomentoAnterior(momento);
+  if (panel === 'detalles' && (momentoAnterior !== momento || !elegido)) setPanel(null);
   const alternar = (p: Panel) => setPanel(panel === p ? null : p);
 
   /** Es mi turno, pero lo juega un bot. */
@@ -85,45 +87,40 @@ export function Partida({ cliente, estado, vista }: Props) {
 
   // ---------- Lo que se destaca en el mapa ----------
 
-  const { opciones, borrador, libres, maximo, prevista } = turno;
   const enfoque = useMemo(
-    () => enfoqueDe({ mio, paso, opciones, borrador, libres, foco: { origen, destino, mirado } }),
-    [mio, paso, opciones, borrador, libres, origen, destino, mirado],
+    () => enfoqueDe({ mio, orden, elegido, opciones, alcanzables }),
+    [mio, orden, elegido, opciones, alcanzables],
   );
-  // El aviso de la primera vez se va al hacer lo que dice; si se está mirando otra cosa, espera.
-  const avisoVisto = useAvisoVisto(paso);
+  // El aviso de la primera vez se va al hacer lo que dice, o al terminar el turno sin hacerlo.
+  const avisoVisto = useAvisoVisto();
   const avisado = mio && !avisoVisto;
-  const hecho = paso === 'reclutar' ? turno.marcadas > 0 : origen !== null || destino !== null;
-  const antes = useRef({ paso, avisado, hecho });
+  const antes = useRef({ avisado, mio });
   useEffect(() => {
     const previo = antes.current;
-    antes.current = { paso, avisado, hecho };
-    if (!mio || !previo.avisado) return;
-    // También cuenta como visto si se pasa al siguiente paso sin hacerlo.
-    if (previo.paso !== paso || (hecho && !previo.hecho)) darPorVisto(previo.paso);
-  }, [mio, paso, avisado, hecho]);
-  const conAviso = avisado && !hecho && !mirado && panel === null;
+    antes.current = { avisado, mio };
+    if (previo.avisado && (elegido || !mio)) darPorVisto();
+  }, [mio, avisado, elegido]);
+  const conAviso = avisado && !elegido && panel === null;
   const notas = useMemo<Notas>(
     () => ({
-      refuerzos: borrador,
-      alertas: problemasPropios(prevista),
-      aviso: conAviso ? { ...AVISOS[paso], alCerrar: () => darPorVisto(paso) } : undefined,
-      activo: significado({ paso, foco: { origen, destino, mirado } }),
+      alertas: problemasPropios(vista),
+      aviso: conAviso ? { ...AVISO, alCerrar: darPorVisto } : undefined,
+      activo: significado(orden),
       etiquetas:
-        mio && paso === 'atacar' && origen && !destino
-          ? etiquetasDesde(consultas, vista, origen, maximo, [...enfoque.activos])
-          : // Al reclutar ya se ve para qué servirán las tropas, contando las marcadas.
-            mio && paso === 'reclutar' && mirado && opciones.has(mirado)
-            ? objetivosDe(consultas, prevista, mirado)
-            : undefined,
+        orden?.tipo === 'propio'
+          ? etiquetasDe(planesDesde(consultas, vista, opciones, orden.id))
+          : undefined,
     }),
-    [borrador, prevista, opciones, vista, mio, paso, origen, destino, mirado, consultas, maximo, enfoque, conAviso],
+    [consultas, vista, opciones, orden, conAviso],
   );
+  const plan = orden?.tipo === 'atacar' ? orden.plan : null;
+  const cantidad = Math.max(1, turno.cantidad);
   const previa = useMemo(() => {
-    if (paso !== 'atacar' || !origen || !destino) return null;
+    if (!plan?.libres) return null;
+    const { origen, destino } = plan;
     const c = consultas.vistaPreviaCombate(vista, vista.yo, { origen, destino, tropas: cantidad });
     return c.ok ? c.previa : null;
-  }, [consultas, vista, paso, origen, destino, cantidad]);
+  }, [consultas, vista, plan, cantidad]);
 
   // ---------- Resultado de mi último ataque ----------
 
@@ -134,7 +131,7 @@ export function Partida({ cliente, estado, vista }: Props) {
   // De lo que hace el bot que juega por mí ya informa la barra.
   if (relevado && ultimoCombate && ultimoCombate.id > visto) setVisto(ultimoCombate.id);
   const combateNuevo =
-    mio && paso === 'atacar' && ultimoCombate && ultimoCombate.id > visto ? ultimoCombate : null;
+    mio && ultimoCombate && ultimoCombate.id > visto ? ultimoCombate : null;
   const resultado = useMemo(
     () =>
       combateNuevo?.evento.tipo === 'combate' ? resultadoDe(combateNuevo.evento.informe) : null,
@@ -159,7 +156,6 @@ export function Partida({ cliente, estado, vista }: Props) {
   // ---------- Lo que hacen los demás ----------
 
   const traicion = useTraicion(estado.cronica, vista);
-  const momento = `${paso}-${origen}-${destino}-${mirado}`;
   const { numero } = vista.turno;
   // Al empezar mi turno se cuenta lo que me ha pasado, hasta que toco algo.
   const resumenPosible = useMemo(
@@ -186,39 +182,34 @@ export function Partida({ cliente, estado, vista }: Props) {
     );
   }, [jugada]);
 
-  // En un móvil no cabe el mundo: al llegar mi turno, o al volver al primer paso, el mapa vuelve a
-  // mis territorios.
-  const vistaRef = useRef(vista);
+  // En un móvil no cabe el mundo: al llegar mi turno, el mapa vuelve a mis territorios y a los que
+  // puedo conquistar.
+  const paraEncuadrar = useRef<readonly TerritorioId[]>([]);
   useEffect(() => {
-    vistaRef.current = vista;
+    paraEncuadrar.current = [...opciones.keys(), ...alcanzables];
   });
-  const estaba = useRef({ mio, paso });
+  const eraMio = useRef(mio);
   useEffect(() => {
-    const previo = estaba.current;
-    estaba.current = { mio, paso };
-    if (!estrecha || !mio || !mapa.current) return;
-    const vuelve = previo.mio && previo.paso !== 'reclutar' && paso === 'reclutar';
-    if (previo.mio && !vuelve) return;
-    if (!vuelve && Date.now() - mapa.current.ultimoGesto() < RESPETO_GESTO_MS) return;
-    const { territorios, yo: jugadorId } = vistaRef.current;
-    const mios = TERRITORIO_IDS.filter((id) => territorios[id].dueno === jugadorId);
-    const puntos = mios.map((id) => TERRITORIOS[id].etiqueta);
-    if (puntos.length && !(vuelve && mapa.current.seVen(puntos))) mapa.current.centrar(puntos);
-  }, [mio, paso, estrecha]);
+    const era = eraMio.current;
+    eraMio.current = mio;
+    if (!estrecha || !mio || era || !mapa.current) return;
+    if (Date.now() - mapa.current.ultimoGesto() < RESPETO_GESTO_MS) return;
+    const ids = paraEncuadrar.current;
+    if (ids.length) mapa.current.centrar(ids.map((id) => TERRITORIOS[id].etiqueta));
+  }, [mio, estrecha]);
 
   // Lo que hay que mirar para seguir debe estar a la vista. Solo se comprueba al cambiar lo
   // elegido, para no llevarse el mapa de las manos de quien lo está moviendo.
   const aLaVista = useRef<readonly TerritorioId[]>([]);
   useEffect(() => {
     aLaVista.current = [
-      ...(paso === 'reclutar' || mirado ? [] : enfoque.activos),
-      // Lo que se toca al reclutar ya se ve, y se toca varias veces: el mapa se queda quieto.
-      ...[origen, destino, paso === 'reclutar' && mio ? null : mirado, resultado?.territorio].filter(
+      ...(orden ? enfoque.activos : []),
+      ...[enfoque.origen, enfoque.destino, enfoque.mirado, resultado?.territorio].filter(
         (id) => id != null,
       ),
     ];
   });
-  const ordenando = origen !== null || destino !== null;
+  const ordenando = orden !== null && orden.tipo !== 'ajeno';
   // Se mueve en el acto, junto con el cambio que lo pide: más tarde se movería bajo el dedo.
   useEffect(() => {
     const puntos = aLaVista.current.map((id) => TERRITORIOS[id].etiqueta);
@@ -236,7 +227,7 @@ export function Partida({ cliente, estado, vista }: Props) {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]'))
         return;
       if (panel) setPanel(null);
-      else if (!retroceder() && conAviso) darPorVisto(paso);
+      else if (!retroceder() && conAviso) darPorVisto();
     };
     window.addEventListener('keydown', alPulsar);
     return () => window.removeEventListener('keydown', alPulsar);
@@ -273,6 +264,16 @@ export function Partida({ cliente, estado, vista }: Props) {
       Más detalles
     </button>
   );
+  const tarjeta = orden && (
+    <Tarjeta
+      vista={vista}
+      turno={turno}
+      orden={orden}
+      detallesAbiertos={panel === 'detalles'}
+      alVerDetalles={() => alternar('detalles')}
+      alVerPactos={() => setPanel('pactos')}
+    />
+  );
   const botonPactos = (
     <button
       type="button"
@@ -294,7 +295,7 @@ export function Partida({ cliente, estado, vista }: Props) {
     <main className="relative h-dvh overflow-hidden">
       <BarraSuperior
         ref={cabecera}
-        vista={prevista}
+        vista={vista}
         sala={estado.sala}
         finTurnoMs={estado.finTurnoMs}
         desfaseMs={estado.desfaseMs}
@@ -307,7 +308,9 @@ export function Partida({ cliente, estado, vista }: Props) {
         notas={notas}
         resultado={resultado}
         jugada={jugada}
+        tarjeta={!estrecha && enTarjeta ? { id: enTarjeta, contenido: tarjeta } : null}
         sobre={sobre}
+        conPropuesta={!estrecha && recibidas > 0 && panel !== 'pactos'}
         alElegir={elegir}
         arriba={arriba}
         abajo={abajo}
@@ -394,31 +397,26 @@ export function Partida({ cliente, estado, vista }: Props) {
           textoRef={texto}
           vista={vista}
           turno={turno}
-          previa={previa}
           pactos={botonPactos}
-          masDetalles={masDetalles}
-          alVerPactos={() => setPanel('pactos')}
+          tarjeta={estrecha ? tarjeta : null}
         />
       ) : (
         <BarraInferior
           ref={pie}
           textoRef={texto}
           titulo={
-            mirado
-              ? MAPA[mirado].nombre
+            elegido
+              ? MAPA[elegido].nombre
               : ((ultimaAjena && textoEvento(ultimaAjena.evento, vista)) ??
                 (relevado ? 'Un bot juega tu turno' : `${activo?.apodo ?? 'Otra persona'} está pensando`))
           }
           detalle={
-            mirado ? (
-              <Ficha vista={vista} id={mirado} />
+            elegido ? (
+              <Ficha vista={vista} id={elegido} />
             ) : (
-              <span className={turno.nota ? 'text-ocaso' : ''}>
-                {turno.nota ??
-                  (relevado
-                    ? 'Pulsa «Volver a jugar» para seguir tú.'
-                    : 'Mientras tanto puedes mirar el mapa y negociar.')}
-              </span>
+              (relevado
+                ? 'Pulsa «Volver a jugar» para seguir tú.'
+                : 'Mientras tanto puedes mirar el mapa y negociar.')
             )
           }
           pasos={
@@ -430,7 +428,7 @@ export function Partida({ cliente, estado, vista }: Props) {
               {activo?.esBot && <EtiquetaBot />}
             </p>
           }
-          contexto={mirado && masDetalles}
+          contexto={elegido && masDetalles}
           pactos={botonPactos}
         />
       )}
@@ -456,13 +454,13 @@ export function Partida({ cliente, estado, vista }: Props) {
           {panel === 'ayuda' && (
             <ComoSeJuega
               alRepetir={() => {
-                repetirAvisos();
+                repetirAviso();
                 cerrarPanel();
               }}
             />
           )}
           {panel === 'detalles' && elegido && (
-            <Detalles vista={prevista} id={elegido} previa={previa} />
+            <Detalles vista={vista} id={elegido} previa={previa} />
           )}
         </PanelLateral>
       )}

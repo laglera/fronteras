@@ -204,23 +204,26 @@ const separacion = (a: Caja, b: Caja) =>
   );
 
 /**
- * Sitio para un aviso junto a alguno de los territorios que hay que tocar, sin tapar ninguno de
- * ellos. Devuelve también a cuál señala.
+ * Sitio para un aviso junto a alguno de los territorios `activos`, sin tapar ninguno de los que
+ * hay que ver. Devuelve también a cuál señala.
  */
 export function colocarAviso(
   tamano: Omit<Peticion, 'id'>,
   activos: readonly TerritorioId[],
   { pastillas, nombres, botones, marco }: Escena,
+  evitar: readonly TerritorioId[] = activos,
 ): { id: TerritorioId; centro: Punto } | null {
   const area = tamano.ancho * tamano.alto;
-  const dentro = activos.filter((id) => solape(pastillas.get(id)!, marco) > 0);
+  const seVe = (id: TerritorioId) => solape(pastillas.get(id)!, marco) > 0;
+  const dentro = activos.filter(seVe);
+  const aLaVista = evitar.filter(seVe);
   const [mx, my] = [tamano.ancho / 2, tamano.alto / 2];
   let mejor: { id: TerritorioId; centro: Punto; coste: number } | null = null;
   for (let y = marco.y1 + my; y <= marco.y2 - my; y += REJILLA)
     for (let x = marco.x1 + mx; x <= marco.x2 - mx; x += REJILLA) {
       const caja = cajaDe(tamano, [x, y]);
       const partes = (cajas: Iterable<Caja>) => [...cajas].map((otra) => solape(caja, otra) / area);
-      const tapados = partes(dentro.map((id) => pastillas.get(id)!)).filter((parte) => parte > 0);
+      const tapados = partes(aLaVista.map((id) => pastillas.get(id)!)).filter((parte) => parte > 0);
       const coste =
         60 * tapados.length +
         tapar(partes(botones)) +

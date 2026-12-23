@@ -1,15 +1,30 @@
 import { motor } from '@fronteras/engine';
-import { MAPA, TERRITORIO_IDS, type VistaPartida } from '@fronteras/shared';
+import { MAPA, TERRITORIO_IDS, VECINOS, type VistaPartida } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import { comprobarLimpieza, empezarPartida, jugarTurno } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
-import { ataquesPosibles, comprobarEtiqueta, fraseEsperada, frontera } from '../ayudas/pronostico';
+import {
+  ataquesPosibles,
+  comprobarEtiqueta,
+  conquistables,
+  esperadoContra,
+  fraseEsperada,
+  frontera,
+  type Ataque,
+} from '../ayudas/pronostico';
 import { test } from '../ayudas/prueba';
+
+/** Si la tarjeta deja elegir cuántas tropas se envían: solo cuando puede servir de algo. */
+const seElige = (vista: VistaPartida, { origen, destino }: Ataque) =>
+  ['ya', 'suerte'].includes(esperadoContra(vista, origen, destino)!.alcance);
 
 /** Gana seguro y, aun así, no puede quedarse el territorio. */
 const sinOcupacion = (vista: VistaPartida) =>
   ataquesPosibles(vista).find(
-    (a) => a.previa.victoria === 'segura' && a.previa.ocupacion === 'imposible',
+    (a) =>
+      a.previa.victoria === 'segura' &&
+      a.previa.ocupacion === 'imposible' &&
+      seElige(vista, a.accion),
   );
 
 /** Ataque que pierde pero deja al defensor sin apenas tropas, para que el siguiente gane. */
@@ -23,24 +38,29 @@ const desgaste = (vista: VistaPartida) =>
 
 /** Toca cada territorio que brilla y compara con el motor todas las etiquetas que salen. */
 async function compararEtiquetas(p: Persona, vistas: Set<string>): Promise<void> {
-  await p.irAlPaso('Atacar');
   const posibles = ataquesPosibles(p.vista);
   const origenes = TERRITORIO_IDS.filter((id) => posibles.some((a) => a.accion.origen === id));
-  expect(await p.activos()).toEqual(origenes);
+  // Sin nada elegido brilla lo que se puede conquistar, y no brilla nada más.
+  const brillan = await p.activos();
+  expect(brillan).toEqual(expect.arrayContaining(conquistables(p.vista)));
+  for (const id of brillan.filter((b) => !conquistables(p.vista).includes(b))) {
+    // Las tropas nuevas también pueden atacar desde donde no quedaban libres.
+    const cerca = VECINOS[id].filter((v) => p.vista.territorios[v].dueno === p.jugadorId);
+    expect(cerca.some((v) => !origenes.includes(v)), `${MAPA[id].nombre} brilla sin motivo`).toBe(true);
+  }
   for (const origen of origenes) {
     await p.elegir(origen);
-    await expect(p.titular).toHaveText(`Elige a quién atacas desde ${MAPA[origen].nombre}.`);
     const destinos = TERRITORIO_IDS.filter((id) =>
       posibles.some((a) => a.accion.origen === origen && a.accion.destino === id),
     );
-    expect(await p.activos()).toEqual(destinos);
+    expect(await p.activos()).toEqual(expect.arrayContaining(destinos));
     for (const destino of destinos) {
       const etiqueta = await comprobarEtiqueta(p, origen, destino);
       vistas.add(etiqueta.replace(/[\d\s%,]+/g, ' ').trim());
       expect(await p.puntoDe(destino), `${MAPA[destino].nombre} se puede tocar`).not.toBeNull();
     }
     await p.foto(`etiquetas-${p.movil ? 'movil' : 'escritorio'}-${origen}`);
-    await p.pulsar(p.boton('Cancelar'));
+    await p.cerrarTarjeta();
   }
 }
 
@@ -77,11 +97,11 @@ test('se distingue vencer de conquistar y se acierta', async ({ browser }) => {
         const claro = sinOcupacion(ana.vista);
         if (claro) {
           const { accion, previa } = claro;
-          await ana.preparar(accion);
-          await expect(ana.titular).toHaveText(/^Vencerías, pero te faltan? \d+ tropas? para quedárte/);
+          await ana.prepararAtaque(accion);
+          await expect(ana.frase).toContainText(/^Vencerías, pero te faltan? \d+ tropas? para quedárte/);
           await ana.foto('vencer-sin-conquistar');
           // La cuenta completa queda a un toque.
-          await ana.pulsar(ana.boton('Más detalles'));
+          await ana.pulsar(ana.boton('Detalles'));
           const detalles = ana.panel(MAPA[accion.destino].nombre);
           await expect(detalles.getByRole('heading', { name: 'Cálculo del ataque' })).toBeVisible();
           await expect(detalles).toContainText(`Guarnición que exige${previa.guarnicionNecesaria}`);
@@ -90,9 +110,6 @@ test('se distingue vencer de conquistar y se acierta', async ({ browser }) => {
           );
           await ana.foto('calculo-del-ataque');
           await ana.cerrarPanel(MAPA[accion.destino].nombre);
-          await ana.pulsar(ana.boton('Cancelar'));
-          await ana.pulsar(ana.boton('Cancelar'));
-
           await ana.ordenar(accion);
           await ana.foto('vencer-sin-conquistar-resultado');
           expect(ana.ataques.at(-1)!.informe.resultado).toBe('victoriaSinOcupacion');
@@ -117,42 +134,38 @@ test('la frase sigue a la cantidad y el resultado no hay que cerrarlo', async ({
   await empezarPartida([ana], 3);
   await ana.esperarTurno();
   const origen = frontera(ana);
-  await ana.reclutar([{ territorio: origen, tropas: 4 }]);
+  await ana.reclutar(origen, 4);
 
-  const posibles = ataquesPosibles(ana.vista).filter((a) => a.accion.origen === origen);
+  const posibles = ataquesPosibles(ana.vista).filter((a) => seElige(ana.vista, a.accion));
+  expect(posibles.length, 'hay un ataque en el que elegir la cantidad').toBeGreaterThan(0);
   const { accion } = posibles.at(-1)!;
   await test.step('cada cantidad tiene su pronóstico', async () => {
-    await ana.preparar(accion);
-    for (const { accion: a, previa } of posibles.filter((x) => x.accion.destino === accion.destino)) {
+    await ana.prepararAtaque(accion);
+    for (const { accion: a, previa } of posibles.filter(
+      (x) => x.accion.destino === accion.destino && x.accion.origen === accion.origen,
+    )) {
       await ana.poner(a.tropas);
-      await expect(ana.titular).toHaveText(fraseEsperada(previa, a.destino));
+      await expect
+        .poll(async () => (await ana.frase.innerText()).split('\n')[0])
+        .toMatch(fraseEsperada(previa, a.destino));
     }
   });
 
+  const resultado = ana.mapa.getByText(/^(Has conquistado|Has vencido|Te han rechazado)/);
   await test.step('el resultado se va con el siguiente toque, que ya cuenta', async () => {
-    await ana.pulsar(ana.boton('Cancelar'));
-    await ana.pulsar(ana.boton('Cancelar'));
-    await ana.ordenar({ ...accion, tropas: 1 });
+    await ana.atacar({ ...accion, tropas: 1 });
     await ana.foto('resultado-en-el-mapa');
-    const { informe } = ana.ataques.at(-1)!;
-    const resultado = ana.mapa.getByText(/^(Has conquistado|Has vencido|Te han rechazado)/);
     await expect(resultado).toBeVisible();
-    await expect(ana.titular).toHaveText('Elige desde dónde atacas.');
     // El toque que lo cierra no puede ser el final de un doble clic.
     await ana.page.waitForTimeout(650);
     await ana.elegir(accion.origen);
-    await expect(ana.titular).toHaveText(`Elige a quién atacas desde ${MAPA[accion.origen].nombre}.`);
+    await expect(ana.tarjeta).toBeVisible();
     await expect(resultado).toHaveCount(0);
-    expect(informe.origen).toBe(accion.origen);
   });
 
   await test.step('y si no se toca nada, se va solo', async () => {
-    await ana.pulsar(ana.boton('Cancelar'));
-    await ana.ordenar({ ...accion, tropas: 1 });
-    await expect(ana.mapa.getByText(/^(Has conquistado|Has vencido|Te han rechazado)/)).toHaveCount(0, {
-      timeout: 9_000,
-    });
-    await expect(ana.titular).toHaveText('Elige desde dónde atacas.');
+    await ana.atacar({ ...accion, tropas: 1 });
+    await expect(resultado).toHaveCount(0, { timeout: 9_000 });
   });
   comprobarLimpieza([ana]);
 });

@@ -35,13 +35,14 @@ test('perder la conexión en pleno turno no hace perder el sitio', async ({ brow
   const turno = ana.vista.turno.numero;
   const aviso = ana.page.getByText('Sin conexión. Volviendo a entrar…');
   const { capital } = ana.jugador(ana.jugadorId!);
-  await ana.marcar([{ territorio: capital!, tropas: 2 }]);
+  await ana.elegir(capital!);
+  await ana.poner(2);
 
   await ana.page.context().setOffline(true);
   await expect(aviso).toBeVisible({ timeout: 2_000 });
   await ana.foto('sin-conexion');
-  await expect(ana.boton('Reclutar 2 e ir a atacar')).toBeDisabled();
-  await expect(ana.boton('Reclutar y terminar')).toBeDisabled();
+  await expect(ana.boton(/^Reclutar 2 /)).toBeDisabled();
+  await expect(ana.boton('Terminar turno')).toBeDisabled();
 
   const desde = ana.mensajes.length;
   await ana.page.context().setOffline(false);
@@ -49,11 +50,10 @@ test('perder la conexión en pleno turno no hace perder el sitio', async ({ brow
   await expect(aviso).toHaveCount(0);
   expect(ana.jugadorId).toBe(yo);
   expect(ana.vista.turno.numero).toBe(turno);
-  // Lo marcado antes del corte sigue ahí y se recluta una sola vez.
-  await ana.comprobarMarcadas(capital!, 2);
+  // Lo que se preparaba antes del corte sigue ahí y se recluta una sola vez.
   const enviados = ana.enviados.length;
   const respuesta = ana.mensajes.length;
-  await ana.pulsarDeLaBarra('Reclutar 2 e ir a atacar');
+  await ana.pulsarOrden(/^Reclutar 2 /);
   await ana.esperarAplicadas(respuesta);
   expect(ana.enviados.slice(enviados).map((m) => m.accion)).toEqual([
     { tipo: 'reclutar', territorio: capital, tropas: 2 },

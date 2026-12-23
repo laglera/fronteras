@@ -333,18 +333,6 @@
   width: 21px !important;
   height: auto;
 }
-.rotulo .refuerzo {
-  position: absolute;
-  left: calc(100% - 1px);
-  height: 24px;
-  padding: 0 7px;
-  border: 2px solid var(--color-noche);
-  border-radius: 12px;
-  background: #fff;
-  color: var(--color-noche);
-  font-size: 17px;
-  line-height: 20px;
-}
 /* Une una etiqueta con su pastilla. Va por debajo de las dos. */
 .union {
   position: absolute;
@@ -398,10 +386,32 @@
   color: var(--color-noche);
   box-shadow: 0 0 0 2px var(--color-noche);
 }
-.aviso-mapa .boton {
+.aviso-mapa .cuadro .boton {
   align-self: flex-start;
   color: #fff;
   pointer-events: auto;
+}
+/* Órdenes para el territorio tocado: junto a él o, en un móvil, en el sitio de la barra. */
+.tarjeta {
+  @apply flex flex-col gap-2 text-white focus:shadow-none focus:outline-none estrecha:gap-1.5;
+}
+.tarjeta .frase {
+  @apply text-[17px] leading-5.5 font-bold estrecha:text-base estrecha:leading-5;
+}
+.tarjeta .fila {
+  @apply flex flex-wrap items-stretch gap-2 estrecha:gap-1.5;
+}
+.flotante {
+  position: absolute;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-noche);
+  box-shadow: 0 0 0 2px #fff;
+  pointer-events: auto;
+  cursor: default;
+}
+.barra-tarjeta {
+  padding: 0.5rem 0.75rem max(0.625rem, env(safe-area-inset-bottom));
 }
 @media (max-height: 500px) {
   .aviso-mapa .cuadro {
@@ -409,8 +419,30 @@
     align-items: center;
     gap: 12px;
   }
-  .aviso-mapa .boton {
+  .aviso-mapa .cuadro .boton {
     align-self: center;
+  }
+  /* A la izquierda lo que se dice; a la derecha lo que se puede hacer. */
+  .barra-tarjeta .tarjeta {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    align-items: start;
+    column-gap: 16px;
+  }
+  .barra-tarjeta .fila {
+    grid-column: 2;
+    align-items: center;
+  }
+  .barra-tarjeta :is(header, .frase, .dato) {
+    grid-column: 1;
+  }
+  .barra-tarjeta .fila:nth-of-type(1),
+  .barra-tarjeta header {
+    grid-row: 1;
+  }
+  .barra-tarjeta .fila:nth-of-type(2),
+  .barra-tarjeta .frase {
+    grid-row: 2;
   }
 }
 .rotulo .etiqueta,

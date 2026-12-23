@@ -1,3 +1,4 @@
+import { TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import {
   comprobarFinales,
@@ -30,21 +31,20 @@ test('dos personas: sin pactos y hasta el final', async ({ browser }) => {
   await test.step('quien empieza no puede atacar en la primera ronda', async () => {
     const primero = personas.find((p) => p.leToca)!;
     const motivo = TEXTOS.sinAtaqueEnLaPrimeraRonda;
-    const { capital } = primero.jugador(primero.jugadorId!);
-    await primero.marcar([{ territorio: capital!, tropas: 1 }]);
-    const desde = primero.mensajes.length;
-    await primero.pulsarDeLaBarra('Reclutar 1 e ir a atacar');
-    await primero.esperarAplicadas(desde);
-    // El paso se salta y se dice por qué.
-    await primero.comprobarPaso('Mover');
-    await expect(primero.barra.getByText(motivo)).toBeVisible();
-    await primero.foto('primera-ronda-sin-ataque');
-    // Volver a él tampoco lleva a un callejón sin explicación.
-    await primero.irAlPaso('Atacar');
     await expect(primero.titular).toHaveText(motivo);
     expect(await primero.activos()).toEqual([]);
-    await primero.irAlPaso('Mover');
-    expect((await primero.activos()).length).toBeGreaterThan(0);
+    // Aun así se puede reclutar, y al tocar a un vecino se explica por qué no se ataca.
+    const { capital } = primero.jugador(primero.jugadorId!);
+    await primero.reclutar(capital!, 1);
+    const vecino = TERRITORIO_IDS.find(
+      (id) =>
+        primero.vista.territorios[id].dueno !== primero.jugadorId &&
+        VECINOS[id].some((v) => primero.vista.territorios[v].dueno === primero.jugadorId),
+    )!;
+    await primero.elegir(vecino);
+    await expect(primero.frase).toHaveText(motivo);
+    await expect(primero.boton(/^Atacar|y atacar/)).toHaveCount(0);
+    await primero.foto('primera-ronda-sin-ataque');
   });
 
   await jugarHastaElFinal(personas, { ordenesDespues: 5 });

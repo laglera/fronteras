@@ -8,16 +8,9 @@ import { BALANCE } from '@fronteras/shared';
 export const TEXTOS = {
   socio: (apodo: string) => new RegExp(`pacto con ${apodo}`, 'i'),
   sinAtaqueEnLaPrimeraRonda: /quien empieza no puede atacar en la primera ronda/i,
-  /** Solo es verdad si no hay al lado nadie más a quien atacar. */
-  soloSocios: /solo tienes al lado territorios de tus socios/i,
   /** Hay enemigos al lado, pero no con qué atacarlos. */
-  sinTropasParaAtacar: /ya han actuado|no llegan a ningún enemigo|muy pocas tropas junto a enemigos/i,
+  sinTropasParaAtacar: /al lado, pero sin tropas libres para atacar(la|lo|los)\.$/,
   resumen: /Desde tu turno anterior/,
-  marcadasDe: (n: number, tope: number) => `+${n} de ${tope} posibles`,
-  reclutadasPorTiempo: /se han reclutado solas las tropas marcadas/i,
-  /** Lo que se dice si el turno acaba y quedaban tropas marcadas. */
-  sinReclutar: /sin reclutar/i,
-  quedanPorReclutar: (n: number) => new RegExp(`^Puedes reclutar ${n} tropas?\\b`),
   /** Lo imprescindible de «Cómo se juega». */
   reglas: [
     new RegExp(`${BALANCE.partida.territoriosParaGanar} territorios`),

@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from 'react';
 interface Props {
   ref: Ref<HTMLElement>;
   textoRef: Ref<HTMLDivElement>;
-  /** En qué paso se está; no lo hay en el turno de otro. */
+  /** De quién es el turno. */
   pasos?: ReactNode;
   titulo: ReactNode;
   detalle?: ReactNode;
@@ -12,16 +12,26 @@ interface Props {
   principal?: ReactNode;
   secundario?: ReactNode;
   pactos: ReactNode;
+  /** Si la hay, ocupa el sitio de todo lo demás. */
+  tarjeta?: ReactNode;
 }
 
 /** Qué se espera de quien juega y con qué se confirma. Las órdenes se dan en el mapa. */
-export function BarraInferior(p: Props) {
+export function BarraInferior({ ref, tarjeta, ...p }: Props) {
   return (
     <section
-      ref={p.ref}
+      ref={ref}
       aria-label="Órdenes y situación"
-      className="barra absolute inset-x-0 bottom-0 z-20 bg-noche estrecha:rounded-t-2xl"
+      className={`${tarjeta ? 'barra-tarjeta' : 'barra'} absolute inset-x-0 bottom-0 z-20 bg-noche estrecha:rounded-t-2xl`}
     >
+      {tarjeta || <Contenido {...p} />}
+    </section>
+  );
+}
+
+function Contenido(p: Omit<Props, 'ref' | 'tarjeta'>) {
+  return (
+    <>
       <div className="self-center [grid-area:pasos]">{p.pasos}</div>
       <div
         ref={p.textoRef}
@@ -50,6 +60,6 @@ export function BarraInferior(p: Props) {
       <div className="grid [grid-area:principal]">{p.principal}</div>
       <div className="grid [grid-area:pactos]">{p.pactos}</div>
       <div className="grid [grid-area:secundario]">{p.secundario}</div>
-    </section>
+    </>
   );
 }

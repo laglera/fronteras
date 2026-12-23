@@ -27,11 +27,16 @@ export const usePantallaEstrecha = () => useCondicion(CONSULTA_ESTRECHA);
 export const usePantallaBaja = () => useCondicion(CONSULTA_BAJA);
 
 /** Alto en píxeles de un elemento, al día aunque cambie su contenido. */
-export function useAlto(ref: RefObject<HTMLElement | null>, inicial: number): number {
+export function useAlto(
+  ref: RefObject<HTMLElement | null>,
+  inicial: number,
+  /** Si el elemento aparece y desaparece, si está ahora. */
+  presente = true,
+): number {
   const [alto, setAlto] = useState(inicial);
   useLayoutEffect(() => {
     const elemento = ref.current;
-    if (!elemento) return;
+    if (!elemento || !presente) return;
     const medir = () => {
       const { height } = elemento.getBoundingClientRect();
       if (height) setAlto(Math.round(height));
@@ -41,7 +46,7 @@ export function useAlto(ref: RefObject<HTMLElement | null>, inicial: number): nu
     const observador = new ResizeObserver(medir);
     observador.observe(elemento);
     return () => observador.disconnect();
-  }, [ref]);
+  }, [ref, presente]);
   return alto;
 }
 
