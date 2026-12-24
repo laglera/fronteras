@@ -1,17 +1,17 @@
 import { parseArgs } from 'node:util';
 import {
   BALANCE,
-  CUADRANTES_POR_JUGADORES,
+  SALIDAS_POR_JUGADORES,
   TERRITORIO_IDS,
   esquemaAccion,
   esquemaEstado,
   esquemaOperacion,
   esquemaVista,
   type Accion,
-  type Cuadrante,
   type EstadoPartida,
   type JugadorId,
   type ParticipanteInicial,
+  type SalidaId,
 } from '@fronteras/shared';
 import { motor } from '../src/index';
 import { crearPartidaEn } from '../src/partida';
@@ -36,7 +36,10 @@ function comprobarEstado(estado: EstadoPartida): void {
     comprobar(t.tropas >= 1, `${id}: se ha quedado sin tropas`);
   }
   for (const j of estado.jugadores) {
-    comprobar(Number.isInteger(j.tropasNuevas) && j.tropasNuevas >= 0, `${j.id}: ${j.tropasNuevas} tropas nuevas`);
+    comprobar(
+      Number.isInteger(j.tropasNuevas) && j.tropasNuevas >= 0,
+      `${j.id}: ${j.tropasNuevas} tropas nuevas`,
+    );
     const propios = TERRITORIO_IDS.filter((id) => estado.territorios[id].dueno === j.id).length;
     comprobar(j.eliminado === (propios === 0), `${j.id}: eliminado no cuadra con el mapa`);
   }
@@ -139,13 +142,13 @@ function negociar(inicial: EstadoPartida, medidas: Medidas): EstadoPartida {
 
 function jugar(
   semilla: number,
-  cuadrantes: readonly Cuadrante[],
+  salidas: readonly SalidaId[],
 ): { final: EstadoPartida; medidas: Medidas } {
-  const participantes = Array.from({ length: cuadrantes.length }, (_, i): ParticipanteInicial => {
+  const participantes = Array.from({ length: salidas.length }, (_, i): ParticipanteInicial => {
     const id: JugadorId = `j${i + 1}`;
     return { id, apodo: `Bot ${i + 1}`, esBot: true };
   });
-  let { estado } = crearPartidaEn(cuadrantes, { semilla, participantes });
+  let { estado } = crearPartidaEn(salidas, { semilla, participantes });
   let turno = 0;
   let accionesDelTurno = 0;
   const medidas: Medidas = { alianzas: 0, conquistas: [], lideres: [] };
@@ -189,8 +192,8 @@ const porcentaje = (parte: number, total: number) =>
   total === 0 ? '–' : `${((100 * parte) / total).toFixed(1)} %`;
 
 function simular(numJugadores: 2 | 4, partidas: number): void {
-  const reparto = CUADRANTES_POR_JUGADORES[numJugadores];
-  /** Partidas ganadas desde cada asiento, que siempre sale del mismo cuadrante. */
+  const reparto = SALIDAS_POR_JUGADORES[numJugadores];
+  /** Partidas ganadas desde cada asiento, que siempre sale de la misma parte del mapa. */
   const ganadas = reparto.map(() => 0);
   const motivos = new Map<string, number>();
   let alianzas = 0;
@@ -226,9 +229,9 @@ function simular(numJugadores: 2 | 4, partidas: number): void {
   console.log(
     `\n${numJugadores} jugadores · ${partidas} partidas · victorias (margen ±${margen.toFixed(1)})`,
   );
-  for (const [asiento, cuadrante] of reparto.entries()) {
+  for (const [asiento, salida] of reparto.entries()) {
     const parte = porcentaje(ganadas[asiento] ?? 0, partidas);
-    console.log(`  Asiento ${asiento + 1} (${cuadrante}): ${parte.padStart(6)}`);
+    console.log(`  Asiento ${asiento + 1} (${salida}): ${parte.padStart(6)}`);
   }
   console.log(`  Empates: ${porcentaje(empates, partidas)}`);
   console.log(`  Duración media: ${(rondas / partidas).toFixed(1)} rondas`);

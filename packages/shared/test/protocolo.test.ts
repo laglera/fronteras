@@ -5,7 +5,7 @@ const accion = {
   t: 'accion',
   idAccion: 'accion-0001',
   versionEstado: 3,
-  accion: { tipo: 'atacar', origen: 'no-c', destino: 'ne-c', tropas: 4 },
+  accion: { tipo: 'atacar', origen: 'alaska-y-canada-oeste', destino: 'rusia', tropas: 4 },
 };
 
 const valido = (m: unknown) => esquemaMensajeCliente.safeParse(m).success;

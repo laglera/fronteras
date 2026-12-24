@@ -209,10 +209,7 @@ describe('vencimiento', () => {
   it('vale durante toda su última ronda y termina al acabarla', () => {
     const { estado } = firmar(nueva(4), 0, 1);
     const [pacto] = estado.pactos;
-    const ultimo = terminarHasta(
-      estado,
-      (e) => e.ronda === 4 && e.turno.jugadorId === idDe(e, 3),
-    );
+    const ultimo = terminarHasta(estado, (e) => e.ronda === 4 && e.turno.jugadorId === idDe(e, 3));
     expect(ultimo.estado.pactos).toEqual([pacto]);
     const fin = terminar(ultimo.estado);
     expect(fin.estado).toMatchObject({ ronda: 5, pactos: [] });
@@ -311,21 +308,27 @@ describe('traicionar', () => {
     const pasado = conJugador({ ...propuesto, ronda: 2 }, 0, { sinPactosHastaRonda: 1 });
     expect(rechazo(pasado, 1, respuesta(pasado))).toBeNull();
   });
-
 });
 
 describe('ataques entre aliados', () => {
-  const ataque = { tipo: 'atacar', origen: 'no-d', destino: 'so-d', tropas: 4 } as const;
-  /** no-d tiene de sobra y so-d cuesta 3; no-c, 6. */
-  const abierto = () => con(nueva(4), { 'no-d': { tropas: 12 }, 'no-b': { tropas: 7 }, 'so-d': { tropas: 2 } });
+  const ataque = { tipo: 'atacar', origen: 'africa-central', destino: 'egipto-y-libia', tropas: 4 } as const;
+  /** Al tercero se le da Egipto y Libia, pegado a África Central. Cuesta 3 y Magreb, neutral, 8. */
+  const abierto = () => {
+    const estado = nueva(4);
+    return con(estado, {
+      'africa-central': { tropas: 12 },
+      'africa-occidental': { tropas: 9 },
+      'egipto-y-libia': { dueno: idDe(estado, 2), tropas: 2 },
+    });
+  };
 
   it('la alianza los impide hasta que se rompe', () => {
     const libre = abierto();
     expect(codigo(libre, ataque)).toBeNull();
     const { estado } = firmar(libre, 2, 0);
     expect(codigo(estado, ataque)).toBe('pactoVigente');
-    const { atacar } = motor.opcionesTerritorio(estado, idDe(estado, 0), 'no-d');
-    expect(atacar.destinos.find((d) => d.territorio === 'so-d')?.motivo?.codigo).toBe(
+    const { atacar } = motor.opcionesTerritorio(estado, idDe(estado, 0), 'africa-central');
+    expect(atacar.destinos.find((d) => d.territorio === 'egipto-y-libia')?.motivo?.codigo).toBe(
       'pactoVigente',
     );
     const cancelado = operar(estado, 0, romper(estado, 'cancelar')).estado;
@@ -336,26 +339,33 @@ describe('ataques entre aliados', () => {
   it('no afecta a otros rivales ni a los neutrales', () => {
     const { estado } = firmar(abierto(), 0, 1);
     expect(codigo(estado, ataque)).toBeNull();
-    expect(codigo(estado, { ...ataque, origen: 'no-b', destino: 'no-c', tropas: 6 })).toBeNull();
+    expect(
+      codigo(estado, { ...ataque, origen: 'africa-occidental', destino: 'magreb', tropas: 8 }),
+    ).toBeNull();
   });
-
 });
 
 describe('eliminaciones', () => {
-  const ataque = { tipo: 'atacar', origen: 'no-a', destino: 'no-b', tropas: 30 } as const;
+  const ataque = {
+    tipo: 'atacar',
+    origen: 'groenlandia',
+    destino: 'canada-este',
+    tropas: 30,
+  } as const;
   const conVecinos = (duenos: Parameters<typeof reparto>[1]) =>
-    con(reparto(4, duenos), { 'no-a': { tropas: 40 } });
+    con(reparto(4, duenos), { groenlandia: { tropas: 40 } });
 
   it('termina la alianza del eliminado y conserva las demás', () => {
-    let estado = conVecinos([['no-a'], ['no-b'], ['so-a'], ['se-a']]);
+    let estado = conVecinos([
+      ['groenlandia'],
+      ['canada-este'],
+      ['argentina-y-chile'],
+      ['australia'],
+    ]);
     ({ estado } = firmar(estado, 1, 2));
     ({ estado } = firmar(estado, 0, 3));
     const r = hacer(estado, ataque);
-    expect(tipos(r.eventos)).toEqual([
-      'conquista',
-      'jugadorEliminado',
-      'pactoTerminado',
-    ]);
+    expect(tipos(r.eventos)).toEqual(['conquista', 'jugadorEliminado', 'pactoTerminado']);
     expect(evento(r.eventos, 'pactoTerminado')).toMatchObject({
       motivo: 'disuelto',
       pacto: estado.pactos[0],
@@ -367,7 +377,7 @@ describe('eliminaciones', () => {
   });
 
   it('con 2 jugadores activos se disuelve todo y no se firma nada más', () => {
-    const inicial = conVecinos([['no-a'], ['no-b'], ['so-a']]);
+    const inicial = conVecinos([['groenlandia'], ['canada-este'], ['argentina-y-chile']]);
     const aliados = hacer(firmar(inicial, 0, 2).estado, ataque);
     expect(tipos(aliados.eventos).slice(-2)).toEqual(['jugadorEliminado', 'pactoTerminado']);
     const r = hacer(proponer(inicial, 0, 2), ataque);

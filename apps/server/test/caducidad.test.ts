@@ -90,7 +90,7 @@ describe('partidas empezadas', () => {
       );
     expect(await caducidades()).toEqual({ caduca_ms: null });
 
-    ana.actuar({ tipo: 'atacar', origen: 'no-c', destino: 'ne-c', tropas: 1 });
+    ana.actuar({ tipo: 'atacar', origen: 'alaska-y-canada-oeste', destino: 'rusia', tropas: 1 });
     await ana.recibir('vista', (v) => v.vista.fase === 'terminada');
     expect(await alarmaDe(codigo)).toBe(Date.now() + CADUCIDAD_MS.terminada);
     await avanzarHastaAlarma(codigo);

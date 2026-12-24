@@ -29,7 +29,7 @@ const repetirAlarma = (codigo: string) =>
 describe('turno de un bot', () => {
   it('hace cada acción tras una pausa, y repetir la alarma no la duplica', async () => {
     vi.spyOn(motorFalso, 'elegirAccionBot').mockImplementation((v) =>
-      v.territorios['no-a'].tropas < 3 ? reforzar() : terminar,
+      v.territorios['groenlandia'].tropas < 3 ? reforzar() : terminar,
     );
     const { codigo, ana } = await partidaConBots(1);
     ana.actuar(terminar);
@@ -41,7 +41,7 @@ describe('turno de un bot', () => {
       await repetirAlarma(codigo);
       const vista = await ana.recibir('vista');
       expect(vista.version).toBe(previa.version + 1);
-      expect(vista.vista.territorios['no-a'].tropas).toBe(tropas);
+      expect(vista.vista.territorios['groenlandia'].tropas).toBe(tropas);
       expect(vista.finTurnoMs).toBe(previa.finTurnoMs);
       expect(await ana.hastaAhora()).toEqual([]);
       previa = vista;

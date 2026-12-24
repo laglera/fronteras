@@ -1,6 +1,5 @@
 import {
   BALANCE,
-  CONTINENTE_DE,
   MAPA,
   TERRITORIO_IDS,
   VECINOS,
@@ -41,7 +40,8 @@ export function elegirAccionBot(publica: VistaPartida, semilla: number): Accion 
  * favorecerían siempre a los mismos sitios del mapa.
  */
 export function misTerritorios(vista: VistaBot): Territorio[] {
-  const orden = (id: TerritorioId) => azarDeTexto(`${vista.semilla}|${vista.yo}|${vista.turno.numero}|${id}`);
+  const orden = (id: TerritorioId) =>
+    azarDeTexto(`${vista.semilla}|${vista.yo}|${vista.turno.numero}|${id}`);
   return TERRITORIO_IDS.map((id) => vista.territorios[id])
     .filter((t) => t.dueno === vista.yo)
     .map((territorio) => ({ territorio, orden: orden(territorio.id) }))
@@ -93,7 +93,7 @@ function mejor<T>(candidatos: readonly { puntos: number; valor: T }[]): T | null
 
 /** Cuánto vale tener un territorio: por sí mismo, para ganar, y por las tropas que da cada turno. */
 function valorPropio(vista: VistaBot, id: TerritorioId): number {
-  const continente = CONTINENTE_DE[id];
+  const continente = MAPA[id].continente;
   const faltan = faltanPara(vista, vista.yo, continente).filter((t) => t !== id).length;
   // Una tropa por turno vale lo que el terreno que la da. Un continente a medias aún no da nada.
   const tropas = BALANCE.continentes[continente] / (1 + faltan) ** 2;
@@ -103,13 +103,12 @@ function valorPropio(vista: VistaBot, id: TerritorioId): number {
 /** Quitárselo a otro vale además lo que deja de darle, si así le rompe un continente. */
 function valorDe(vista: VistaBot, id: TerritorioId): number {
   const dueno = vista.jugadores.find((j) => j.id === vista.territorios[id].dueno);
-  const continente = CONTINENTE_DE[id];
+  const continente = MAPA[id].continente;
   const roto = dueno?.continentes.includes(continente) ? BALANCE.continentes[continente] : 0;
   const enCabeza =
     dueno !== undefined && vista.jugadores.every((j) => j.numTerritorios <= dueno.numTerritorios);
   return (
-    (valorPropio(vista, id) + BALANCE.turno.terrenoPorTropa * roto) *
-    (enCabeza ? VALOR_CABEZA : 1)
+    (valorPropio(vista, id) + BALANCE.turno.terrenoPorTropa * roto) * (enCabeza ? VALOR_CABEZA : 1)
   );
 }
 
@@ -122,8 +121,7 @@ function objetivos(vista: VistaBot) {
       .filter((destino) => sePuedeAtacar(vista, destino))
       .map((destino) => {
         const necesarias = coste(vista, destino);
-        const puntos =
-          (preferencia(vista, origen, destino) * valorDe(vista, destino)) / necesarias;
+        const puntos = (preferencia(vista, origen, destino) * valorDe(vista, destino)) / necesarias;
         return { origen, destino, libres, necesarias, puntos };
       });
   });

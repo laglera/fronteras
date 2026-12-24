@@ -1,5 +1,5 @@
 import {
-  CONTINENTE_DE,
+  MAPA,
   type Accion,
   type EstadoPartida,
   type Evento,
@@ -43,7 +43,7 @@ function atacar(
   atacado.dueno = jugadorId;
   atacado.tropas = enviadas - bajas;
   atacado.agotadas = atacado.tropas;
-  const continente = CONTINENTE_DE[destino];
+  const continente = MAPA[destino].continente;
   const [falta, ...mas] = faltanPara(estado, jugadorId, continente);
   if (!falta) eventos.push({ tipo: 'continenteCompleto', jugadorId, continente });
   else if (!mas.length) eventos.push({ tipo: 'continenteCasi', jugadorId, continente, falta });

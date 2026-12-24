@@ -1,7 +1,6 @@
 import {
   BALANCE,
   CONTINENTES,
-  CONTINENTE_DE,
   MAPA,
   type TerritorioId,
   type VistaPartida,
@@ -22,7 +21,7 @@ interface Props {
 export function Ficha({ vista, id, children }: Props) {
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
-  const continente = CONTINENTE_DE[id];
+  const continente = MAPA[id].continente;
   const cerradas = FRONTERAS_CERRADAS.filter(({ entre }) => entre.includes(id)).map(
     ({ entre: [a, b] }) => MAPA[a === id ? b : a].nombre,
   );

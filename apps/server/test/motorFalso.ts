@@ -17,7 +17,7 @@ import {
 const SIN_TROPAS = { tropas: 0, porTerreno: 0, continentes: [] };
 
 /** Reforzar aquí siempre se rechaza. */
-export const AJENO: TerritorioId = 'se-f';
+export const AJENO: TerritorioId = 'egipto-y-libia';
 
 export const DETALLE_INTERNO = 'detalle interno del motor';
 

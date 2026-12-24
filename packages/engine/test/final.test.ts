@@ -3,12 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
 import { codigo, con, hacer, idDe, reparto, terminar, tipos } from './ayudas';
 
-const atacarB = { tipo: 'atacar', origen: 'no-a', destino: 'no-b', tropas: 25 } as const;
+const atacarB = {
+  tipo: 'atacar',
+  origen: 'groenlandia',
+  destino: 'canada-este',
+  tropas: 25,
+} as const;
 
 describe('final inmediato', () => {
   it('conquistar el último territorio elimina al jugador y la partida sigue', () => {
     const { estado, eventos } = hacer(
-      con(reparto(4, [['no-a'], ['no-b'], ['so-a']]), { 'no-a': { tropas: 30 } }),
+      con(reparto(4, [['groenlandia'], ['canada-este'], ['argentina-y-chile']]), {
+        groenlandia: { tropas: 30 },
+      }),
       atacarB,
     );
     expect(tipos(eventos)).toEqual(['conquista', 'jugadorEliminado']);
@@ -21,7 +28,10 @@ describe('final inmediato', () => {
 
   it('gana quien queda como único jugador con territorios', () => {
     const { estado, eventos } = hacer(
-      { ...con(reparto(2, [['no-a'], ['no-b']]), { 'no-a': { tropas: 30 } }), ronda: 2 },
+      {
+        ...con(reparto(2, [['groenlandia'], ['canada-este']]), { groenlandia: { tropas: 30 } }),
+        ronda: 2,
+      },
       atacarB,
     );
     expect(eventos.at(-1)?.tipo).toBe('partidaTerminada');
@@ -34,11 +44,16 @@ describe('final inmediato', () => {
 
   it('gana al instante con 15 territorios, no con 14', () => {
     const conTerritorios = (cuantos: number) => {
-      const disponibles = TERRITORIO_IDS.filter((t) => t !== 'no-b' && !t.startsWith('se'));
+      const disponibles = TERRITORIO_IDS.filter(
+        (t) => !['canada-este', 'australia', 'indonesia-y-filipinas'].includes(t),
+      );
       const mios: TerritorioId[] = disponibles.slice(0, cuantos);
-      const partida = con(reparto(4, [mios, ['no-b', 'se-a'], ['se-b']]), {
-        'no-a': { tropas: 30 },
-      });
+      const partida = con(
+        reparto(4, [mios, ['canada-este', 'australia'], ['indonesia-y-filipinas']]),
+        {
+          groenlandia: { tropas: 30 },
+        },
+      );
       return hacer(partida, atacarB).estado;
     };
     expect(conTerritorios(13).fase).toBe('enCurso');
@@ -58,7 +73,9 @@ describe('final por rondas', () => {
   }
 
   it('gana quien tenga más territorios, aunque tenga menos tropas', () => {
-    const fin = ultimaRonda([['no-a'], ['ne-a', 'ne-b']], { 'no-a': { tropas: 50 } });
+    const fin = ultimaRonda([['groenlandia'], ['siberia', 'lejano-oriente']], {
+      groenlandia: { tropas: 50 },
+    });
     expect(fin).toMatchObject({ fase: 'terminada', ronda: 10 });
     expect(fin.resultado).toEqual({
       ganador: idDe(fin, 1),
@@ -71,7 +88,7 @@ describe('final por rondas', () => {
   });
 
   it('no termina antes de que acabe la ronda 10', () => {
-    const estado = reparto(2, [['no-a'], ['ne-a']]);
+    const estado = reparto(2, [['groenlandia'], ['siberia']]);
     estado.ronda = 9;
     const diez = terminar(terminar(estado).estado).estado;
     expect(diez).toMatchObject({ fase: 'enCurso', ronda: 10 });
@@ -79,12 +96,12 @@ describe('final por rondas', () => {
   });
 
   it('desempata por tropas', () => {
-    const fin = ultimaRonda([['no-a'], ['ne-a']], { 'ne-a': { tropas: 6 } });
+    const fin = ultimaRonda([['groenlandia'], ['siberia']], { siberia: { tropas: 6 } });
     expect(fin.resultado?.ganador).toBe(idDe(fin, 1));
   });
 
   it('y si todo es igual, hay empate', () => {
-    const fin = ultimaRonda([['no-a'], ['ne-a'], ['so-b'], ['se-b']]);
+    const fin = ultimaRonda([['groenlandia'], ['siberia'], ['brasil'], ['indonesia-y-filipinas']]);
     expect(fin.resultado).toMatchObject({ ganador: null, motivo: 'empate' });
     expect(fin.resultado?.clasificacion).toHaveLength(4);
   });

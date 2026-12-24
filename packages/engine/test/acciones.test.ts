@@ -8,11 +8,26 @@ import {
 import { describe, expect, it } from 'vitest';
 import { azarDeTexto } from '../src/azar';
 import { motor } from '../src/index';
-import { codigo, con, conJugador, evento, hacer, idDe, nueva, reparto, terminar, tipos } from './ayudas';
+import {
+  codigo,
+  con,
+  conJugador,
+  evento,
+  hacer,
+  idDe,
+  nueva,
+  reparto,
+  terminar,
+  tipos,
+} from './ayudas';
 
 /** Todos los territorios tienen 5 tropas: pueden salir 4 y conquistarlos cuesta 6. */
 const base = () =>
-  conJugador(reparto(4, [['no-a', 'no-b', 'so-f'], ['ne-a'], ['so-a']]), 0, { tropasNuevas: 6 });
+  conJugador(
+    reparto(4, [['groenlandia', 'canada-este', 'magreb'], ['siberia'], ['argentina-y-chile']]),
+    0,
+    { tropasNuevas: 6 },
+  );
 
 const reforzar = (territorio: TerritorioId, tropas: number): Accion => ({
   tipo: 'reforzar',
@@ -39,45 +54,58 @@ function mensaje(estado: EstadoPartida, accion: Accion) {
 
 describe('reforzar', () => {
   it('gasta las tropas recibidas, en uno o varios territorios, y pueden actuar', () => {
-    const { estado, eventos } = hacer(base(), reforzar('no-a', 4));
+    const { estado, eventos } = hacer(base(), reforzar('groenlandia', 4));
     expect(estado.jugadores[0]!.tropasNuevas).toBe(2);
-    expect(estado.territorios['no-a']).toMatchObject({ tropas: 9, agotadas: 0 });
+    expect(estado.territorios['groenlandia']).toMatchObject({ tropas: 9, agotadas: 0 });
     expect(eventos).toEqual([
       {
         tipo: 'refuerzo',
         jugadorId: idDe(estado, 0),
-        territorio: 'no-a',
+        territorio: 'groenlandia',
         tropas: 4,
         automatica: false,
       },
     ]);
-    expect(codigo(estado, mover('no-a', 'no-b', 6))).toBeNull();
-    expect(codigo(estado, reforzar('so-f', 2))).toBeNull();
+    expect(codigo(estado, mover('groenlandia', 'canada-este', 6))).toBeNull();
+    expect(codigo(estado, reforzar('magreb', 2))).toBeNull();
   });
 
   it('no deja reforzar más de las que quedan ni en territorio ajeno', () => {
-    expect(mensaje(base(), reforzar('no-a', 7))).toBe('Solo te quedan 6 tropas nuevas.');
+    expect(mensaje(base(), reforzar('groenlandia', 7))).toBe('Solo te quedan 6 tropas nuevas.');
     const una = conJugador(base(), 0, { tropasNuevas: 1 });
-    expect(mensaje(una, reforzar('no-a', 2))).toBe('Solo te queda 1 tropa nueva.');
+    expect(mensaje(una, reforzar('groenlandia', 2))).toBe('Solo te queda 1 tropa nueva.');
     const nada = conJugador(base(), 0, { tropasNuevas: 0 });
-    expect(codigo(nada, reforzar('no-a', 1))).toBe('sinTropasNuevas');
-    expect(codigo(base(), reforzar('ne-a', 1))).toBe('territorioAjeno');
+    expect(codigo(nada, reforzar('groenlandia', 1))).toBe('sinTropasNuevas');
+    expect(codigo(base(), reforzar('siberia', 1))).toBe('territorioAjeno');
   });
 
   it('al terminar el turno, las que quedan van de una en una a lo peor defendido de la frontera', () => {
-    // no-a queda en el interior; no-b, no-d y so-f tocan a otros.
+    // groenlandia queda en el interior; canada-este, paises-nordicos y magreb tocan a otros.
     const estado = con(
-      conJugador(reparto(4, [['no-a', 'no-b', 'no-d', 'so-f'], ['ne-a'], ['so-a']]), 0, {
-        tropasNuevas: 6,
-      }),
-      { 'no-a': { tropas: 3 }, 'no-b': { tropas: 3 }, 'no-d': { tropas: 4 }, 'so-f': { tropas: 9 } },
+      conJugador(
+        reparto(4, [
+          ['groenlandia', 'canada-este', 'paises-nordicos', 'magreb'],
+          ['siberia'],
+          ['argentina-y-chile'],
+        ]),
+        0,
+        {
+          tropasNuevas: 6,
+        },
+      ),
+      {
+        groenlandia: { tropas: 3 },
+        'canada-este': { tropas: 3 },
+        'paises-nordicos': { tropas: 4 },
+        magreb: { tropas: 9 },
+      },
     );
     const { estado: fin, eventos } = terminar(estado);
     expect(fin.jugadores[0]!.tropasNuevas).toBe(0);
-    expect(fin.territorios['no-a'].tropas).toBe(3);
-    expect(fin.territorios['no-b'].tropas).toBe(7);
-    expect(fin.territorios['no-d'].tropas).toBe(6);
-    expect(fin.territorios['so-f'].tropas).toBe(9);
+    expect(fin.territorios['groenlandia'].tropas).toBe(3);
+    expect(fin.territorios['canada-este'].tropas).toBe(7);
+    expect(fin.territorios['paises-nordicos'].tropas).toBe(6);
+    expect(fin.territorios['magreb'].tropas).toBe(9);
     expect(tipos(eventos)).toEqual(['refuerzo', 'refuerzo', 'turnoTerminado', 'turnoIniciado']);
     expect(evento(eventos, 'refuerzo')).toMatchObject({ automatica: true });
   });
@@ -85,59 +113,68 @@ describe('reforzar', () => {
 
 describe('mover', () => {
   it('agota las tropas que se mueven y no las demás', () => {
-    const inicial = con(base(), { 'no-a': { agotadas: 1 }, 'no-b': { agotadas: 2 } });
-    const { estado } = hacer(inicial, mover('no-a', 'no-b', 2));
-    expect(estado.territorios['no-a']).toMatchObject({ tropas: 3, agotadas: 1 });
-    expect(estado.territorios['no-b']).toMatchObject({ tropas: 7, agotadas: 4 });
+    const inicial = con(base(), { groenlandia: { agotadas: 1 }, 'canada-este': { agotadas: 2 } });
+    const { estado } = hacer(inicial, mover('groenlandia', 'canada-este', 2));
+    expect(estado.territorios['groenlandia']).toMatchObject({ tropas: 3, agotadas: 1 });
+    expect(estado.territorios['canada-este']).toMatchObject({ tropas: 7, agotadas: 4 });
   });
 
   it('deja siempre 1 tropa y no usa las agotadas', () => {
-    expect(codigo(base(), mover('no-a', 'no-b', 4))).toBeNull();
-    expect(mensaje(base(), mover('no-a', 'no-b', 5))).toBe(
-      'Desde Canadá Oeste puedes enviar como máximo 4 tropas. Allí debe quedarse siempre al menos 1.',
+    expect(codigo(base(), mover('groenlandia', 'canada-este', 4))).toBeNull();
+    expect(mensaje(base(), mover('groenlandia', 'canada-este', 5))).toBe(
+      'Desde Groenlandia puedes enviar como máximo 4 tropas. Allí debe quedarse siempre al menos 1.',
     );
-    const cansado = con(base(), { 'no-a': { tropas: 9, agotadas: 7 } });
-    expect(codigo(cansado, mover('no-a', 'no-b', 2))).toBeNull();
-    expect(mensaje(cansado, mover('no-a', 'no-b', 3))).toContain('descansan');
-    const justo = con(base(), { 'no-a': { tropas: 1 } });
-    expect(mensaje(justo, mover('no-a', 'no-b', 1))).toContain('no hay tropas libres');
+    const cansado = con(base(), { groenlandia: { tropas: 9, agotadas: 7 } });
+    expect(codigo(cansado, mover('groenlandia', 'canada-este', 2))).toBeNull();
+    expect(mensaje(cansado, mover('groenlandia', 'canada-este', 3))).toContain('descansan');
+    const justo = con(base(), { groenlandia: { tropas: 1 } });
+    expect(mensaje(justo, mover('groenlandia', 'canada-este', 1))).toContain(
+      'no hay tropas libres',
+    );
   });
 
   it('solo entre territorios propios y vecinos', () => {
-    expect(codigo(base(), mover('no-a', 'so-f', 1))).toBe('noSonVecinos');
-    expect(codigo(base(), mover('no-a', 'no-a', 1))).toBe('noSonVecinos');
-    expect(codigo(base(), mover('no-a', 'no-d', 1))).toBe('territorioAjeno');
-    expect(codigo(base(), mover('ne-a', 'ne-b', 1))).toBe('territorioAjeno');
+    expect(codigo(base(), mover('groenlandia', 'magreb', 1))).toBe('noSonVecinos');
+    expect(codigo(base(), mover('groenlandia', 'groenlandia', 1))).toBe('noSonVecinos');
+    expect(codigo(base(), mover('groenlandia', 'paises-nordicos', 1))).toBe('territorioAjeno');
+    expect(codigo(base(), mover('siberia', 'lejano-oriente', 1))).toBe('territorioAjeno');
   });
 
   it.each([0, -1, 1.5, Number.NaN])('rechaza la cantidad %d', (tropas) => {
-    expect(codigo(base(), mover('no-a', 'no-b', tropas))).toBe('cantidadInvalida');
+    expect(codigo(base(), mover('groenlandia', 'canada-este', tropas))).toBe('cantidadInvalida');
   });
 });
 
 describe('atacar', () => {
-  const fuerte = (tropas = 12) => con(base(), { 'no-a': { tropas } });
+  const fuerte = (tropas = 12) => con(base(), { groenlandia: { tropas } });
 
   it('cuesta las tropas que defienden más 1', () => {
-    expect(motor.coste(base(), 'no-d')).toBe(6);
-    expect(motor.coste(con(base(), { 'no-d': { tropas: 2 } }), 'no-d')).toBe(3);
-    expect(mensaje(fuerte(), atacar('no-a', 'no-d', 5))).toBe(
-      'Conquistar EE. UU. Oeste cuesta 6 tropas.',
+    expect(motor.coste(base(), 'paises-nordicos')).toBe(6);
+    expect(motor.coste(con(base(), { 'paises-nordicos': { tropas: 2 } }), 'paises-nordicos')).toBe(
+      3,
+    );
+    expect(mensaje(fuerte(), atacar('groenlandia', 'paises-nordicos', 5))).toBe(
+      'Conquistar Países Nórdicos cuesta 6 tropas.',
     );
   });
 
   it('caen tantas como defendían y las demás ocupan y descansan', () => {
-    const { estado, eventos } = hacer(fuerte(), atacar('no-a', 'no-d', 8));
+    const { estado, eventos } = hacer(fuerte(), atacar('groenlandia', 'paises-nordicos', 8));
     const yo = idDe(estado, 0);
-    expect(estado.territorios['no-d']).toEqual({ id: 'no-d', dueno: yo, tropas: 3, agotadas: 3 });
-    expect(estado.territorios['no-a']).toMatchObject({ tropas: 4, agotadas: 0 });
+    expect(estado.territorios['paises-nordicos']).toEqual({
+      id: 'paises-nordicos',
+      dueno: yo,
+      tropas: 3,
+      agotadas: 3,
+    });
+    expect(estado.territorios['groenlandia']).toMatchObject({ tropas: 4, agotadas: 0 });
     expect(eventos).toEqual([
       {
         tipo: 'conquista',
         jugadorId: yo,
         defensor: null,
-        origen: 'no-a',
-        destino: 'no-d',
+        origen: 'groenlandia',
+        destino: 'paises-nordicos',
         enviadas: 8,
         bajas: 5,
       },
@@ -145,16 +182,19 @@ describe('atacar', () => {
   });
 
   it('avisa cuando completa un continente o le falta uno', () => {
-    const estado = con(reparto(4, [['so-a'], ['ne-a'], ['no-a']]), { 'so-a': { tropas: 30 } });
-    const casi = hacer(estado, atacar('so-a', 'so-b', 20));
+    const estado = con(
+      reparto(4, [['peru-y-bolivia', 'argentina-y-chile'], ['siberia'], ['groenlandia']]),
+      { 'argentina-y-chile': { tropas: 30 } },
+    );
+    const casi = hacer(estado, atacar('argentina-y-chile', 'brasil', 20));
     expect(casi.eventos.at(-1)).toEqual({
       tipo: 'continenteCasi',
       jugadorId: idDe(estado, 0),
       continente: 'sudamerica',
-      falta: 'so-e',
+      falta: 'colombia-y-venezuela',
     });
-    const siguiente = con(casi.estado, { 'so-b': { agotadas: 0 } });
-    expect(hacer(siguiente, atacar('so-b', 'so-e', 6)).eventos.at(-1)).toEqual({
+    const siguiente = con(casi.estado, { brasil: { agotadas: 0 } });
+    expect(hacer(siguiente, atacar('brasil', 'colombia-y-venezuela', 6)).eventos.at(-1)).toEqual({
       tipo: 'continenteCompleto',
       jugadorId: idDe(estado, 0),
       continente: 'sudamerica',
@@ -163,16 +203,20 @@ describe('atacar', () => {
 
   it('nunca depende del azar', () => {
     const resultados = [1, 2, 3].map(
-      (semilla) => hacer({ ...fuerte(), semilla }, atacar('no-a', 'no-d', 7)).estado.territorios,
+      (semilla) =>
+        hacer({ ...fuerte(), semilla }, atacar('groenlandia', 'paises-nordicos', 7)).estado
+          .territorios,
     );
     expect(new Set(resultados.map((t) => JSON.stringify(t))).size).toBe(1);
   });
 
   it('exige un vecino ajeno y tropas libres', () => {
-    expect(codigo(base(), atacar('no-a', 'no-b', 1))).toBe('territorioPropio');
-    expect(codigo(base(), atacar('no-a', 'ne-a', 9))).toBe('noSonVecinos');
-    expect(mensaje(fuerte(7), atacar('no-a', 'no-d', 7))).toContain('como máximo 6 tropas');
-    expect(codigo(fuerte(8), atacar('no-a', 'no-d', 7))).toBeNull();
+    expect(codigo(base(), atacar('groenlandia', 'canada-este', 1))).toBe('territorioPropio');
+    expect(codigo(base(), atacar('groenlandia', 'siberia', 9))).toBe('noSonVecinos');
+    expect(mensaje(fuerte(7), atacar('groenlandia', 'paises-nordicos', 7))).toContain(
+      'como máximo 6 tropas',
+    );
+    expect(codigo(fuerte(8), atacar('groenlandia', 'paises-nordicos', 7))).toBeNull();
   });
 });
 
@@ -193,17 +237,17 @@ describe('turno y permisos', () => {
 
 describe('pureza', () => {
   it('no modifica el estado recibido', () => {
-    const estado = con(base(), { 'no-a': { tropas: 12 } });
+    const estado = con(base(), { groenlandia: { tropas: 12 } });
     const copia = structuredClone(estado);
     const acciones: Accion[] = [
-      reforzar('no-a', 2),
-      mover('no-a', 'no-b', 2),
-      atacar('no-a', 'no-d', 7),
+      reforzar('groenlandia', 2),
+      mover('groenlandia', 'canada-este', 2),
+      atacar('groenlandia', 'paises-nordicos', 7),
       { tipo: 'terminarTurno' },
     ];
     for (const accion of acciones) hacer(estado, accion);
     motor.vistaPara(estado, idDe(estado, 0));
-    motor.opcionesTerritorio(estado, idDe(estado, 0), 'no-a');
+    motor.opcionesTerritorio(estado, idDe(estado, 0), 'groenlandia');
     expect(estado).toEqual(copia);
   });
 });
@@ -265,22 +309,24 @@ describe('opciones de un territorio', () => {
   it('explica cada motivo', () => {
     const estado = base();
     const yo = idDe(estado, 0);
-    const ajeno = motor.opcionesTerritorio(estado, yo, 'ne-a');
+    const ajeno = motor.opcionesTerritorio(estado, yo, 'siberia');
     expect(ajeno.mover.motivo?.codigo).toBe('territorioAjeno');
     expect(ajeno.atacar.destinos).toEqual([]);
-    const aislado = motor.opcionesTerritorio(estado, yo, 'so-f');
+    const aislado = motor.opcionesTerritorio(estado, yo, 'magreb');
     expect(aislado.mover.motivo?.codigo).toBe('noSonVecinos');
-    expect(motor.opcionesTerritorio(estado, yo, 'no-a').atacar).toMatchObject({
+    expect(motor.opcionesTerritorio(estado, yo, 'groenlandia').atacar).toMatchObject({
       maximo: 4,
       motivo: null,
-      destinos: [{ territorio: 'no-d', coste: 6, motivo: { codigo: 'tropasInsuficientes' } }],
+      destinos: [
+        { territorio: 'paises-nordicos', coste: 6, motivo: { codigo: 'tropasInsuficientes' } },
+      ],
     });
-    const cansado = con(estado, { 'no-a': { agotadas: 5 } });
-    expect(motor.opcionesTerritorio(cansado, yo, 'no-a').atacar).toMatchObject({
+    const cansado = con(estado, { groenlandia: { agotadas: 5 } });
+    expect(motor.opcionesTerritorio(cansado, yo, 'groenlandia').atacar).toMatchObject({
       maximo: 0,
       motivo: { codigo: 'tropasInsuficientes' },
     });
-    const otro = motor.opcionesTerritorio(estado, idDe(estado, 1), 'ne-a');
+    const otro = motor.opcionesTerritorio(estado, idDe(estado, 1), 'siberia');
     expect(otro.atacar.motivo?.codigo).toBe('noEsTuTurno');
   });
 });

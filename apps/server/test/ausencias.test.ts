@@ -113,7 +113,7 @@ describe('volver', () => {
     await sustituida(ana, false);
     expect(await alarmaDe(codigo)).toBe(finTurnoMs);
     ana.actuar(reforzar());
-    expect((await ana.recibir('vista')).vista.territorios['no-a'].tropas).toBe(2);
+    expect((await ana.recibir('vista')).vista.territorios['groenlandia'].tropas).toBe(2);
     // Repetirlo no cambia nada.
     ana.enviar({ t: 'volver' });
     expect(await ana.hastaAhora()).toEqual([]);
@@ -138,7 +138,7 @@ describe('volver', () => {
     const { ana, blas } = await anaAusente();
     ana.actuar(reforzar());
     await sustituida(blas, false);
-    expect((await blas.recibir('vista')).vista.territorios['no-a'].tropas).toBe(2);
+    expect((await blas.recibir('vista')).vista.territorios['groenlandia'].tropas).toBe(2);
 
     const otra = await anaAusente();
     otra.ana.actuar(reforzar(), 0);

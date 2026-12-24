@@ -17,26 +17,29 @@ export const BALANCE = {
     /** Turnos seguidos sin actuar tras los que juega un bot por la persona. */
     turnosAusenteHastaBot: 2,
     /** Al empezar el turno se recibe 1 tropa por cada tantos puntos de terreno propio. */
-    terrenoPorTropa: 3,
+    terrenoPorTropa: 4,
   },
 
   /** Tropas de más al empezar el turno por tener el continente entero. */
   continentes: {
     norteamerica: 2,
     sudamerica: 2,
-    europa: 3,
-    africa: 3,
-    asia: 4,
+    europa: 5,
+    africa: 2,
+    asia: 5,
     oceania: 1,
   },
 
   inicio: {
     /** Tropas de cada territorio propio al empezar. */
-    propio: 3,
+    propio: 5,
     /** Las de cada neutral = su terreno + este extra, que depende de cuántos juegan. */
-    extraNeutral: { 2: 3, 4: 4 },
-    /** Tropas de más en el primer turno, por asiento. Igualan las opciones de todos. */
-    extraPrimerTurno: { 2: [1, 2], 4: [3, 3, 1, 2] },
+    extraNeutral: { 2: 1, 4: 5 },
+    /**
+     * Tropas de más en el primer turno, por asiento. Igualan las opciones de todos y bastan para que
+     * cualquiera pueda conquistar algo.
+     */
+    extraPrimerTurno: { 2: [1, 2], 4: [2, 4, 3, 3] },
   },
 
   pactos: {

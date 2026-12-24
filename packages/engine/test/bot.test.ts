@@ -1,4 +1,4 @@
-import { TERRITORIO_IDS, type EstadoPartida } from '@fronteras/shared';
+import { CONTINENTES, TERRITORIO_IDS, type EstadoPartida } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
 import { con, conJugador, hacer, idDe, nueva, reparto } from './ayudas';
@@ -36,56 +36,76 @@ describe('bot', () => {
   });
 
   const base = (tropasNuevas = 0) =>
-    conJugador(reparto(4, [['no-a', 'no-b'], ['ne-a'], ['so-a']]), 0, { tropasNuevas });
+    conJugador(
+      reparto(4, [['groenlandia', 'canada-este'], ['siberia'], ['argentina-y-chile']]),
+      0,
+      { tropasNuevas },
+    );
 
   it('conquista cuando le llegan las tropas, mandando solo las necesarias', () => {
-    const estado = con(base(), { 'no-a': { tropas: 14 }, 'no-b': { tropas: 1 } });
-    // no-d cuesta 6. Desde no-a no hay otro enemigo: las 13 libres se adelantan.
+    const estado = con(base(), { groenlandia: { tropas: 14 }, 'canada-este': { tropas: 1 } });
+    // paises-nordicos cuesta 6. Desde groenlandia no hay otro enemigo: las 13 libres se adelantan.
     expect(decidir(estado)).toEqual({
       tipo: 'atacar',
-      origen: 'no-a',
-      destino: 'no-d',
+      origen: 'groenlandia',
+      destino: 'paises-nordicos',
       tropas: 13,
     });
-    const conMas = con(base(), { 'no-b': { tropas: 14 }, 'no-c': { tropas: 1 } });
+    const conMas = con(base(), {
+      'canada-este': { tropas: 14 },
+      'alaska-y-canada-oeste': { tropas: 1 },
+    });
     expect(decidir(conMas)).toEqual({
       tipo: 'atacar',
-      origen: 'no-b',
-      destino: 'no-c',
+      origen: 'canada-este',
+      destino: 'alaska-y-canada-oeste',
       tropas: 2,
     });
   });
 
   it('si le faltan tropas y le quedan nuevas, refuerza y ataca', () => {
-    // no-c cuesta 6 y no-b tiene 4 libres.
-    const estado = con(base(2), { 'no-a': { tropas: 1 }, 'no-e': { tropas: 30 } });
+    // alaska-y-canada-oeste cuesta 6 y canada-este tiene 4 libres.
+    const estado = con(base(2), {
+      groenlandia: { tropas: 1 },
+      'ee-uu-este': { tropas: 30 },
+      'islas-britanicas': { tropas: 30 },
+    });
     const accion = decidir(estado);
-    expect(accion).toEqual({ tipo: 'reforzar', territorio: 'no-b', tropas: 2 });
+    expect(accion).toEqual({ tipo: 'reforzar', territorio: 'canada-este', tropas: 2 });
     expect(decidir(hacer(estado, accion).estado)).toMatchObject({
       tipo: 'atacar',
-      destino: 'no-c',
+      destino: 'alaska-y-canada-oeste',
     });
   });
 
   it('usa todas las tropas nuevas antes de terminar y termina si no hay nada útil que hacer', () => {
     let estado = base(1);
     expect(decidir(estado).tipo).toBe('reforzar');
-    estado = con(base(), { 'no-a': { tropas: 1 }, 'no-b': { tropas: 1 } });
+    estado = con(base(), { groenlandia: { tropas: 1 }, 'canada-este': { tropas: 1 } });
     expect(decidir(estado)).toEqual({ tipo: 'terminarTurno' });
   });
 
   it('completa un continente propio o rompe uno ajeno antes que conquistar algo igual de caro', () => {
-    // Desde so-b, so-e completa América del Sur; desde so-e, so-d rompe la del Norte. Todo cuesta 6.
+    // Desde brasil, colombia-y-venezuela completa América del Sur; desde colombia-y-venezuela, mexico-y-centroamerica rompe la del Norte. Todo cuesta 6.
     const completar = con(
-      reparto(4, [['so-a', 'so-b', 'so-f'], ['ne-a'], ['no-a']]),
-      { 'so-b': { tropas: 7 }, 'so-f': { tropas: 1 }, 'so-a': { tropas: 1 } },
+      reparto(4, [['argentina-y-chile', 'peru-y-bolivia', 'brasil'], ['siberia'], ['groenlandia']]),
+      {
+        brasil: { tropas: 7 },
+        'peru-y-bolivia': { tropas: 1 },
+        'argentina-y-chile': { tropas: 1 },
+      },
     );
-    expect(decidir(completar)).toMatchObject({ tipo: 'atacar', destino: 'so-e' });
+    expect(decidir(completar)).toMatchObject({ tipo: 'atacar', destino: 'colombia-y-venezuela' });
     const romper = con(
-      reparto(4, [['so-e'], ['no-a', 'no-b', 'no-d', 'no-e', 'so-d'], ['se-a'], ['ne-a']]),
-      { 'so-e': { tropas: 7 } },
+      reparto(4, [
+        ['colombia-y-venezuela'],
+        CONTINENTES.norteamerica.territorios.slice(),
+        ['australia'],
+        ['siberia'],
+      ]),
+      { 'colombia-y-venezuela': { tropas: 7 } },
     );
-    expect(decidir(romper)).toMatchObject({ tipo: 'atacar', destino: 'so-d' });
+    expect(decidir(romper)).toMatchObject({ tipo: 'atacar', destino: 'mexico-y-centroamerica' });
   });
 
   it('fuera de su turno solo propone terminar', () => {

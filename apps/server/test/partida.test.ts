@@ -37,7 +37,7 @@ describe('turnos', () => {
     expect(await ana.siguiente()).toMatchObject({ t: 'vista', idAccion: id });
     const ajena = await blas.recibir('vista');
     expect(ajena).not.toHaveProperty('idAccion');
-    expect(ajena.vista.territorios['no-a'].tropas).toBe(3);
+    expect(ajena.vista.territorios['groenlandia'].tropas).toBe(3);
     // Las acciones normales no alargan el turno.
     expect(ajena.finTurnoMs).toBe(vista.finTurnoMs);
 
@@ -54,13 +54,13 @@ describe('turnos', () => {
     await otra.recibir('vista');
     otra.actuar(reforzar());
     const vistas = await Promise.all([otra.recibir('vista'), clientes[0]!.recibir('vista')]);
-    for (const v of vistas) expect(v.vista.territorios['no-a'].tropas).toBe(2);
+    for (const v of vistas) expect(v.vista.territorios['groenlandia'].tropas).toBe(2);
   });
 
   it('al terminar la partida avisa y no hay más turnos', async () => {
     const { codigo, clientes } = await partidaEmpezada(2);
     const [ana, blas] = clientes as [Cliente, Cliente];
-    ana.actuar({ tipo: 'atacar', origen: 'no-c', destino: 'ne-c', tropas: 1 });
+    ana.actuar({ tipo: 'atacar', origen: 'alaska-y-canada-oeste', destino: 'rusia', tropas: 1 });
     await blas.recibir('sala', (s) => s.fase === 'terminada');
     expect(await blas.recibir('vista')).toMatchObject({
       finTurnoMs: null,
@@ -107,7 +107,7 @@ describe('acciones rechazadas', () => {
     vuelta.actuar(reforzar(), vista.version, id);
     const repetida = await vuelta.recibir('vista');
     expect(repetida.idAccion).toBe(id);
-    expect(repetida.vista.territorios['no-a'].tropas).toBe(2);
+    expect(repetida.vista.territorios['groenlandia'].tropas).toBe(2);
 
     // Los ids son de cada jugador: nadie puede gastar los de otra persona.
     const blas2 = await Cliente.unir(codigo, 'Blas', blas.token);
@@ -188,7 +188,7 @@ describe('acciones rechazadas', () => {
     const { codigo, clientes } = await partidaEmpezada(2);
     const ana = clientes[0]!;
     const antes = await estadoGuardado(codigo);
-    const id = ana.actuar({ tipo: 'mover', origen: 'no-a', destino: 'no-b', tropas: 1 });
+    const id = ana.actuar({ tipo: 'mover', origen: 'groenlandia', destino: 'canada-este', tropas: 1 });
     expect(await ana.recibir('error')).toMatchObject({ codigo: 'errorInterno', idAccion: id });
     expect(ana.textos.join()).not.toContain(DETALLE_INTERNO);
     expect(await estadoGuardado(codigo)).toEqual(antes);
@@ -212,7 +212,7 @@ describe('reinicio y temporizador', () => {
     const recuperada = await vuelta.recibir('vista');
     expect(recuperada.finTurnoMs).toBe(vista.finTurnoMs);
     expect(recuperada.version).toBe(vista.version + 1);
-    expect(recuperada.vista.territorios['no-a'].tropas).toBe(6);
+    expect(recuperada.vista.territorios['groenlandia'].tropas).toBe(6);
     const alarma = await runInDurableObject(objeto(codigo), (_, { storage }) => storage.getAlarm());
     expect(alarma).toBe(vista.finTurnoMs);
   });
@@ -329,7 +329,7 @@ describe('diplomacia y privacidad', () => {
     blas.negociar({ tipo: 'proponer', para: 'j3' });
     await cloe.recibir('vista');
     ana.actuar(reforzar());
-    await blas.recibir('vista', (v) => v.vista.territorios['no-a'].tropas === 2);
+    await blas.recibir('vista', (v) => v.vista.territorios['groenlandia'].tropas === 2);
     await ana.recibir('vista');
     ana.actuar(terminar);
     await Promise.all(clientes.map((c) => c.recibir('vista', (v) => v.vista.turno.numero === 2)));

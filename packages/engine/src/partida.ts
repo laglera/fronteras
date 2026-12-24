@@ -1,24 +1,24 @@
 import {
   BALANCE,
-  CUADRANTES_POR_JUGADORES,
   MAPA,
-  POSICIONES_INICIALES,
+  SALIDAS,
+  SALIDAS_POR_JUGADORES,
   TERRITORIO_IDS,
-  type Cuadrante,
   type EstadoPartida,
   type Evento,
   type Exito,
   type Jugador,
   type OpcionesPartida,
+  type SalidaId,
   type Territorio,
   type TerritorioId,
 } from '@fronteras/shared';
 import { barajar } from './azar';
 import { extraPrimerTurno, iniciarTurno } from './turno';
 
-function cuadrantesPara(numJugadores: number): readonly Cuadrante[] {
+function salidasPara(numJugadores: number): readonly SalidaId[] {
   if (numJugadores === 2 || numJugadores === 4) {
-    return CUADRANTES_POR_JUGADORES[numJugadores];
+    return SALIDAS_POR_JUGADORES[numJugadores];
   }
   throw new RangeError('Una partida necesita 2 o 4 jugadores.');
 }
@@ -26,30 +26,31 @@ function cuadrantesPara(numJugadores: number): readonly Cuadrante[] {
 function crearTerritorio(
   id: TerritorioId,
   jugadores: readonly Jugador[],
-  cuadrantes: readonly Cuadrante[],
+  salidas: readonly SalidaId[],
 ): Territorio {
-  const { cuadrante, posicion, terreno } = MAPA[id];
   const { propio, extraNeutral } = BALANCE.inicio;
-  const inicial = POSICIONES_INICIALES.includes(posicion);
-  const dueno = inicial ? jugadores[cuadrantes.indexOf(cuadrante)] : undefined;
+  const dueno = jugadores.find(({ asiento }) => {
+    const salida = salidas[asiento];
+    return salida !== undefined && (SALIDAS[salida] as readonly TerritorioId[]).includes(id);
+  });
   return {
     id,
     dueno: dueno?.id ?? null,
-    tropas: dueno ? propio : terreno + extraNeutral[jugadores.length === 2 ? 2 : 4],
+    tropas: dueno ? propio : MAPA[id].terreno + extraNeutral[jugadores.length === 2 ? 2 : 4],
     agotadas: 0,
   };
 }
 
 export function crearPartida(opciones: OpcionesPartida): Exito {
-  return crearPartidaEn(cuadrantesPara(opciones.participantes.length), opciones);
+  return crearPartidaEn(salidasPara(opciones.participantes.length), opciones);
 }
 
 /**
- * Como `crearPartida`, pero con el cuadrante de cada asiento a elección. Permite al simulador
+ * Como `crearPartida`, pero con la salida de cada asiento a elección. Permite al simulador
  * distinguir la ventaja de jugar antes de la de empezar en un sitio del mapa.
  */
 export function crearPartidaEn(
-  cuadrantes: readonly Cuadrante[],
+  salidas: readonly SalidaId[],
   { semilla: recibida, participantes }: OpcionesPartida,
 ): Exito {
   if (new Set(participantes.map((p) => p.id)).size !== participantes.length) {
@@ -57,16 +58,18 @@ export function crearPartidaEn(
   }
 
   const semilla = recibida >>> 0;
-  const jugadores = barajar(participantes, semilla).map(({ id, apodo, esBot }, asiento): Jugador => ({
-    id,
-    apodo,
-    esBot,
-    asiento,
-    tropasNuevas: 0,
-    eliminado: false,
-    turnosTerminados: 0,
-    sinPactosHastaRonda: null,
-  }));
+  const jugadores = barajar(participantes, semilla).map(
+    ({ id, apodo, esBot }, asiento): Jugador => ({
+      id,
+      apodo,
+      esBot,
+      asiento,
+      tropasNuevas: 0,
+      eliminado: false,
+      turnosTerminados: 0,
+      sinPactosHastaRonda: null,
+    }),
+  );
   const primero = jugadores[0] as Jugador;
 
   const estado: EstadoPartida = {
@@ -75,7 +78,7 @@ export function crearPartidaEn(
     turno: { jugadorId: primero.id, numero: 1 },
     jugadores,
     territorios: Object.fromEntries(
-      TERRITORIO_IDS.map((id) => [id, crearTerritorio(id, jugadores, cuadrantes)]),
+      TERRITORIO_IDS.map((id) => [id, crearTerritorio(id, jugadores, salidas)]),
     ) as EstadoPartida['territorios'],
     pactos: [],
     resultado: null,

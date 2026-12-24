@@ -1,7 +1,6 @@
 import {
   BALANCE,
   CONTINENTES,
-  CONTINENTE_DE,
   MAPA,
   type TerritorioId,
   type VistaPartida,
@@ -62,7 +61,7 @@ export function consecuencia(
       if (!alcanza(orden.plan)) return null;
       const { tropas: defienden } = vista.territorios[orden.id];
       const quedan = cantidad - defienden;
-      const continente = CONTINENTES[CONTINENTE_DE[orden.id]];
+      const continente = CONTINENTES[MAPA[orden.id].continente];
       const completa = continente.territorios.every(
         (t) => t === orden.id || vista.territorios[t].dueno === vista.yo,
       );

@@ -41,7 +41,12 @@ describe('respuestas del bot', () => {
   });
 
   it('rechaza a quien va muy por delante', () => {
-    const desigual = reparto(4, [['no-a', 'no-b', 'no-d'], ['ne-a'], ['so-a'], ['se-a']]);
+    const desigual = reparto(4, [
+      ['groenlandia', 'canada-este', 'paises-nordicos'],
+      ['siberia'],
+      ['argentina-y-chile'],
+      ['australia'],
+    ]);
     const { estado, operaciones } = negociar(proponer(desigual, 0, 2), 2);
     expect(operaciones).toMatchObject([{ tipo: 'responder', aceptar: false }]);
     expect(estado).toMatchObject({ pactos: [], propuestas: [] });
@@ -68,12 +73,13 @@ describe('propuestas del bot', () => {
     const turnos = 60;
     for (let numero = 1; numero <= turnos; numero++) {
       const inicial = nueva(4, numero);
+      // Al empezar nadie toca a nadie: se da al cuarto un territorio pegado al primero.
+      inicial.territorios.magreb.dueno = idDe(inicial, 3);
       const estado = { ...inicial, turno: { ...inicial.turno, numero } };
       const { operaciones } = negociar(estado, 0);
       if (operaciones.length === 0) continue;
       propuestas++;
-      // Al empezar, el único rival que toca al primero es el del sur.
-      expect(operaciones).toMatchObject([{ tipo: 'proponer', para: idDe(estado, 2) }]);
+      expect(operaciones).toMatchObject([{ tipo: 'proponer', para: idDe(estado, 3) }]);
       expect(elegir(estado, 1)).toBeNull();
     }
     expect(propuestas).toBeGreaterThan(0);
@@ -86,11 +92,20 @@ describe('propuestas del bot', () => {
 });
 
 describe('el bot con aliados', () => {
-  // El primero solo tiene al lado a su aliado; no-a queda en el interior.
+  // El primero solo tiene al lado a su aliado; África Oriental queda en el interior.
   const rodeado = (cambios: Partial<Territorio>) => {
     const estado = con(
-      reparto(4, [['no-a', 'no-b', 'no-d'], ['no-c', 'no-e', 'so-d'], ['se-a'], ['ne-a']]),
-      { 'no-b': { tropas: 30 }, 'no-d': { tropas: 30 }, 'no-a': cambios },
+      reparto(4, [
+        ['africa-oriental', 'africa-central', 'africa-austral'],
+        ['egipto-y-libia', 'africa-occidental', 'indonesia-y-filipinas'],
+        ['groenlandia'],
+        ['siberia'],
+      ]),
+      {
+        'africa-central': { tropas: 30 },
+        'africa-austral': { tropas: 30 },
+        'africa-oriental': cambios,
+      },
     );
     return aliar(conJugador(estado, 0, { tropasNuevas: 3 }), 0, 1);
   };
@@ -125,10 +140,15 @@ describe('el bot con aliados', () => {
   });
 
   it('refuerza donde puede atacar y no junto a su aliado', () => {
-    // Desde no-d solo se llega a so-d, del aliado; no-c y no-f son neutrales.
+    // Desde África Austral solo se llega al aliado; desde África Central, a neutrales.
     const estado = aliar(
       conJugador(
-        reparto(4, [['no-a', 'no-b', 'no-d', 'no-e'], ['ne-a'], ['so-d', 'so-e'], ['se-a']]),
+        reparto(4, [
+          ['africa-oriental', 'africa-central', 'africa-austral'],
+          ['siberia'],
+          ['indonesia-y-filipinas', 'australia'],
+          ['japon-y-corea'],
+        ]),
         0,
         { tropasNuevas: 4 },
       ),
@@ -138,8 +158,8 @@ describe('el bot con aliados', () => {
     const { acciones } = jugarTurno(estado);
     expect(acciones.map((a) => a.tipo)).toContain('reforzar');
     for (const accion of acciones) {
-      if (accion.tipo === 'reforzar') expect(accion.territorio).not.toBe('no-d');
-      if (accion.tipo === 'atacar') expect(accion.destino).not.toMatch(/^so-[de]$/);
+      if (accion.tipo === 'reforzar') expect(accion.territorio).not.toBe('africa-austral');
+      if (accion.tipo === 'atacar') expect(accion.destino).not.toBe('indonesia-y-filipinas');
     }
   });
 });
