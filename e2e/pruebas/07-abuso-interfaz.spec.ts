@@ -32,7 +32,8 @@ for (const [pausaMs, aparato, opciones] of [
     browser,
   }) => {
     const ana = await Persona.nueva(browser, 'Ana', opciones);
-    await empezarPartida([ana], 3);
+    // Con dos jugadores los neutrales cuestan menos: da para reforzar, conquistar y que sobre algo.
+    await empezarPartida([ana], 1);
     await ana.esperarTurno();
     const pulsarDosVeces = async (nombre: string | RegExp, ordenes = 1) => {
       await ana.leerBoton();

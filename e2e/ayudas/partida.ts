@@ -55,6 +55,35 @@ export async function jugarTurno(p: Persona, maximo = 12): Promise<void> {
   await p.terminarTurno();
 }
 
+export const sonVecinas = ([a, b]: readonly [Persona, Persona]) =>
+  fronteras(a.vista, a.jugadorId!, b.jugadorId!).length > 0;
+
+/** América y Asia no se encuentran hasta el final. */
+const lejos = (personas: readonly Persona[]) =>
+  personas[0]!.vista.jugadores.length === 4 &&
+  personas.every((p) => p.jugador(p.jugadorId!).asiento >= 2);
+
+/**
+ * Empieza una partida y la juega hasta que se da la situación buscada en el turno de alguien. Nadie
+ * empieza tocando a otro, así que para ser vecinos hay que jugar un poco. Devuelve el código.
+ */
+export async function jugarHasta(
+  personas: readonly Persona[],
+  bots: number,
+  listo: (leToca: Persona) => boolean,
+): Promise<string> {
+  for (let sala = 0; sala < 12; sala++) {
+    const codigo = await empezarPartida(personas, bots);
+    for (let turno = 0; turno < 4 * personas.length && !lejos(personas); turno++) {
+      const { leToca } = await siguiente(personas);
+      if (!leToca) break;
+      if (listo(leToca)) return codigo;
+      await jugarTurno(leToca);
+    }
+  }
+  throw new Error('En ninguna partida se ha llegado a la situación buscada.');
+}
+
 interface Opciones {
   /** Se llama en cada turno de una persona. Si devuelve true, ya lo ha terminado. */
   alTurno?: (p: Persona) => Promise<boolean | void>;

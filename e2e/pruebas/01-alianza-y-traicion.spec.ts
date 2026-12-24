@@ -5,16 +5,14 @@ import { conquistasPosibles, costeDe } from '../ayudas/conquistas';
 import {
   comprobarFinales,
   comprobarLimpieza,
-  empezarPartida,
   fronteras,
+  jugarHasta,
   jugarHastaElFinal,
+  sonVecinas,
 } from '../ayudas/partida';
 import { MOVIL, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
 import { TEXTOS } from '../ayudas/textos';
-
-/** Los asientos se sortean: con esta cantidad de salas es casi seguro que alguna sirva. */
-const SALAS_MAXIMAS = 40;
 
 test('cuatro participantes: alianza, traición y final', async ({ browser }) => {
   test.setTimeout(560_000);
@@ -22,17 +20,11 @@ test('cuatro participantes: alianza, traición y final', async ({ browser }) => 
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
   const personas = [ana, leo];
 
-  // Hacen falta vecinos desde el principio para poder intentar un ataque a quien es aliado.
-  let codigo = '';
-  await test.step('sala con dos personas vecinas y dos bots', async () => {
-    for (let i = 1; i <= SALAS_MAXIMAS; i++) {
-      codigo = await empezarPartida(personas, 2);
-      const vecinos = fronteras(ana.vista, ana.jugadorId!, leo.jugadorId!).length > 0;
-      console.log(`  sala ${i}: ${vecinos ? 'son vecinos' : 'no son vecinos, se abre otra'}`);
-      if (vecinos) return;
-    }
-    throw new Error('Ninguna sala ha sentado juntas a las dos personas.');
-  });
+  const codigo = await jugarHasta(
+    personas,
+    2,
+    (leToca) => leToca === ana && sonVecinas([ana, leo]),
+  );
   expect(ana.vista.jugadores.filter((j) => j.esBot)).toHaveLength(2);
 
   let paso: 'alianza' | 'traicion' | 'hecho' = 'alianza';
@@ -174,13 +166,14 @@ test('cuatro participantes: alianza, traición y final', async ({ browser }) => 
     ordenesDespues: 2,
     alTurno: async (p) => {
       if (p !== ana) {
-        if (p.vista.ronda === 2) await p.foto('partida-movil');
+        if (p.vista.ronda === 5) await p.foto('partida-movil');
         return;
       }
-      if (paso === 'alianza') {
+      const vecinos = sonVecinas([ana, leo]);
+      if (paso === 'alianza' && vecinos) {
         await firmar();
         paso = 'traicion';
-      } else if (paso === 'traicion') {
+      } else if (paso === 'traicion' && vecinos) {
         await atacarAlAliado();
         await traicionar();
         paso = 'hecho';

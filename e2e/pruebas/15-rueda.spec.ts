@@ -5,14 +5,16 @@ import { test } from '../ayudas/prueba';
 const PEQUENO = { ...MOVIL, viewport: { width: 360, height: 640 } };
 const CAPTURAS = process.env.CAPTURAS ?? 'capturas';
 
-/** Los de los cuatro bordes del mapa y dos del medio, uno ajeno y uno neutral. */
+/** Los de los cuatro bordes del mapa y tres del medio, donde están más juntos. */
 const TERRITORIOS = {
-  'Canadá Oeste': 'propio',
-  'Países Nórdicos': 'propio',
-  'Lejano Oriente Ruso': 'ajeno',
-  Australia: 'ajeno',
-  Rusia: 'ajeno',
-  'Europa Occidental': 'neutral',
+  'Alaska y Canadá Oeste': 'ajeno',
+  Groenlandia: 'propio',
+  'Lejano Oriente': 'ajeno',
+  Australia: 'neutral',
+  'Argentina y Chile': 'neutral',
+  'Islas Británicas': 'ajeno',
+  'Europa Central': 'propio',
+  Magreb: 'neutral',
 } as const;
 
 /** Lo que se ve en cada ángulo, en grados desde la derecha y hacia abajo. */

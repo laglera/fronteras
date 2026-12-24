@@ -158,6 +158,14 @@ export class Persona extends Buzon {
     await letrero.evaluate(async (el) => {
       const abriendose = el.closest('.rueda')?.getAnimations() ?? [];
       await Promise.allSettled(abriendose.map((a) => a.finished));
+      // Y el mapa se recoloca para hacerle sitio: mientras se mueve, un toque solo lo para.
+      const mapa = document.querySelector<HTMLElement>('.mapamundi')!;
+      for (let antes = '', quieto = 0; quieto < 3; ) {
+        await new Promise(requestAnimationFrame);
+        const ahora = mapa.style.cssText;
+        quieto = ahora === antes ? quieto + 1 : 0;
+        antes = ahora;
+      }
     });
     return letrero;
   }
@@ -343,6 +351,8 @@ export class Persona extends Buzon {
   /** Toca una opción apagada y comprueba que explica por qué no se puede. */
   async comprobarMotivo(opcion: string | RegExp, motivo: string | RegExp): Promise<void> {
     const boton = this.rueda.getByRole('button', { name: opcion, disabled: true });
+    // La opción puede caer donde se tocó el territorio: enseguida, contaría como doble clic.
+    await this.page.waitForTimeout(RITMO_MS);
     // Playwright no pulsa lo que se anuncia como desactivado, pero una persona sí puede.
     const sitio = await this.sitioDe(boton);
     if (this.movil) await sitio.tap({ force: true });

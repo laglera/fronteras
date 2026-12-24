@@ -1,4 +1,4 @@
-import { MAPA, type TerritorioId } from '@fronteras/shared';
+import { CONTINENTES, MAPA, type TerritorioId } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import { misTerritorios, movimientoPosible } from '../ayudas/conquistas';
 import { empezarPartida, jugarTurno } from '../ayudas/partida';
@@ -97,32 +97,46 @@ test('en el móvil los botones miden al menos 44 px de alto', async ({ browser }
   });
 });
 
-// Los territorios quedan a menos de un dedo y sus zonas de toque se pisan: gana la más cercana.
+// Los territorios de Europa quedan a menos de un dedo. Un toque en el número elige el suyo; si cae
+// entre dos, el mapa se acerca para poder tocarlos sin equivocarse.
 test('en el móvil, con todo el mundo a la vista, cada toque va a su territorio', async ({
   browser,
 }) => {
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
-  const juntos: TerritorioId[] = ['se-b', 'se-d', 'se-e'];
-  // El puesto se sortea y hace falta el del sureste, que es donde están más juntos.
-  await expect(async () => {
-    await empezarPartida([leo], 1);
-    expect(misTerritorios(leo.vista)).toContain('se-a');
-  }).toPass({ timeout: 60_000 });
+  await empezarPartida([leo], 1);
   await leo.esperarTurno();
-  const recibido: string[] = [];
-  for (const id of juntos) {
+  const verMundo = async () => {
     // Al elegir uno, el mapa puede haberse acercado a él.
     const alejar = leo.page.getByRole('button', { name: 'Ver todo el mundo' });
     if (await alejar.isVisible()) await leo.pulsar(alejar);
     await leo.page.getByRole('button', { name: 'Ver mis territorios' }).waitFor();
+  };
+  const centro = async (id: TerritorioId) => {
     await leo.puntoDe(id);
     const caja = (await leo.territorio(id).boundingBox())!;
-    await leo.page.touchscreen.tap(caja.x + caja.width / 2, caja.y + caja.height / 2);
+    return { x: caja.x + caja.width / 2, y: caja.y + caja.height / 2 };
+  };
+  const recibido: string[] = [];
+  const { europa } = CONTINENTES;
+  for (const id of europa.territorios) {
+    await verMundo();
+    const { x, y } = await centro(id);
+    await leo.page.touchscreen.tap(x, y);
     await expect(leo.elegido).toHaveCount(1);
     recibido.push((await leo.elegido.getAttribute('aria-label'))!.split(',')[0]!);
     await leo.cerrarRueda();
   }
-  expect(recibido).toEqual(juntos.map((id) => MAPA[id].nombre));
+  expect(recibido).toEqual(europa.territorios.map((id) => MAPA[id].nombre));
+
+  await verMundo();
+  const [a, b] = [await centro('europa-central'), await centro('ucrania-y-balcanes')];
+  await leo.page.touchscreen.tap((a.x + b.x) / 2, (a.y + b.y) / 2);
+  const separacion = async () => {
+    const [c, d] = [await centro('europa-central'), await centro('ucrania-y-balcanes')];
+    return Math.hypot(c.x - d.x, c.y - d.y);
+  };
+  await expect.poll(separacion, { timeout: 3_000 }).toBeGreaterThan(44);
+  await expect(leo.elegido).toHaveCount(0);
 });
 
 // Al elegir un territorio el mapa se recoloca en el acto. Mientras se mueve, un toque lo para y no elige

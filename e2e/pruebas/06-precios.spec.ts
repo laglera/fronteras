@@ -84,7 +84,8 @@ test('si no llegan las tropas se dice cuántas faltan y no se puede atacar', asy
 test('se pueden enviar tropas de más, y el resultado no hay que cerrarlo', async ({ browser }) => {
   test.setTimeout(240_000);
   const ana = await Persona.nueva(browser, 'Ana');
-  await empezarPartida([ana], 3);
+  // Con dos jugadores los neutrales cuestan menos y sobran tropas para enviar de más.
+  await empezarPartida([ana], 1);
   await ana.esperarTurno();
   const resultado = ana.mapa.getByText(/^Has conquistado/);
 

@@ -51,7 +51,7 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
   });
 
   await test.step('territorio ajeno, lejano o cantidades imposibles', async () => {
-    const vecino = VECINOS[mio][0]!;
+    const vecino = VECINOS[mio].find((t) => activo.vista.territorios[t].dueno === activo.jugadorId)!;
     const lejano = TERRITORIO_IDS.find(
       (t) => activo.vista.territorios[t].dueno === null && !VECINOS[mio].includes(t),
     )!;
