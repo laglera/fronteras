@@ -10,7 +10,8 @@ const BONUS = enumerar(
 );
 
 /** Las reglas enteras. */
-export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
+export function ComoSeJuega(props: { alRepetir: () => void; alVerCreditos: () => void }) {
+  const { alRepetir, alVerCreditos } = props;
   return (
     <div className="grid gap-4 text-lg leading-snug">
       <ol className="grid list-decimal gap-3 pl-6 marker:font-bold marker:text-ocaso">
@@ -47,6 +48,9 @@ export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
       </ol>
       <button type="button" className="boton boton-acero w-full" onClick={alRepetir}>
         Repetir el aviso del primer turno
+      </button>
+      <button type="button" className="boton w-full" onClick={alVerCreditos}>
+        Créditos
       </button>
     </div>
   );

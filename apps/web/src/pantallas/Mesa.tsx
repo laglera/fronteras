@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { Aviso, SinConexion } from '../partida/Avisos';
+import { SonidoPartida } from '../sonido/SonidoPartida';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { navegar } from '../ruta';
 import { Final } from './Final';
@@ -14,8 +15,18 @@ interface Props {
 }
 
 /** Elige la pantalla según el momento de la partida. */
-export function Mesa({ cliente, alRechazar }: Props) {
-  const estado = useSyncExternalStore(cliente.suscribir, cliente.estado);
+export function Mesa(props: Props) {
+  const estado = useSyncExternalStore(props.cliente.suscribir, props.cliente.estado);
+  // Fuera de las pantallas, para que el final se oiga al pasar de una a otra.
+  return (
+    <>
+      <SonidoPartida estado={estado} />
+      <Pantalla {...props} estado={estado} />
+    </>
+  );
+}
+
+function Pantalla({ cliente, alRechazar, estado }: Props & { estado: EstadoCliente }) {
   if (estado.rechazo && alRechazar) return alRechazar(estado);
 
   const { vista, sala } = estado;

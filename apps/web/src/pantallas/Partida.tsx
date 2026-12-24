@@ -20,13 +20,15 @@ import { BarraInferior } from '../partida/BarraInferior';
 import { BarraSuperior } from '../partida/BarraSuperior';
 import { BarraTurno } from '../partida/BarraTurno';
 import { ComoSeJuega } from '../partida/ComoSeJuega';
+import { Creditos } from '../partida/Creditos';
 import { Cronica } from '../partida/Cronica';
 import { Ficha } from '../partida/Ficha';
 import { consecuencia, enfoqueDe, significado } from '../partida/guia';
 import { Marcador } from '../partida/Marcador';
 import { PanelLateral } from '../partida/PanelLateral';
+import { PanelSonido } from '../partida/PanelSonido';
 import { AVISO, darPorVisto, repetirAviso, useAvisoVisto } from '../partida/primeraVez';
-import { IconoAlianza, IconoCronica } from '../partida/Iconos';
+import { IconoAlianza, IconoCronica, IconoSonido } from '../partida/Iconos';
 import { useRueda } from '../partida/Rueda';
 import {
   jugadaDe,
@@ -37,9 +39,11 @@ import {
 } from '../partida/seguimiento';
 import { useTurno } from '../partida/useTurno';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
+import { sonido } from '../sonido/motor';
+import { seOye, usePreferencias } from '../sonido/preferencias';
 import { textoEvento } from '../textos';
 
-type Panel = 'alianzas' | 'marcador' | 'cronica' | 'ayuda';
+type Panel = 'alianzas' | 'marcador' | 'cronica' | 'ayuda' | 'sonido' | 'creditos';
 
 /** Tras un gesto, durante este tiempo el mapa no se mueve solo para seguir a los demás. */
 const RESPETO_GESTO_MS = 6_000;
@@ -94,6 +98,13 @@ export function Partida({ cliente, estado, vista }: Props) {
     alOperar: negociar.alOperar,
     alTraicionar: setTraicionando,
   });
+
+  const conRueda = rueda?.id;
+  useEffect(() => {
+    if (conRueda) sonido.efecto('tocar');
+  }, [conRueda]);
+  const oir = usePreferencias();
+  const sinSonido = !seOye(oir.musica) && !seOye(oir.efectos);
 
   // ---------- Lo que se destaca en el mapa ----------
 
@@ -255,6 +266,8 @@ export function Partida({ cliente, estado, vista }: Props) {
     marcador: 'Marcador',
     cronica: 'Crónica',
     ayuda: 'Cómo se juega',
+    sonido: 'Sonido',
+    creditos: 'Créditos',
   };
 
   /** En un móvil, con una propuesta pendiente, su botón va arriba a la derecha. */
@@ -345,7 +358,7 @@ export function Partida({ cliente, estado, vista }: Props) {
       )}
 
       <div
-        className="pointer-events-none absolute inset-x-0 z-10 flex items-end gap-3 pr-20 pl-6 estrecha:gap-2 estrecha:pl-3"
+        className="pointer-events-none absolute inset-x-0 z-10 flex items-end gap-3 pr-20 pl-6 estrecha:gap-1 estrecha:pl-3"
         style={{ bottom: abajo }}
       >
         {ultimoTexto && (
@@ -388,6 +401,16 @@ export function Partida({ cliente, estado, vista }: Props) {
             )}
           </div>
         )}
+        <button
+          type="button"
+          aria-label={sinSonido ? 'Sonido, apagado' : 'Sonido'}
+          title="Sonido"
+          aria-expanded={panel === 'sonido'}
+          onClick={() => alternar('sonido')}
+          className="boton pointer-events-auto mb-3 h-11 min-h-11 w-11 shrink-0 bg-noche px-0"
+        >
+          <IconoSonido apagado={sinSonido} />
+        </button>
         <TraicionRecogida traicion={traicion} />
       </div>
 
@@ -459,8 +482,11 @@ export function Partida({ cliente, estado, vista }: Props) {
                 repetirAviso();
                 cerrarPanel();
               }}
+              alVerCreditos={() => setPanel('creditos')}
             />
           )}
+          {panel === 'sonido' && <PanelSonido alVerCreditos={() => setPanel('creditos')} />}
+          {panel === 'creditos' && <Creditos />}
         </PanelLateral>
       )}
       {traicionando && (

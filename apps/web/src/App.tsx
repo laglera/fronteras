@@ -1,16 +1,19 @@
 import { esquemaCodigo } from '@fronteras/shared';
-import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Entrada } from './pantallas/Entrada';
 import { Aleatoria } from './pantallas/Espera';
 import { Inicio } from './pantallas/Inicio';
 import { Lamina, Titulo } from './pantallas/Lamina';
 import { navegar, RUTA_ALEATORIA, useRuta } from './ruta';
+import { sonido } from './sonido/motor';
 
 // En la compilación de producción la condición es falsa y la demostración no se incluye.
 const Demo = import.meta.env.DEV ? lazy(() => import('./demo/Demo')) : null;
 
 export function App() {
   const ruta = useRuta();
+  // El audio se activa con el primer toque, esté donde esté: al empezar la partida ya puede sonar.
+  useEffect(() => sonido.escuchar(), []);
   const [eleccion, setEleccion] = useState<{ codigo: string; apodo: string } | null>(null);
 
   if (Demo && ruta === '/demo') {

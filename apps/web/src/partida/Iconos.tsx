@@ -48,6 +48,14 @@ const trazo = {
 
 const menudo = { ...trazo, width: 20, height: 20, strokeWidth: 2.6 } as const;
 
+/** Un altavoz; tachado si no se oye nada. */
+export const IconoSonido = ({ apagado }: { apagado: boolean }) => (
+  <svg {...trazo}>
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+    {apagado ? <path d="M16 9.5l5 5m0-5l-5 5" /> : <path d="M15.5 9a4.2 4.2 0 010 6M18.3 6.2a8.2 8.2 0 010 11.6" />}
+  </svg>
+);
+
 /** Un más: poner ahí tropas nuevas. */
 export const IconoReforzar = () => (
   <svg {...menudo}>

@@ -38,6 +38,12 @@ const CLAVE_AVISOS = 'fronteras:avisos';
 export const leerAvisos = () => leer(CLAVE_AVISOS) ?? '';
 export const guardarAvisos = (vistos: string) => escribir(CLAVE_AVISOS, vistos);
 
+const CLAVE_SONIDO = 'fronteras:sonido';
+
+/** Preferencias de música y efectos, tal como se guardaron. */
+export const leerSonido = () => leer(CLAVE_SONIDO) ?? '';
+export const guardarSonido = (preferencias: string) => escribir(CLAVE_SONIDO, preferencias);
+
 const claveToken = (codigo: string) => `fronteras:token:${codigo}`;
 const CLAVE_APODO = 'fronteras:apodo';
 

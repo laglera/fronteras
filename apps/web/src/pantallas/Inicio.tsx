@@ -1,5 +1,6 @@
 import { esquemaCodigo, LIMITES, NOMBRE_JUEGO, RUTAS } from '@fronteras/shared';
 import { useRef, useState, type FormEvent } from 'react';
+import { Creditos } from '../partida/Creditos';
 import { ComoSeJuega } from '../partida/ComoSeJuega';
 import { repetirAviso } from '../partida/primeraVez';
 import { guardarApodo, leerApodo } from '../red/almacen';
@@ -16,7 +17,7 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
   const [errorCrear, setErrorCrear] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
   const enCurso = useRef(false);
-  const [ayuda, setAyuda] = useState(false);
+  const [leyendo, setLeyendo] = useState<'ayuda' | 'creditos' | null>(null);
   const [repetidos, setRepetidos] = useState(false);
 
   const comprobarApodo = (): string | null => {
@@ -59,17 +60,22 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
     if (valido) entrar(c.data, valido);
   };
 
-  if (ayuda)
+  if (leyendo)
     return (
       <Lamina>
-        <Titulo>Cómo se juega</Titulo>
+        <Titulo>{leyendo === 'ayuda' ? 'Cómo se juega' : 'Créditos'}</Titulo>
         <div className="mt-6 grid gap-3 estrecha:mt-4">
-          <ComoSeJuega
-            alRepetir={() => {
-              repetirAviso();
-              setRepetidos(true);
-            }}
-          />
+          {leyendo === 'ayuda' ? (
+            <ComoSeJuega
+              alRepetir={() => {
+                repetirAviso();
+                setRepetidos(true);
+              }}
+              alVerCreditos={() => setLeyendo('creditos')}
+            />
+          ) : (
+            <Creditos />
+          )}
           <p role="status" className="text-niebla empty:hidden">
             {repetidos && 'Lo verás en tu próximo turno.'}
           </p>
@@ -77,7 +83,7 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
             type="button"
             autoFocus
             className="boton boton-brasa h-13.5 text-lg"
-            onClick={() => setAyuda(false)}
+            onClick={() => setLeyendo(null)}
           >
             Volver
           </button>
@@ -158,16 +164,21 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
             </p>
           )}
         </form>
-        <button
-          type="button"
-          className="boton w-full"
-          onClick={() => {
-            setRepetidos(false);
-            setAyuda(true);
-          }}
-        >
-          Cómo se juega
-        </button>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            className="boton w-full"
+            onClick={() => {
+              setRepetidos(false);
+              setLeyendo('ayuda');
+            }}
+          >
+            Cómo se juega
+          </button>
+          <button type="button" className="boton w-full" onClick={() => setLeyendo('creditos')}>
+            Créditos
+          </button>
+        </div>
       </div>
     </Lamina>
   );

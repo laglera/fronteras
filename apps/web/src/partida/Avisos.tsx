@@ -2,7 +2,7 @@ import { BALANCE, type VistaPartida } from '@fronteras/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { ClientePartida, EntradaCronica, EstadoCliente } from '../red/tipos';
 import { textoEvento } from '../textos';
-import { IconoCerrar } from './Iconos';
+import { IconoCerrar, IconoTraicion } from './Iconos';
 
 const FALLOS_PARA_AYUDAR = 3;
 
@@ -182,11 +182,15 @@ export function TraicionRecogida({ traicion }: { traicion: Traicion }) {
   return (
     <button
       type="button"
-      className="boton boton-claro surgir pointer-events-auto mb-3 shrink-0 px-3 estrecha:px-1.5 estrecha:text-sm"
+      className="boton boton-claro surgir pointer-events-auto mb-3 shrink-0 px-3 estrecha:w-11 estrecha:px-0"
       aria-label="Ver el aviso de traición"
       onClick={traicion.abrir}
     >
-      ¡Traición!
+      <span className="estrecha:hidden">¡Traición!</span>
+      {/* En un móvil no cabe el texto en la fila de botones. */}
+      <span className="ancha:hidden">
+        <IconoTraicion />
+      </span>
     </button>
   );
 }

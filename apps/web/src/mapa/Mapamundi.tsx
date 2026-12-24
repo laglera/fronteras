@@ -275,7 +275,7 @@ export function Mapamundi(props: Props) {
       botones: [
         ...(estrecha
           ? [
-              { x1: 0, x2: 112, y1: suelo - 44, y2: suelo },
+              { x1: 0, x2: 156, y1: suelo - 44, y2: suelo },
               ...(sinBotones
                 ? []
                 : [{ x1: ancho - lado - 145, x2: ancho, y1: suelo - 44, y2: suelo }]),
@@ -283,7 +283,7 @@ export function Mapamundi(props: Props) {
           : [
               // La crónica, que puede ocupar varias líneas, y lo que va a su derecha.
               { x1: 0, x2: lado + 432, y1: suelo - 64, y2: suelo },
-              { x1: lado + 432, x2: lado + (conPropuesta ? 850 : 590), y1: suelo - 44, y2: suelo },
+              { x1: lado + 432, x2: lado + (conPropuesta ? 906 : 646), y1: suelo - 44, y2: suelo },
               { x1: ancho - lado - 44, x2: ancho - lado, y1: suelo - 89, y2: suelo },
               { x1: 0, x2: lado + 180, y1: arriba, y2: arriba + 72 },
             ]),
