@@ -79,29 +79,30 @@ export const Fondo = memo(function Fondo({ imagen }: { imagen: string | null }) 
 });
 
 /**
- * Cuánto tapa el color a la imagen. Manda saber de quién es cada territorio: el relieve apenas se
- * insinúa, y un mismo color se ve igual en la nieve, en la selva y en el desierto.
+ * Cuánto tapa el color a la imagen. Manda saber de quién es cada territorio: un mismo color se ve
+ * igual en la nieve, en la selva y en el desierto.
  */
-export const COLOR_SOBRE_IMAGEN = 0.86;
+export const COLOR_SOBRE_IMAGEN = 0.93;
+/** Cuánto se oscurece el terreno que no es de nadie. Se sigue viendo la imagen. */
+export const SOMBRA_SIN_DUENO = 0.58;
 
-/** La tierra de cada dueño, de su color; la que no tiene, gris. */
+/** La tierra de cada dueño, de su color; la que no tiene, tal como es, algo oscurecida. */
 export const Duenos = memo(function Duenos({ vista, escala }: { vista: VistaPartida; escala: number }) {
   const px = 1 / escala;
   const mios = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo);
   return (
     <>
-      <g opacity={COLOR_SOBRE_IMAGEN}>
-        {TERRITORIO_IDS.map((id) => {
-          const dueno = jugadorDe(vista, vista.territorios[id].dueno);
-          return (
-            <use
-              key={id}
-              href={`#tierra-${id}`}
-              fill={dueno ? colorDe(dueno.asiento) : 'var(--color-tierra)'}
-            />
-          );
-        })}
-      </g>
+      {TERRITORIO_IDS.map((id) => {
+        const dueno = jugadorDe(vista, vista.territorios[id].dueno);
+        return (
+          <use
+            key={id}
+            href={`#tierra-${id}`}
+            fill={dueno ? colorDe(dueno.asiento) : 'var(--color-tierra)'}
+            fillOpacity={dueno ? COLOR_SOBRE_IMAGEN : SOMBRA_SIN_DUENO}
+          />
+        );
+      })}
       <g fill="none" stroke="#0a1a2c" strokeWidth={Math.min(1.8, 0.7 + escala * 0.7) * px} strokeLinejoin="round">
         {usarTodos}
       </g>

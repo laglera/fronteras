@@ -32,12 +32,12 @@
   --color-brasa-2: #ff9466;
   --color-ocaso: #ffb59a;
   --color-neutral: #46525f;
-  /* La tierra sin dueño: lisa y sin color, para que solo lo tenga la de los jugadores. */
-  --color-tierra: #76818d;
-  --color-j0: #d9401f;
-  --color-j1: #2467e6;
-  --color-j2: #22e39a;
-  --color-j3: #f2b417;
+  /* Oscurece el terreno sin dueño, para que no compita con los colores de los jugadores. */
+  --color-tierra: #2a2118;
+  --color-j0: #e3301c;
+  --color-j1: #1d5cf0;
+  --color-j2: #0fa84e;
+  --color-j3: #ffc414;
 }
 
 /* Un móvil, en vertical o en horizontal. Igual que `usePantallaEstrecha`, pero sin coma:

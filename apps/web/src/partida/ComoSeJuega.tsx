@@ -27,7 +27,7 @@ export function ComoSeJuega(props: { alRepetir: () => void; alVerCreditos: () =>
         </li>
         <li>
           Los tuyos llevan un <b>borde blanco</b>; los que puedes conquistar ahora brillan y lo llevan{' '}
-          <b>a rayas</b>; los grises no son de nadie.
+          <b>a rayas</b>; los que no tienen color no son de nadie.
         </li>
         <li>
           Toca un territorio tuyo para reforzarlo, mover sus tropas o atacar. Conquistar{' '}

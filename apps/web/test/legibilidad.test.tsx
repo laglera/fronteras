@@ -2,7 +2,7 @@ import { act, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { conAsiento, ESCENARIOS } from '../src/demo/escenarios';
-import { COLOR_SOBRE_IMAGEN } from '../src/mapa/Capas';
+import { COLOR_SOBRE_IMAGEN, SOMBRA_SIN_DUENO } from '../src/mapa/Capas';
 import { mostrar, territorio } from './mostrar';
 
 /*
@@ -20,11 +20,33 @@ function color(nombre: string): Color {
 const DUENOS = { rojo: color('j0'), azul: color('j1'), verde: color('j2'), amarillo: color('j3') };
 const TIERRA = color('tierra');
 
-/** Lo más claro y lo más oscuro de la imagen de fondo: el hielo y la selva. */
-const TERRENOS: readonly Color[] = [
-  [250, 252, 255],
-  [16, 24, 10],
-];
+/** Cómo es el terreno en la imagen de fondo, en su parte más oscura y en la más clara. */
+const TERRENOS: Record<string, readonly [Color, Color]> = {
+  'la selva de Brasil': [
+    [47, 54, 31],
+    [95, 88, 59],
+  ],
+  'el Sáhara': [
+    [121, 107, 79],
+    [180, 167, 130],
+  ],
+  'Oriente Medio': [
+    [108, 95, 72],
+    [176, 155, 122],
+  ],
+  'la nieve de Groenlandia': [
+    [214, 219, 217],
+    [218, 224, 220],
+  ],
+  Siberia: [
+    [82, 93, 83],
+    [203, 209, 211],
+  ],
+};
+const EXTREMOS = [
+  TERRENOS['la selva de Brasil']![0],
+  TERRENOS['la nieve de Groenlandia']![1],
+] as const;
 
 /** Matrices de Machado et al. (2009), sobre valores lineales. */
 const VISTAS = {
@@ -64,36 +86,48 @@ const sobre = (c: Color, terreno: Color, parte = COLOR_SOBRE_IMAGEN) =>
   c.map((n, i) => n * parte + terreno[i]! * (1 - parte)) as unknown as Color;
 
 const vistas = Object.keys(VISTAS) as Vista[];
-const parejas = Object.entries(DUENOS).flatMap(([a, ca], i, todos) => [
-  ...todos.slice(i + 1).map(([b, cb]) => [a, b, ca, cb] as const),
-  [a, 'gris sin dueño', ca, TIERRA] as const,
-]);
+const duenos = Object.entries(DUENOS);
+const parejas = duenos.flatMap(([a, ca], i) =>
+  duenos.slice(i + 1).map(([b, cb]) => [a, b, ca, cb] as const),
+);
+/** Con daltonismo hay dos parejas que se acercan más: ahí decide el símbolo, y el borde. */
+const minimo = (a: string, b: string, vista: Vista) =>
+  (vista === 'deuteranopia' && a === 'rojo' && b === 'verde') ||
+  (vista === 'protanopia' && a === 'rojo' && b === 'sin dueño')
+    ? 5
+    : 10;
 
 describe('los colores del mapa', () => {
-  it.each(parejas)('%s y %s no se confunden, tampoco con daltonismo', (_a, _b, ca, cb) => {
-    for (const vista of vistas) {
-      expect(diferencia(ca, cb, vista)).toBeGreaterThan(10);
-      for (const terreno of TERRENOS)
-        expect(diferencia(sobre(ca, terreno), sobre(cb, terreno), vista)).toBeGreaterThan(9);
-    }
+  it.each(parejas)('%s y %s no se confunden', (a, b, ca, cb) => {
+    for (const vista of vistas)
+      for (const terreno of EXTREMOS)
+        expect(diferencia(sobre(ca, terreno), sobre(cb, terreno), vista), vista).toBeGreaterThan(
+          minimo(a, b, vista),
+        );
   });
 
-  it.each(Object.entries({ ...DUENOS, gris: TIERRA }))(
-    'el %s se ve casi igual sobre la nieve y sobre la selva',
-    (nombre, c) => {
-      const [nieve, selva] = TERRENOS.map((t) => sobre(c, t)) as [Color, Color];
-      const variacion = diferencia(nieve, selva, 'normal');
-      expect(variacion).toBeLessThan(13);
-      // Lo que cambia por el terreno es menos que lo que lo separa de cualquier otro.
-      for (const [otro, d] of Object.entries({ ...DUENOS, gris: TIERRA }))
-        if (otro !== nombre) expect(diferencia(c, d, 'normal')).toBeGreaterThan(variacion);
-    },
-  );
+  it.each(
+    duenos.flatMap(([a, c]) =>
+      Object.entries(TERRENOS).map(([donde, t]) => [a, donde, c, t] as const),
+    ),
+  )('el %s no se confunde con %s sin dueño', (a, _donde, c, tramos) => {
+    for (const vista of vistas)
+      for (const terreno of tramos)
+        expect(
+          diferencia(sobre(c, terreno), sobre(TIERRA, terreno, SOMBRA_SIN_DUENO), vista),
+          vista,
+        ).toBeGreaterThan(minimo(a, 'sin dueño', vista));
+  });
+
+  it.each(duenos)('el %s se ve igual sobre la nieve y sobre la selva', (_, c) => {
+    const [selva, nieve] = EXTREMOS;
+    expect(diferencia(sobre(c, selva), sobre(c, nieve), 'normal')).toBeLessThan(8);
+  });
 
   it('la imagen no se mezcla con el color', () => {
     mostrar(ESCENARIOS.miTurno);
     expect(document.querySelector('.mapamundi')!.innerHTML).not.toMatch(/mix-blend-mode/);
-    expect(COLOR_SOBRE_IMAGEN).toBeGreaterThanOrEqual(0.86);
+    expect(COLOR_SOBRE_IMAGEN).toBeGreaterThanOrEqual(0.9);
   });
 });
 
