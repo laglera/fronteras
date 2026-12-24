@@ -42,6 +42,7 @@ import {
   Flecha,
   Fondo,
   Lindes,
+  LindesContinentes,
   Rutas,
   SIN_ENFOQUE,
   Zonas,
@@ -50,7 +51,9 @@ import {
 import {
   cargarPaises,
   etiquetaDe,
+  nivelDe,
   TERRITORIOS,
+  type Nivel,
   type Paises,
   type Punto,
 } from './datos';
@@ -74,10 +77,6 @@ import {
   type Lado,
 } from './rotulos';
 
-/** Desde esta escala se ven los países y los rótulos pasan a una línea. */
-const ESCALA_CERCA = 1.9;
-/** Por debajo solo caben los números. */
-const ESCALA_LEJOS = 0.6;
 const PASO_ZOOM = 1.6;
 const PASO_TECLADO = 90;
 
@@ -210,8 +209,8 @@ export function Mapamundi(props: Props) {
     else if (ref) ref.current = control;
   });
 
-  const cerca = fija.s >= ESCALA_CERCA;
-  const nivel = cerca ? 'cerca' : fija.s < ESCALA_LEJOS ? 'lejos' : 'medio';
+  const nivel = nivelDe(fija.s);
+  const cerca = nivel === 'cerca';
   const [paises, setPaises] = useState<Paises | null>(null);
   useEffect(() => {
     if (!cerca || paises) return;
@@ -246,10 +245,10 @@ export function Mapamundi(props: Props) {
 
   const enPantalla = useCallback(
     (id: TerritorioId): Punto => {
-      const [x, y] = etiquetaDe(id, cerca);
+      const [x, y] = etiquetaDe(id, nivel);
       return [x * fija.s + fija.x, y * fija.s + fija.y];
     },
-    [cerca, fija],
+    [nivel, fija],
   );
   const { activos } = enfoque;
   const avisoJunto = avisando && !avisoAbajo;
@@ -342,12 +341,16 @@ export function Mapamundi(props: Props) {
     elegirRef.current = alElegir;
   });
   const elegir = useCallback(
-    (id: TerritorioId, e: MouseEvent) =>
-      elegirRef.current?.(
-        // Con el teclado no hay punto que valga: es el que tiene el foco.
-        e.detail ? masJunto(enHueco(e), (otro) => proyectar(etiquetaDe(otro, cerca))) ?? id : id,
-      ),
-    [cerca, enHueco, proyectar],
+    (id: TerritorioId, e: MouseEvent) => {
+      // Con el teclado no hay punto que valga: es el que tiene el foco.
+      if (!e.detail) return elegirRef.current?.(id);
+      const toque = enHueco(e);
+      const centro = (otro: TerritorioId) => proyectar(etiquetaDe(otro, nivel));
+      const juntos = nivel === 'lejos' ? dudosos(toque, centro) : [];
+      if (juntos.length) control.acercarse(juntos.map((otro) => etiquetaDe(otro, 'medio')));
+      else elegirRef.current?.(masJunto(toque, centro) ?? id);
+    },
+    [nivel, control, enHueco, proyectar],
   );
 
   const alPulsarTecla = (e: KeyboardEvent) => {
@@ -428,6 +431,7 @@ export function Mapamundi(props: Props) {
               <Lindes escala={fija.s} />
               <Rutas escala={fija.s} />
               <Destacados enfoque={enfoque} escala={fija.s} />
+              {!enfoque.atenuar && <LindesContinentes escala={fija.s} />}
               {jugada && autor && (
                 <g key={`${jugada.origen}-${jugada.destino}`} className="surgir">
                   <Destacados
@@ -494,7 +498,7 @@ export function Mapamundi(props: Props) {
             key={id}
             id={id}
             vista={vista}
-            cerca={cerca}
+            nivel={nivel}
             callado={(!cerca && !conNombre.has(id)) || tapados.has(id)}
             lado={conNombre.get(id)}
             elegido={id === seleccion}
@@ -506,14 +510,14 @@ export function Mapamundi(props: Props) {
             sitio={sitioResultado}
             tabulable={id === entrada}
             alElegir={alElegir && elegir}
-            alEnfocar={() => control.asegurar([etiquetaDe(id, cerca)])}
+            alEnfocar={() => control.asegurar([etiquetaDe(id, nivel)])}
           />
         ))}
         {rueda && sitioRueda && (
           <div
             className="sitio-rueda"
             data-encima={sitioRueda.encima || undefined}
-            style={{ ...posicion(etiquetaDe(rueda.id, cerca)), ...entre(sitioRueda.limites) }}
+            style={{ ...posicion(etiquetaDe(rueda.id, nivel)), ...entre(sitioRueda.limites) }}
           >
             {rueda.pintar(sitioRueda)}
           </div>
@@ -526,7 +530,7 @@ export function Mapamundi(props: Props) {
             </div>
           )}
           {notas.aviso && sitioAviso && (
-            <div className="aviso-mapa surgir" style={posicion(etiquetaDe(sitioAviso.id, cerca))}>
+            <div className="aviso-mapa surgir" style={posicion(etiquetaDe(sitioAviso.id, nivel))}>
               <Union sitio={sitioAviso.sitio} {...cajaAviso} />
               <div className="cuadro" style={junto(sitioAviso.sitio, cajaAviso.ancho, cajaAviso.alto)}>
                 <TextoAviso {...notas.aviso} />
@@ -648,6 +652,23 @@ export function masJunto(
   return mejor;
 }
 
+/** Si otra pastilla queda casi igual de cerca que la primera, no se sabe cuál se quería tocar. */
+const MARGEN_DUDA = 12;
+
+/** Con el mapa muy lejos, los territorios entre los que duda un toque: antes hay que acercarse. */
+export function dudosos(
+  [x, y]: Punto,
+  centro: (id: TerritorioId) => Punto,
+): readonly TerritorioId[] {
+  const alAlcance = TERRITORIO_IDS.map((id) => {
+    const [u, v] = centro(id);
+    return { id, distancia: Math.hypot(u - x, v - y) };
+  }).filter(({ distancia }) => distancia < ALCANCE_TOQUE);
+  const menor = Math.min(...alAlcance.map(({ distancia }) => distancia));
+  const candidatos = alAlcance.filter(({ distancia }) => distancia < menor + MARGEN_DUDA);
+  return candidatos.length > 1 ? candidatos.map(({ id }) => id) : [];
+}
+
 /** Territorio más próximo en una dirección, según se ve en el mapa. */
 export function masCercano(desde: TerritorioId, [dx, dy]: Punto): TerritorioId | null {
   const [x, y] = TERRITORIOS[desde].etiqueta;
@@ -694,7 +715,7 @@ const entre = ({ x1, x2, y1, y2 }: Caja) =>
 interface PropsRotulo {
   id: TerritorioId;
   vista: VistaPartida;
-  cerca: boolean;
+  nivel: Nivel;
   /** Su nombre no cabe: solo se enseña al elegirlo. */
   callado: boolean;
   /** Dónde va su nombre, si cabe. */
@@ -715,7 +736,8 @@ interface PropsRotulo {
 
 /** Las tropas y el nombre. Es también el botón con el que se elige el territorio. */
 function Rotulo(p: PropsRotulo) {
-  const { id, vista, cerca, sitio, resultado } = p;
+  const { id, vista, nivel, sitio, resultado } = p;
+  const cerca = nivel === 'cerca';
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
   const { nombre } = MAPA[id];
@@ -755,7 +777,7 @@ function Rotulo(p: PropsRotulo) {
     'data-lado': cerca ? undefined : p.lado,
     'data-activo': p.activo || undefined,
     'data-atenuado': p.atenuado || undefined,
-    style: posicion(etiquetaDe(id, cerca)),
+    style: posicion(etiquetaDe(id, nivel)),
   };
   if (!p.alElegir)
     return (

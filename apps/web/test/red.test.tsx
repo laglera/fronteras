@@ -73,10 +73,10 @@ afterEach(() => {
 describe('reforzar y conquistar con mala conexión', () => {
   const ordenar = () => {
     entrar();
-    tocar('Colombia y Venezuela');
+    tocar('China');
     pulsar('Reforzar 1 y conquistar');
   };
-  const dueno = () => servidor.partida.territorios['so-e'].dueno;
+  const dueno = () => servidor.partida.territorios['china'].dueno;
 
   it('un corte a mitad no refuerza dos veces ni pierde el ataque', () => {
     ordenar();
@@ -87,7 +87,7 @@ describe('reforzar y conquistar con mala conexión', () => {
     pasar(TIEMPOS.esperaMinimaMs * 1.5);
     act(() => servidor.entrar());
     atenderTodo();
-    expect(servidor.refuerzos).toEqual(['no-e 1']);
+    expect(servidor.refuerzos).toEqual(['siberia 1']);
     expect(servidor.partida.jugadores[0]!.tropasNuevas).toBe(3);
     expect(dueno()).toBe('j1');
   });
@@ -96,7 +96,7 @@ describe('reforzar y conquistar con mala conexión', () => {
     ordenar();
     act(() => servidor.cambiar(() => {}));
     atenderTodo();
-    expect(servidor.refuerzos).toEqual(['no-e 1']);
+    expect(servidor.refuerzos).toEqual(['siberia 1']);
     expect(dueno()).toBe('j1');
     expect(screen.queryByText(/No se ha podido|Ha cambiado/)).toBeNull();
   });
@@ -106,7 +106,7 @@ describe('reforzar y conquistar con mala conexión', () => {
     atender();
     act(() => servidor.cambiar(() => {}));
     atenderTodo();
-    expect(servidor.refuerzos).toEqual(['no-e 1']);
+    expect(servidor.refuerzos).toEqual(['siberia 1']);
     expect(dueno()).toBe('j3');
     expect(screen.getByText(/^Algo ha cambiado justo cuando dabas la orden/)).toBeTruthy();
     pulsar(/^Conquistar/);
@@ -120,7 +120,7 @@ describe('reforzar y conquistar con mala conexión', () => {
     atenderTodo();
     expect(servidor.refuerzos).toEqual([]);
     expect(dueno()).toBe('j3');
-    expect(screen.getByText(/^No se ha podido reforzar EE\. UU\. Este con 1 tropa, así que no se ha atacado\.$/)).toBeTruthy();
+    expect(screen.getByText(/^No se ha podido reforzar Siberia con 1 tropa, así que no se ha atacado\.$/)).toBeTruthy();
   });
 
   it('si el turno acaba entre las dos órdenes, el ataque no sale', () => {
@@ -138,7 +138,7 @@ describe('reforzar y conquistar con mala conexión', () => {
 describe('fin del tiempo', () => {
   it('con un ataque sin confirmar no envía nada y deja la barra limpia', () => {
     entrar(undefined, 30_000);
-    tocar('Rusia');
+    tocar('Canadá Este');
     expect(screen.getByText(/^Pierdes 2 tropas/)).toBeTruthy();
     const enviados = SocketFalso.ultimo.enviados.length;
     pasar(29_000);
@@ -157,7 +157,7 @@ describe('relevo por un bot', () => {
 
   it('mientras juega el bot no deja dar órdenes, y al volver se sigue', () => {
     entrar();
-    tocar('Rusia');
+    tocar('Canadá Este');
     relevar(true);
     expect(titular()).toBe('Un bot juega tu turno');
     expect(screen.queryByRole('button', { name: /^Terminar/ })).toBeNull();

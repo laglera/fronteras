@@ -34,15 +34,6 @@ export function IconoRuta() {
   );
 }
 
-/** El triángulo blanco de las fronteras que no se pueden cruzar. */
-export function IconoFronteraCerrada() {
-  return (
-    <svg viewBox="0 0 16 15" width="16" height="15" aria-hidden="true">
-      <path d="M8 2 15 13H1Z" fill="#fff" stroke="#0a1a2c" strokeWidth="1.6" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 const trazo = {
   viewBox: '0 0 24 24',
   width: 24,

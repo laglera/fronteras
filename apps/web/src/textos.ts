@@ -24,13 +24,15 @@ export const NOMBRE_TERRENO: Record<Terreno, string> = { 1: 'pequeño', 2: 'medi
 const lugar = (id: TerritorioId) => MAPA[id].nombre;
 export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 export const tropas = (n: number) => plural(n, 'tropa', 'tropas');
-/** «Brasil, Sahel e Indonesia» */
-export const enumerar = (partes: readonly string[]) =>
-  partes.reduce((lista, parte, i) => {
+/** «Brasil, Magreb e India»; «Brasil, Perú y Bolivia, y Magreb» */
+export const enumerar = (partes: readonly string[]) => {
+  const coma = partes.some((parte) => parte.includes(' y ')) ? ',' : '';
+  return partes.reduce((lista, parte, i) => {
     if (i === 0) return parte;
     if (i < partes.length - 1) return `${lista}, ${parte}`;
-    return `${lista} ${/^h?i(?![ae])/i.test(parte) ? 'e' : 'y'} ${parte}`;
+    return `${lista}${coma} ${/^h?i(?![ae])/i.test(parte) ? 'e' : 'y'} ${parte}`;
   }, '');
+};
 export const faltanTropas = (n: number) => (n === 1 ? 'Te falta 1 tropa' : `Te faltan ${n} tropas`);
 
 export function textoMensajeRapido(tipo: TipoMensajeRapido, nombreDestino: string | null): string {

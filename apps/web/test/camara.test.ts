@@ -33,9 +33,9 @@ describe('cámara', () => {
 
   it('asegurar mueve el mapa solo si hace falta', () => {
     const c = encuadrar({ x1: 150, x2: 400, y1: 150, y2: 350 }, MOVIL, 20);
-    const visible = TERRITORIOS['no-d'].etiqueta;
+    const visible = TERRITORIOS['ee-uu-oeste'].etiqueta;
     expect(asegurar(c, [visible], MOVIL, 40)).toBe(c);
-    const australia = TERRITORIOS['se-a'].etiqueta;
+    const australia = TERRITORIOS.australia.etiqueta;
     const d = asegurar(c, [australia], MOVIL, 40);
     expect(australia[0] * d.s + d.x).toBeLessThanOrEqual(350.5);
   });
@@ -72,9 +72,9 @@ describe('lo que flota sobre el mapa de un móvil', () => {
 
 describe('recorrido con las flechas', () => {
   it('va al vecino visual en cada dirección y llega a todos los territorios', () => {
-    expect(masCercano('no-a', [1, 0])).toBe('no-b');
-    expect(masCercano('no-a', [0, 1])).toBe('no-d');
-    expect(masCercano('no-a', [-1, 0])).toBeNull();
+    expect(masCercano('ee-uu-oeste', [1, 0])).toBe('ee-uu-este');
+    expect(masCercano('ee-uu-oeste', [0, 1])).toBe('mexico-y-centroamerica');
+    expect(masCercano('alaska-y-canada-oeste', [-1, 0])).toBeNull();
     const vistos = new Set([TERRITORIO_IDS[0]!]);
     const flechas: Punto[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const id of vistos)
@@ -82,6 +82,6 @@ describe('recorrido con las flechas', () => {
         const siguiente = masCercano(id, flecha);
         if (siguiente) vistos.add(siguiente);
       }
-    expect(vistos.size).toBe(24);
+    expect(vistos.size).toBe(32);
   });
 });

@@ -1,6 +1,6 @@
 import { BALANCE, CONTINENTES, CONTINENTE_IDS } from '@fronteras/shared';
 import { enumerar } from '../textos';
-import { IconoFronteraCerrada, IconoRuta } from './Iconos';
+import { IconoRuta } from './Iconos';
 
 const { territoriosParaGanar, rondas } = BALANCE.partida;
 const { terrenoPorTropa } = BALANCE.turno;
@@ -8,11 +8,6 @@ const { terrenoPorTropa } = BALANCE.turno;
 const BONUS = enumerar(
   CONTINENTE_IDS.map((id) => `${CONTINENTES[id].nombre} +${BALANCE.continentes[id]}`),
 );
-
-const SIMBOLOS = [
-  { nombre: 'Ruta por mar', icono: <IconoRuta /> },
-  { nombre: 'Frontera cerrada: no se pasa', icono: <IconoFronteraCerrada /> },
-];
 
 /** Las reglas enteras. */
 export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
@@ -33,18 +28,18 @@ export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
           <b>cuesta las tropas que haya allí más 1</b>, y brillan los que puedes conquistar ahora.
         </li>
         <li>
+          <b>Si dos territorios se tocan, se puede pasar</b> de uno a otro. Si no, solo por una ruta
+          de puntos en el mar{' '}
+          <span className="inline-block align-middle">
+            <IconoRuta />
+          </span>
+          .
+        </li>
+        <li>
           En cada territorio tuyo se queda siempre <b>al menos 1 tropa</b>, y las que atacan o se
           mueven descansan hasta tu próximo turno.
         </li>
       </ol>
-      <ul aria-label="En el mapa" className="flex flex-wrap gap-x-4 gap-y-1 text-base text-niebla">
-        {SIMBOLOS.map(({ nombre, icono }) => (
-          <li key={nombre} className="flex items-center gap-1.5">
-            {icono}
-            {nombre}
-          </li>
-        ))}
-      </ul>
       <button type="button" className="boton boton-acero w-full" onClick={alRepetir}>
         Repetir el aviso del primer turno
       </button>

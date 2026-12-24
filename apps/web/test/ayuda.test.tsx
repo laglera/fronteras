@@ -22,7 +22,7 @@ describe('aviso de la primera partida', () => {
   it('se va al tocar un territorio y no vuelve', async () => {
     const { usuario } = conTiempo('miTurno');
     expect(screen.getByText(AVISO)).toBeTruthy();
-    await usuario.click(territorio('Canadá Este'));
+    await usuario.click(territorio('Rusia'));
     expect(screen.queryByText(AVISO)).toBeNull();
     await usuario.keyboard('{Escape}');
     expect(screen.queryByText(AVISO)).toBeNull();
@@ -33,7 +33,7 @@ describe('aviso de la primera partida', () => {
     expect(
       screen.getByText('Ganas con 15 territorios o si tienes más que nadie tras 10 rondas.'),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^triángulo: Tú/ }).textContent).toContain('5 de 15');
+    expect(screen.getByRole('button', { name: /^triángulo: Tú/ }).textContent).toContain('9 de 15');
   });
 
   it('no sale a quien ya lo ha visto', () => {

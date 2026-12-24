@@ -1,9 +1,9 @@
 import { TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { contorno, encuadrar, verMundo, type Camara, type Zona } from '../src/mapa/camara';
-import { etiquetaDe, TERRITORIOS, type Punto } from '../src/mapa/datos';
+import { etiquetaDe, nivelDe, TERRITORIOS, type Punto } from '../src/mapa/datos';
 import { cajaDe, colocarAviso, colocarJunto, colocarRueda } from '../src/mapa/etiquetas';
-import { cajasDe, chocan, type Caja, type Nivel } from '../src/mapa/rotulos';
+import { cajasDe, chocan, type Caja } from '../src/mapa/rotulos';
 import { ARCOS, medidasDe, type Lugar } from '../src/partida/aro';
 
 const PANTALLAS: Record<string, Zona> = {
@@ -22,10 +22,10 @@ describe('resultado de una conquista', () => {
         const puntos = [id, ...VECINOS[id]].map((v) => TERRITORIOS[v].etiqueta);
         const camara: Camara =
           nombre === 'movil' ? encuadrar(contorno(puntos), zona, 56, 1.6) : verMundo(zona);
-        const nivel: Nivel = camara.s < 0.6 ? 'lejos' : 'medio';
+        const nivel = nivelDe(camara.s);
         const pastillas = new Map(
           TERRITORIO_IDS.map((otro) => {
-            const [x, y] = etiquetaDe(otro, false);
+            const [x, y] = etiquetaDe(otro, nivel);
             const centro: Punto = [x * camara.s + camara.x, y * camara.s + camara.y];
             return [otro, cajasDe(otro, nivel, centro).pastilla];
           }),
@@ -59,7 +59,7 @@ describe('aviso de la primera partida', () => {
         const camara = encuadrar(contorno(puntos), zona, 56, 1.6);
         const pastillas = new Map(
           TERRITORIO_IDS.map((id) => {
-            const [x, y] = etiquetaDe(id, false);
+            const [x, y] = etiquetaDe(id, 'medio');
             const centro: Punto = [x * camara.s + camara.x, y * camara.s + camara.y];
             return [id, cajasDe(id, 'medio', centro).pastilla];
           }),
@@ -101,7 +101,7 @@ describe('la rueda de un territorio', () => {
     const camara = verMundo(zona);
     const puntos = [
       ...TERRITORIO_IDS.map((id): Punto => {
-        const [x, y] = etiquetaDe(id, false);
+        const [x, y] = etiquetaDe(id, nivelDe(camara.s));
         return [x * camara.s + camara.x, y * camara.s + camara.y];
       }),
       [0, 0] as Punto,

@@ -22,7 +22,7 @@ describe('situación', () => {
     expect(screen.getByRole('timer').textContent).toMatch(/^0:5\d$/);
     for (const dato of ['Ronda', 'Tropas nuevas']) expect(screen.getByText(dato)).toBeTruthy();
     const jugadores = within(screen.getByRole('list', { name: 'Jugadores' }));
-    expect(jugadores.getByRole('button', { name: /^triángulo: Tú, 5 territorios/ })).toBeTruthy();
+    expect(jugadores.getByRole('button', { name: /^triángulo: Tú, 9 territorios/ })).toBeTruthy();
     expect(
       jugadores.getByRole('button', { name: /^cruz: Bruno, Bot, 4 territorios/ }),
     ).toBeTruthy();
@@ -31,7 +31,7 @@ describe('situación', () => {
   it('en el turno de un bot cuenta lo que hace', () => {
     mostrar(ESCENARIOS.bot);
     expect(screen.getByText('Turno de Bruno')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /^Bruno ha conquistado Egipto y Arabia/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Bruno ha conquistado Magreb/ })).toBeTruthy();
     expect(screen.getByText('Juega Bruno')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Terminar/ })).toBeNull();
   });
@@ -40,7 +40,7 @@ describe('situación', () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(screen.getByRole('button', { name: /Crónica/ }));
     const panel = screen.getByRole('complementary', { name: 'Crónica' });
-    expect(within(panel).getByText(/Leo ha reforzado Siberia con 2 tropas/)).toBeTruthy();
+    expect(within(panel).getByText(/Leo ha reforzado Alaska y Canadá Oeste con 2 tropas/)).toBeTruthy();
     await usuario.keyboard('{Escape}');
     expect(screen.queryByRole('complementary')).toBeNull();
     await usuario.click(screen.getByRole('button', { name: /^círculo: Leo/ }));
@@ -53,23 +53,23 @@ describe('situación', () => {
 describe('territorios', () => {
   it('se recorren con las flechas y se eligen con Intro', async () => {
     const { usuario } = mostrar(ESCENARIOS.turnoAjeno);
-    act(() => territorio('Canadá Oeste').focus());
+    act(() => territorio('EE. UU. Oeste').focus());
     await usuario.keyboard('{ArrowRight}{ArrowDown}');
-    expect(document.activeElement).toBe(territorio('EE. UU. Este'));
+    expect(document.activeElement).toBe(territorio('México y Centroamérica'));
     await usuario.keyboard('{Enter}');
-    expect(screen.getByRole('heading', { name: 'EE. UU. Este' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'México y Centroamérica' })).toBeTruthy();
   });
 
   it('en el turno ajeno se miran, sin poder ordenar nada', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.turnoAjeno);
-    await usuario.click(territorio('Canadá Oeste'));
+    await usuario.click(territorio('Europa Central'));
     expect(screen.getByText(/^· 6 tropas/)).toBeTruthy();
     // Lejos del primer toque: en el mismo sitio y tan seguido sería el final de un doble clic.
     const target = screen.getByRole('button', { name: 'Reforzar' });
     await usuario.pointer({ keys: '[MouseLeft]', target, coords: { clientX: 60, clientY: 40 } });
     expect(screen.getByText('No es tu turno.')).toBeTruthy();
     await usuario.keyboard('{Escape}');
-    expect(screen.queryByRole('heading', { name: 'Canadá Oeste' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Europa Central' })).toBeNull();
     expect(acciones).not.toHaveBeenCalled();
   });
 });

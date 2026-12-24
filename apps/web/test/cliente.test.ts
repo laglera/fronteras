@@ -16,8 +16,8 @@ const mensajeVista = (version: number, idAccion?: string): MensajeServidor => ({
   ...(idAccion && { idAccion }),
 });
 const terminar = { tipo: 'terminarTurno' } as const;
-const reforzar = { tipo: 'reforzar', territorio: 'no-b', tropas: 2 } as const;
-const atacar = { tipo: 'atacar', origen: 'no-c', destino: 'ne-c', tropas: 5 } as const;
+const reforzar = { tipo: 'reforzar', territorio: 'rusia', tropas: 2 } as const;
+const atacar = { tipo: 'atacar', origen: 'ucrania-y-balcanes', destino: 'canada-este', tropas: 5 } as const;
 
 let cliente: ClienteWebSocket;
 const crear = () =>

@@ -7,8 +7,7 @@ import {
 } from '@fronteras/shared';
 import type { ReactNode } from 'react';
 import { EtiquetaBot, jugadorDe, nombreCorto, Simbolo } from '../jugadores';
-import { FRONTERAS_CERRADAS } from '../mapa/datos';
-import { enumerar, NOMBRE_TERRENO, plural, tropas } from '../textos';
+import { NOMBRE_TERRENO, plural, tropas } from '../textos';
 
 interface Props {
   vista: VistaPartida;
@@ -22,9 +21,6 @@ export function Ficha({ vista, id, children }: Props) {
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
   const continente = MAPA[id].continente;
-  const cerradas = FRONTERAS_CERRADAS.filter(({ entre }) => entre.includes(id)).map(
-    ({ entre: [a, b] }) => MAPA[a === id ? b : a].nombre,
-  );
   return (
     <>
       <p className="flex min-w-0 flex-wrap items-center gap-x-1.5">
@@ -39,12 +35,7 @@ export function Ficha({ vista, id, children }: Props) {
           {CONTINENTES[continente].nombre} (+{BALANCE.continentes[continente]})
         </span>
       </p>
-      {(children || cerradas.length > 0) && (
-        <p className="mt-0.5">
-          <span className="text-white">{children}</span>
-          {cerradas.length > 0 && ` Frontera cerrada con ${enumerar(cerradas)}.`}
-        </p>
-      )}
+      {children && <p className="mt-0.5 text-white">{children}</p>}
     </>
   );
 }

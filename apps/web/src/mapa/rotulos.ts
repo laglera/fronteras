@@ -5,7 +5,14 @@ import {
   type ContinenteId,
   type TerritorioId,
 } from '@fronteras/shared';
-import { etiquetaDe, FRONTERAS_CERRADAS, SITIOS_CONTINENTES, TERRITORIOS, type NombrePais, type Punto } from './datos';
+import {
+  etiquetaDe,
+  SITIOS_CONTINENTES,
+  TERRITORIOS,
+  type Nivel,
+  type NombrePais,
+  type Punto,
+} from './datos';
 
 /** Medidas en píxeles de los rótulos de cerca. */
 const ANCHO_LETRA_PAIS = 8.2;
@@ -24,10 +31,8 @@ export interface Caja {
 
 export const chocan = (a: Caja, b: Caja) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
 
-export type Nivel = 'lejos' | 'medio' | 'cerca';
-
 /** Dónde va el nombre de un territorio respecto a su pastilla, de más a menos natural. */
-export const LADOS = ['abajo', 'arriba', 'derecha', 'izquierda'] as const;
+export const LADOS = ['abajo', 'arriba', 'izquierda', 'derecha'] as const;
 export type Lado = (typeof LADOS)[number];
 /** De la pastilla al nombre que lleva a un lado: caben dos cifras y el símbolo. */
 const APARTE = 30;
@@ -79,32 +84,18 @@ export function nombresQueCaben(
   escala: number,
 ): ReadonlyMap<TerritorioId, Lado> {
   const cajas = orden.map((id) => {
-    const [x, y] = etiquetaDe(id, false).map((n) => n * escala) as [number, number];
+    const [x, y] = etiquetaDe(id, 'medio').map((n) => n * escala) as [number, number];
     return { id, centro: [x, y] as Punto, pastilla: cajasDe(id, 'medio', [x, y]).pastilla };
   });
   const sitios = new Map<TerritorioId, Lado>();
   const puestos: Caja[] = [];
-  const triangulos = FRONTERAS_CERRADAS.flatMap(({ puntos }) =>
-    puntos.map(([x, y]) => ({
-      x1: x * escala - 7,
-      x2: x * escala + 7,
-      y1: y * escala - 6,
-      y2: y * escala + 5,
-    })),
-  );
-  // Primero, todos los que caben debajo. Después, los demás donde quepan. Tapar una frontera cerrada,
-  // solo si no hay otro sitio.
-  for (const [lados, evitar] of [
-    [LADOS.slice(0, 1), triangulos],
-    [LADOS.slice(1), triangulos],
-    [LADOS, []],
-  ] as const)
+  // Primero, todos los que caben debajo. Después, los demás donde quepan.
+  for (const lados of [LADOS.slice(0, 1), LADOS.slice(1)])
     for (const { id, centro } of cajas)
       for (const lado of lados) {
         if (sitios.has(id)) break;
         const nombre = cajasDe(id, 'medio', centro, 1, lado).nombre!;
         const libre =
-          !evitar.some((t) => chocan(t, nombre)) &&
           cajas.every((o) => o.id === id || !chocan(o.pastilla, nombre)) &&
           puestos.every((otro) => !chocan(otro, nombre));
         if (!libre) continue;
@@ -121,7 +112,7 @@ export function colocarContinentes(
   conNombre: ReadonlyMap<TerritorioId, Lado>,
 ): ReadonlyMap<ContinenteId, Punto> {
   const ocupadas = TERRITORIO_IDS.flatMap((id) => {
-    const [x, y] = etiquetaDe(id, nivel === 'cerca').map((n) => n * escala) as [number, number];
+    const [x, y] = etiquetaDe(id, nivel).map((n) => n * escala) as [number, number];
     const lado = conNombre.get(id);
     const { pastilla, nombre } = cajasDe(id, nivel, [x, y], 1, lado);
     return nombre && (lado || nivel === 'cerca') ? [pastilla, nombre] : [pastilla];
@@ -151,7 +142,7 @@ export interface RotuloPais {
  */
 export function colocarPaises(nombres: readonly NombrePais[], escala: number): RotuloPais[] {
   const ocupadas: Caja[] = TERRITORIO_IDS.map((id) => {
-    const [x, y] = etiquetaDe(id, true);
+    const [x, y] = etiquetaDe(id, 'cerca');
     const letras = TERRITORIOS[id].lineas.join(' ').length;
     return {
       x1: x * escala - 24,

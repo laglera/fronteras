@@ -1,14 +1,7 @@
 import { TERRITORIO_IDS, type TerritorioId, type VistaPartida } from '@fronteras/shared';
 import { memo, type MouseEvent } from 'react';
 import { colorDe, jugadorDe } from '../jugadores';
-import {
-  FRONTERAS_CERRADAS,
-  LINDES_CONTINENTES,
-  LIENZO,
-  RUTAS_MARITIMAS,
-  TERRITORIOS,
-  type Punto,
-} from './datos';
+import { etiquetaDe, LIENZO, LINDES, LINDES_CORTAS, nivelDe, RUTAS, TERRITORIOS, type Punto } from './datos';
 
 /** Contornos y degradados que comparten todas las capas. */
 export const Definiciones = memo(function Definiciones() {
@@ -133,13 +126,34 @@ export const Duenos = memo(function Duenos({ vista, escala }: { vista: VistaPart
   );
 });
 
-/** Dónde acaba un continente y empieza otro. */
+const grosorLinde = (escala: number) => Math.min(1.25, 0.35 + escala * 0.65) / escala;
+
+/**
+ * Por dónde pasa cada frontera. Se ven igual entre dos territorios del mismo dueño; las de continente,
+ * algo más. Las muy cortas van más gruesas, para que se vea que por ahí se pasa.
+ */
 export const Lindes = memo(function Lindes({ escala }: { escala: number }) {
-  const px = Math.min(1, 0.4 + escala * 0.6) / escala;
+  const px = grosorLinde(escala);
   return (
     <g fill="none" strokeLinejoin="round" strokeLinecap="round">
-      <path d={LINDES_CONTINENTES} stroke="#0a1a2c" strokeOpacity="0.55" strokeWidth={8 * px} />
-      <path d={LINDES_CONTINENTES} stroke="#ffe9b8" strokeWidth={3 * px} />
+      <path d={LINDES.territorios} stroke="#0a1a2c" strokeOpacity="0.8" strokeWidth={4.6 * px} />
+      <path d={LINDES_CORTAS.territorios} stroke="#0a1a2c" strokeWidth={9 * px} />
+      <path d={LINDES.territorios} stroke="#fff" strokeWidth={1.7 * px} />
+      <path d={LINDES_CORTAS.territorios} stroke="#fff" strokeWidth={5 * px} />
+      <LindesContinentes escala={escala} />
+    </g>
+  );
+});
+
+/** Dónde acaba cada continente. También va encima del brillo, que si no lo taparía. */
+export const LindesContinentes = memo(function LindesContinentes({ escala }: { escala: number }) {
+  const px = grosorLinde(escala);
+  return (
+    <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+      <path d={LINDES.continentes} stroke="#0a1a2c" strokeOpacity="0.8" strokeWidth={7.4 * px} />
+      <path d={LINDES_CORTAS.continentes} stroke="#0a1a2c" strokeWidth={11 * px} />
+      <path d={LINDES.continentes} stroke="#ffe39a" strokeWidth={3.4 * px} />
+      <path d={LINDES_CORTAS.continentes} stroke="#ffe39a" strokeWidth={6.5 * px} />
     </g>
   );
 });
@@ -154,35 +168,22 @@ function arco([x1, y1]: Punto, [x2, y2]: Punto): string {
   return `M${x1} ${y1}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2} ${y2}`;
 }
 
-const CAMINO_RUTAS = RUTAS_MARITIMAS.map(({ puntos: [a, b] }) => (a && b ? arco(a, b) : '')).join('');
+const CAMINO_RUTAS = RUTAS.map(({ puntos: [a, b] }) => (a && b ? arco(a, b) : '')).join('');
 
 export const Rutas = memo(function Rutas({ escala }: { escala: number }) {
-  const px = 1 / escala;
-  const lado = Math.min(1.3, 0.35 + escala * 0.65) * px;
-  const grosor = Math.min(2.6, 1 + escala * 1.1) * px;
+  const px = Math.min(1, 0.35 + escala * 0.65) / escala;
+  const grosor = 3.4 * px;
+  const puntos = { fill: 'none', strokeLinecap: 'round', strokeDasharray: `0 ${grosor * 2.1}` } as const;
   return (
     <>
-      <path
-        d={CAMINO_RUTAS}
-        fill="none"
-        stroke="#fff"
-        strokeOpacity="0.85"
-        strokeWidth={grosor}
-        strokeLinecap="round"
-        strokeDasharray={`0 ${grosor * 2.6}`}
-      />
-      <path
-        d={FRONTERAS_CERRADAS.flatMap(({ puntos }) =>
-          puntos.map(
-            ([x, y]) => `M${x} ${y - 6 * lado}l${7 * lado} ${11 * lado}h${-14 * lado}Z`,
-          ),
-        ).join('')}
-        fill="#fff"
-        stroke="#0a1a2c"
-        strokeWidth={2.6 * lado}
-        strokeLinejoin="round"
-        paintOrder="stroke"
-      />
+      <path d={CAMINO_RUTAS} {...puntos} stroke="#0a1a2c" strokeOpacity="0.75" strokeWidth={6 * px} />
+      <path d={CAMINO_RUTAS} {...puntos} stroke="#fff" strokeWidth={grosor} />
+      {/* Los dos puertos, para que se vea qué une cada ruta. */}
+      <g fill="#fff" stroke="#0a1a2c" strokeWidth={1.6 * px}>
+        {RUTAS.flatMap(({ puntos: extremos }) =>
+          extremos.map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r={4 * px} />),
+        )}
+      </g>
     </>
   );
 });
@@ -231,10 +232,10 @@ export function Destacados({ enfoque, escala }: { enfoque: Enfoque; escala: numb
       <g {...trazo} className="halo" strokeOpacity="0.65" strokeWidth={15 * px}>
         {brillan.map(usar)}
       </g>
-      <g {...trazo} stroke="#0a1a2c" strokeWidth={5 * px}>
+      <g {...trazo} stroke="#0a1a2c" strokeWidth={4.4 * px}>
         {brillan.map(usar)}
       </g>
-      <g {...trazo} fill="#fff" fillOpacity="0.2" strokeWidth={3.6 * px}>
+      <g {...trazo} fill="#fff" fillOpacity="0.2" strokeWidth={2.8 * px}>
         {brillan.map(usar)}
       </g>
       {elegido && (
@@ -303,14 +304,15 @@ function arcoLibre(origen: Punto, destino: Punto, ajenas: readonly Punto[], lado
 
 /** Flecha curva del origen al destino, del mismo tamaño a cualquier escala. */
 export function Flecha({ origen, destino, escala, color = '#fff', fina, esquiva }: PropsFlecha) {
-  const [x1, y1] = TERRITORIOS[origen].etiqueta.map((n) => n * escala) as [number, number];
-  const [x2, y2] = TERRITORIOS[destino].etiqueta.map((n) => n * escala) as [number, number];
+  const nivel = nivelDe(escala);
+  const [x1, y1] = etiquetaDe(origen, nivel).map((n) => n * escala) as [number, number];
+  const [x2, y2] = etiquetaDe(destino, nivel).map((n) => n * escala) as [number, number];
   const largo = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
   // Se arquea hacia el oeste, para no pasar por encima de los nombres.
   const lado = y2 >= y1 ? 1 : -1;
   const ajenas = esquiva
     ? TERRITORIO_IDS.filter((id) => id !== origen && id !== destino).map((id): Punto => {
-        const [x, y] = TERRITORIOS[id].etiqueta;
+        const [x, y] = etiquetaDe(id, nivel);
         return [x * escala, y * escala];
       })
     : [];

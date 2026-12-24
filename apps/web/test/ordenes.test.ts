@@ -23,34 +23,34 @@ const contra = (id: TerritorioId, cambiar?: (p: EstadoPartida) => void) =>
 
 describe('planes de ataque', () => {
   it('cuenta con las tropas libres y con las nuevas', () => {
-    expect(contra('ne-c')).toEqual([
-      { origen: 'no-c', destino: 'ne-c', coste: 3, libres: 3, maximo: 7 },
+    expect(contra('canada-este')).toEqual([
+      { origen: 'groenlandia', destino: 'canada-este', coste: 3, libres: 3, maximo: 7 },
     ]);
-    const [mexico] = contra('so-d');
-    expect(mexico).toMatchObject({ coste: 4, libres: 3, maximo: 7 });
-    expect(alcanza(mexico!)).toBe(true);
-    const [fuerte] = contra('so-d', (p) => (p.territorios['so-d'].tropas = 7));
+    const [islas] = contra('islas-britanicas');
+    expect(islas).toMatchObject({ coste: 4, libres: 3, maximo: 7 });
+    expect(alcanza(islas!)).toBe(true);
+    const [fuerte] = contra('islas-britanicas', (p) => (p.territorios['islas-britanicas'].tropas = 7));
     expect(alcanza(fuerte!)).toBe(false);
   });
 
   it('pone primero el origen en el que hay que reforzar menos', () => {
-    expect(contra('no-f').map((p) => p.origen)).toEqual(['no-c', 'no-e']);
-    expect(contra('no-f', (p) => (p.territorios['no-e'].tropas = 6))[0]!.origen).toBe('no-e');
+    expect(contra('magreb').map((p) => p.origen)).toEqual(['egipto-y-libia', 'espana-y-francia']);
+    expect(contra('magreb', (p) => (p.territorios['espana-y-francia'].tropas = 6))[0]!.origen).toBe('espana-y-francia');
   });
 
   it('un origen agotado sirve si se refuerza', () => {
-    const [plan] = contra('ne-c', (p) => (p.territorios['no-c'].agotadas = 4));
+    const [plan] = contra('canada-este', (p) => (p.territorios['groenlandia'].agotadas = 4));
     expect(plan).toMatchObject({ libres: 0, maximo: 4 });
     expect(alcanza(plan!)).toBe(true);
   });
 
   it('no hay planes contra un aliado ni contra lo que no está al lado', () => {
     const { opciones, vista } = situacion(ESCENARIOS.socio.partida);
-    expect(planesContra(opciones, 'ne-c')).toEqual([]);
-    expect(aliadoEn(vista, 'ne-c')?.apodo).toBe('Leo');
-    expect(aliadoEn(vista, 'so-d')).toBeNull();
-    expect(aliadoEn(vista, 'no-a')).toBeNull();
-    expect(contra('se-a')).toEqual([]);
+    expect(planesContra(opciones, 'canada-este')).toEqual([]);
+    expect(aliadoEn(vista, 'canada-este')?.apodo).toBe('Leo');
+    expect(aliadoEn(vista, 'china')).toBeNull();
+    expect(aliadoEn(vista, 'europa-central')).toBeNull();
+    expect(contra('australia')).toEqual([]);
   });
 });
 
@@ -101,6 +101,6 @@ describe('conquistables', () => {
   });
 
   it('un territorio que no es mío no tiene planes', () => {
-    expect(planesDesde(situacion(ESCENARIOS.miTurno.partida).opciones, 'ne-c')).toEqual([]);
+    expect(planesDesde(situacion(ESCENARIOS.miTurno.partida).opciones, 'canada-este')).toEqual([]);
   });
 });

@@ -1,14 +1,14 @@
-import { CONTINENTES, CONTINENTE_IDS, sonVecinos, TERRITORIO_IDS } from '@fronteras/shared';
+import { CONTINENTES, CONTINENTE_IDS, RUTAS_MARITIMAS, TERRITORIO_IDS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import {
   cargarPaises,
   etiquetaDe,
-  FRONTERAS_CERRADAS,
+  LINDES,
   MUNDO,
-  RUTAS_MARITIMAS,
+  RUTAS,
   TERRITORIOS,
 } from '../src/mapa/datos';
-import { masJunto } from '../src/mapa/Mapamundi';
+import { dudosos, masJunto } from '../src/mapa/Mapamundi';
 import {
   cajasDe,
   chocan,
@@ -23,30 +23,32 @@ const visible = ([x, y]: readonly [number, number]) =>
 describe('datos del mapamundi', () => {
   it('tiene un contorno distinto y una etiqueta visible por territorio', () => {
     expect(Object.keys(TERRITORIOS).sort()).toEqual([...TERRITORIO_IDS].sort());
-    expect(new Set(TERRITORIO_IDS.map((id) => TERRITORIOS[id].contorno)).size).toBe(24);
+    expect(new Set(TERRITORIO_IDS.map((id) => TERRITORIOS[id].contorno)).size).toBe(32);
     for (const id of TERRITORIO_IDS) {
       expect(TERRITORIOS[id].contorno).toMatch(/^M[-\d.\sLMZ]+Z$/);
-      expect(visible(etiquetaDe(id, false)) && visible(etiquetaDe(id, true))).toBe(true);
+      for (const nivel of ['lejos', 'medio', 'cerca'] as const)
+        expect(visible(etiquetaDe(id, nivel))).toBe(true);
     }
   });
 
-  it('las rutas marítimas son conexiones y las fronteras cerradas no lo son', () => {
-    for (const { entre, puntos } of RUTAS_MARITIMAS) {
-      expect(sonVecinos(...entre)).toBe(true);
-      expect(puntos).toHaveLength(2);
-    }
-    for (const { entre, puntos } of FRONTERAS_CERRADAS) {
-      expect(sonVecinos(...entre)).toBe(false);
-      expect(puntos.length).toBeGreaterThan(0);
-    }
+  it('dibuja todas las rutas marítimas del juego y ninguna más', () => {
+    const pares = (lista: readonly (readonly string[])[]) =>
+      lista.map((par) => [...par].sort().join(' ')).sort();
+    expect(pares(RUTAS.map(({ entre }) => entre))).toEqual(pares(RUTAS_MARITIMAS));
+    for (const { puntos } of RUTAS) expect(puntos).toHaveLength(2);
+  });
+
+  it('dibuja las fronteras entre territorios y, aparte, las de los continentes', () => {
+    for (const lineas of [LINDES.territorios, LINDES.continentes])
+      expect(lineas).toMatch(/^M[-\d.\sLMZ]+$/);
   });
 
   it('nombra todos los territorios a la vista del mundo, también en una ventana pequeña', () => {
     for (const escala of [1, 0.89, 0.8, 0.71])
-      expect([escala, nombresQueCaben(TERRITORIO_IDS, escala).size]).toEqual([escala, 24]);
+      expect([escala, nombresQueCaben(TERRITORIO_IDS, escala).size]).toEqual([escala, 32]);
     // De más lejos no caben: se nombran antes los primeros.
     const lejos = nombresQueCaben([...TERRITORIO_IDS].reverse(), 0.55);
-    expect(lejos.size).toBeLessThan(24);
+    expect(lejos.size).toBeLessThan(32);
     expect(lejos.has(TERRITORIO_IDS.at(-1)!)).toBe(true);
   });
 
@@ -59,16 +61,34 @@ describe('datos del mapamundi', () => {
       return { x1: x - mitad, x2: x + mitad, y1: y - 7, y2: y + 7 };
     });
     for (const id of TERRITORIO_IDS) {
-      const { pastilla, nombre } = cajasDe(id, 'medio', etiquetaDe(id, false), 1, nombres.get(id));
+      const { pastilla, nombre } = cajasDe(id, 'medio', etiquetaDe(id, 'medio'), 1, nombres.get(id));
       for (const caja of letras)
         expect([id, chocan(caja, pastilla) || chocan(caja, nombre!)]).toEqual([id, false]);
     }
   });
 
+  it('de lejos, ninguna pastilla tapa a otra', () => {
+    const escala = 0.36;
+    const cajas = TERRITORIO_IDS.map((id) => {
+      const [x, y] = etiquetaDe(id, 'lejos');
+      return [id, cajasDe(id, 'lejos', [x * escala, y * escala]).pastilla] as const;
+    });
+    for (const [a, caja] of cajas)
+      expect([a, cajas.filter(([b, otra]) => a !== b && chocan(caja, otra))]).toEqual([a, []]);
+  });
+
+  it('un toque entre dos pastillas muy juntas no elige ninguna', () => {
+    const centros: Partial<Record<string, [number, number]>> = { china: [100, 100], india: [130, 100] };
+    const centro = (id: (typeof TERRITORIO_IDS)[number]): [number, number] => centros[id] ?? [900, 900];
+    expect(dudosos([115, 100], centro)).toEqual(['india', 'china']);
+    expect(dudosos([101, 100], centro)).toEqual([]);
+    expect(dudosos([400, 400], centro)).toEqual([]);
+  });
+
   it('con el mundo entero en un móvil, cada pastilla recibe los toques que caen en ella', () => {
     const escala = 390 / (MUNDO.x2 - MUNDO.x1);
     const centro = (id: (typeof TERRITORIO_IDS)[number]): [number, number] => {
-      const [x, y] = etiquetaDe(id, false);
+      const [x, y] = etiquetaDe(id, 'lejos');
       return [x * escala, y * escala];
     };
     for (const id of TERRITORIO_IDS) {

@@ -21,7 +21,7 @@ export interface Escena {
 
 const AIRE = 5;
 /** Distancias añadidas si no cabe pegada: entonces la une una línea a su pastilla. */
-const LEJOS = [22, 46, 78] as const;
+const LEJOS = [22, 46, 78, 120, 170] as const;
 
 const solape = (a: Caja, b: Caja) =>
   chocan(a, b)
@@ -31,6 +31,9 @@ const solape = (a: Caja, b: Caja) =>
 /** Lo que cuesta tapar algo: rozarlo ya es malo, y cuanto más, peor. */
 const tapar = (partes: readonly number[]) =>
   partes.reduce((suma, parte) => suma + (parte > 0 ? 10 + 60 * parte : 0), 0);
+
+/** Lo que cuesta que una parte quede fuera de la pantalla. */
+const salirse = (parte: number) => (parte > 0.001 ? 40 + 80 * parte : 0);
 
 /** Lo que cuesta quedar tan cerca de algo ajeno que parezca suyo. */
 const confundir = (solapes: readonly number[]) => 1.5 * solapes.filter((s) => s > 0).length;
@@ -109,7 +112,7 @@ export function colocarJunto(id: TerritorioId, tamano: Tamano, escena: Escena): 
     return (
       tapar(partes(escena.pastillas.values())) +
       5 * estorbos(pastilla, caja, ajenas) +
-      80 * (1 - solape(caja, marco) / area) +
+      salirse(1 - solape(caja, marco) / area) +
       30 * suma(partes(botones)) +
       4 * suma(partes(escena.nombres.values())) +
       orden * 0.02
