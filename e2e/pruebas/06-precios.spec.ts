@@ -75,7 +75,7 @@ test('si no llegan las tropas se dice cuántas faltan y no se puede atacar', asy
       .filter((o) => o.destino === destino)
       .sort((a, b) => b.maximo - a.maximo);
     await ana.elegir(destino);
-    await ana.comprobarMotivo(`Conquistar ${tropas(mejor!.coste)}`, motivoEsperado(mejor!));
+    await ana.comprobarMotivo(`Conquistar ${tropas(mejor!.coste)}`, motivoEsperado(ana.vista, mejor!));
   }
   await ana.foto('faltan-tropas');
   comprobarLimpieza([ana]);

@@ -100,18 +100,25 @@ export const botonConquistar = ({ libres }: Opcion, enviadas: number, contando =
       : `Conquistar ${tropas(enviadas)}`;
 
 /** Lo que se lee antes de confirmar. */
-export function consecuenciaEsperada(vista: VistaPartida, { destino }: Opcion, enviadas: number) {
+export function consecuenciaEsperada(
+  vista: VistaPartida,
+  { origen, destino }: Opcion,
+  enviadas: number,
+) {
   const mueren = vista.territorios[destino].tropas;
   const quedan = enviadas - mueren;
-  return `Pierdes ${tropas(mueren)} y ${quedan === 1 ? 'queda' : 'quedan'} ${quedan} allí.`;
+  return `Desde ${MAPA[origen].nombre}: pierdes ${tropas(mueren)} y ${quedan === 1 ? 'queda' : 'quedan'} ${quedan} allí.`;
 }
 
 /** Por qué no se puede conquistar algo que cuesta demasiado. */
-export function motivoEsperado({ origen, coste, maximo }: Opcion): string {
+export function motivoEsperado(vista: VistaPartida, { origen, coste, maximo }: Opcion): string {
   const n = coste - maximo;
+  const { agotadas } = vista.territorios[origen];
+  const descansan = agotadas === 1 ? '1 de sus tropas descansa' : `${agotadas} de sus tropas descansan`;
   return (
     `Te ${n === 1 ? 'falta' : 'faltan'} ${tropas(n)}: ` +
-    `cuesta ${coste} y desde ${MAPA[origen].nombre} puedes enviar ${maximo}.`
+    `cuesta ${coste} y desde ${MAPA[origen].nombre} puedes enviar ${maximo}.` +
+    (agotadas ? ` ${descansan} hasta tu próximo turno.` : '')
   );
 }
 

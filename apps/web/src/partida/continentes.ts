@@ -60,7 +60,7 @@ export function situacionDe(vista: VistaPartida, continente: ContinenteId): stri
     .join('. ');
 }
 
-/** «+5: 4 por terreno (1 por cada 3 de tus 12 puntos) y 1 por Oceanía.» */
+/** «+4: 3 por tus 12 puntos de terreno (1 cada 4) y 1 por Oceanía.» */
 export function procedencia(
   vista: VistaPartida,
   evento: { tropas: number; porTerreno: number; continentes: readonly ContinenteId[] },
@@ -75,7 +75,7 @@ export function procedencia(
     0,
   );
   const partes = [
-    `${porTerreno} por terreno (1 por cada ${BALANCE.turno.terrenoPorTropa} de tus ${puntos} puntos)`,
+    `${porTerreno} por tus ${puntos} puntos de terreno (1 cada ${BALANCE.turno.terrenoPorTropa})`,
     ...deContinentes,
     ...(salida > 0 ? [`${salida} por ser el primer turno`] : []),
   ];

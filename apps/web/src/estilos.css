@@ -610,18 +610,22 @@
   white-space: nowrap;
 }
 /* Sin ancho para todo, «Desde» va encima del nombre. */
-.rueda[data-menuda] .capsula .de-donde {
+.rueda .capsula[data-apretada] .de-donde {
   font-size: 13px;
   line-height: 15px;
   text-align: center;
 }
-.rueda[data-menuda] .capsula .de-donde b {
+.rueda .capsula[data-apretada] .de-donde b {
   display: block;
   font-size: 15px;
   line-height: 18px;
 }
-.rueda .capsula button {
+.rueda .capsula button:only-child,
+.rueda[data-menuda] .capsula button {
   flex: 1 0 auto;
+}
+.rueda .capsula button {
+  flex: 0 0 auto;
   height: 44px;
   background: var(--color-acero);
 }

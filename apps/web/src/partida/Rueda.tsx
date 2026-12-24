@@ -1,5 +1,6 @@
 import {
   MAPA,
+  VECINOS,
   type OperacionDiplomatica,
   type Pacto,
   type TerritorioId,
@@ -113,7 +114,7 @@ function deUnoPropio(c: Contexto, id: TerritorioId): Opcion[] {
       lugar: 'arriba',
       icono: <IconoConquistar />,
       texto: 'Atacar',
-      motivo: impide ?? sinObjetivos(turno, id),
+      motivo: impide ?? sinObjetivos(c, id),
       alPulsar: () => turno.empezar('atacar', id),
     },
     {
@@ -135,14 +136,21 @@ function deUnoPropio(c: Contexto, id: TerritorioId): Opcion[] {
   ];
 }
 
+/** « 4 de sus tropas descansan hasta tu próximo turno.», o nada. */
+function enDescanso(vista: VistaPartida, id: TerritorioId): string {
+  const { agotadas } = vista.territorios[id];
+  if (!agotadas) return '';
+  return ` ${agotadas === 1 ? '1 de sus tropas descansa' : `${agotadas} de sus tropas descansan`} hasta tu próximo turno.`;
+}
+
 /** Por qué no se puede conquistar nada desde un territorio propio, o null. */
-function sinObjetivos({ opciones }: Turno, id: TerritorioId): string | null {
-  const planes = planesDesde(opciones, id);
+function sinObjetivos({ vista, turno }: Contexto, id: TerritorioId): string | null {
+  const planes = planesDesde(turno.opciones, id);
   if (planes.some(alcanza)) return null;
   const [cerca] = [...planes].sort((a, b) => a.coste - a.maximo - (b.coste - b.maximo));
   return cerca
-    ? `${faltanTropas(cerca.coste - cerca.maximo)} para conquistar ${MAPA[cerca.destino].nombre}, el más barato de los de al lado.`
-    : 'Al lado no hay ningún territorio que puedas atacar.';
+    ? `${faltanTropas(cerca.coste - cerca.maximo)} para conquistar ${MAPA[cerca.destino].nombre}, el más barato de los de al lado.${enDescanso(vista, id)}`
+    : `Todo lo que hay al lado es tuyo${VECINOS[id].some((v) => aliadoEn(vista, v)) ? ' o de tu aliado' : ''}.`;
 }
 
 function conquistar(c: Contexto, id: TerritorioId, plan: Plan | null, lugar: Lugar): Opcion {
@@ -157,7 +165,7 @@ function conquistar(c: Contexto, id: TerritorioId, plan: Plan | null, lugar: Lug
       (!plan
         ? 'No tienes ningún territorio al lado.'
         : !puede
-          ? `${faltanTropas(plan.coste - plan.maximo)}: cuesta ${plan.coste} y desde ${MAPA[plan.origen].nombre} puedes enviar ${plan.maximo}.`
+          ? `${faltanTropas(plan.coste - plan.maximo)}: cuesta ${plan.coste} y desde ${MAPA[plan.origen].nombre} puedes enviar ${plan.maximo}.${enDescanso(vista, plan.origen)}`
           : null));
   return {
     clave: 'conquistar',
@@ -275,13 +283,25 @@ function ajustesDe(orden: Orden): Ajustes | null {
   const mas = !contando && alcanza(plan) && maximo > plan.coste;
   return origenes || mas ? { origenes, mas } : null;
 }
-function tamanoCapsula(orden: Orden, { origenes, mas }: Ajustes, baja: boolean): Tamano {
+/** Lo más ancha que cabe en un móvil. */
+const ANCHO_CAPSULA = 344;
+/** La cápsula y si el nombre va en dos líneas, porque no cabe en una. */
+function tamanoCapsula(
+  orden: Orden,
+  { origenes, mas }: Ajustes,
+  baja: boolean,
+): Tamano & { apretada: boolean } {
   const nombre = orden.tipo === 'atacar' ? MAPA[orden.plan.origen].nombre : '';
   const anchoOrigen = origenes ? 98 + 8.4 * nombre.length : 0;
   const anchoMas = mas ? 114 : 0;
-  return baja
-    ? { ancho: origenes ? ANCHO_NOTA.baja : anchoMas, alto: origenes && mas ? 88 : 44 }
-    : { ancho: Math.min(344, anchoOrigen + anchoMas), alto: 44 };
+  if (baja)
+    return {
+      ancho: origenes ? ANCHO_NOTA.baja : anchoMas,
+      alto: origenes && mas ? 88 : 44,
+      apretada: true,
+    };
+  const ancho = anchoOrigen + anchoMas;
+  return { ancho: Math.min(ANCHO_CAPSULA, ancho), alto: 44, apretada: ancho > ANCHO_CAPSULA };
 }
 
 /** Lo que necesita el mapa para hacerle sitio a la rueda y pintarla. */
@@ -319,7 +339,7 @@ export function useRueda(c: Contexto): RuedaMapa | null {
     id,
     piezas: {
       radio: medidas.radio,
-      juntos: [capsula && { ...capsula, fijo: true }, nota].filter((pieza) => pieza !== null),
+      juntos: [capsula && { ancho: capsula.ancho, alto: capsula.alto, fijo: true }, nota].filter((pieza) => pieza !== null),
     },
     pintar: ({ punta, juntos }) => (
       <Rueda
@@ -360,7 +380,11 @@ export function useRueda(c: Contexto): RuedaMapa | null {
           <Eje vista={vista} id={id} medidas={medidas} alPulsar={turno.soltar} />
         )}
         {capsula && orden.tipo === 'atacar' && (
-          <div className="capsula" style={en(juntos[0]!, capsula)}>
+          <div
+            className="capsula"
+            data-apretada={capsula.apretada || undefined}
+            style={en(juntos[0]!, capsula)}
+          >
             {ajustes.origenes && (
               <label className="origen">
                 <span className="de-donde">

@@ -185,10 +185,10 @@ describe('la crónica', () => {
 
   it('dice de dónde salen las tropas nuevas', () => {
     expect(procedencia(vista, { tropas: 5, porTerreno: 4, continentes: ['oceania'] })).toBe(
-      '+5: 4 por terreno (1 por cada 4 de tus 16 puntos) y 1 por Oceanía.',
+      '+5: 4 por tus 16 puntos de terreno (1 cada 4) y 1 por Oceanía.',
     );
     expect(procedencia(vista, { tropas: 7, porTerreno: 2, continentes: ['sudamerica'] })).toBe(
-      '+7: 2 por terreno (1 por cada 4 de tus 16 puntos), 2 por América del Sur y 3 por ser el primer turno.',
+      '+7: 2 por tus 16 puntos de terreno (1 cada 4), 2 por América del Sur y 3 por ser el primer turno.',
     );
   });
 

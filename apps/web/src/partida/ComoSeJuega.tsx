@@ -21,7 +21,8 @@ export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
         <li>
           En cada turno recibes <b>tropas nuevas</b> por tu terreno: un territorio grande vale 3
           puntos, uno mediano 2 y uno pequeño 1, y cada {terrenoPorTropa} puntos dan 1 tropa. Un
-          continente entero da más: {BONUS}.
+          continente entero da más: {BONUS}. En el primer turno llegan algunas de más, para igualar
+          las salidas.
         </li>
         <li>
           Toca un territorio tuyo para reforzarlo, mover sus tropas o atacar. Conquistar{' '}
@@ -33,11 +34,15 @@ export function ComoSeJuega({ alRepetir }: { alRepetir: () => void }) {
           <span className="inline-block align-middle">
             <IconoRuta />
           </span>
-          .
+          . Las fronteras amarillas separan los continentes.
         </li>
         <li>
           En cada territorio tuyo se queda siempre <b>al menos 1 tropa</b>, y las que atacan o se
           mueven descansan hasta tu próximo turno.
+        </li>
+        <li>
+          Puedes <b>aliarte</b> con otro jugador: mientras dura, no podéis atacaros. Aun así, solo gana
+          uno.
         </li>
       </ol>
       <button type="button" className="boton boton-acero w-full" onClick={alRepetir}>

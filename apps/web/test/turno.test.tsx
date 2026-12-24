@@ -41,7 +41,7 @@ describe('sin nada elegido', () => {
   it('dice cuántas tropas nuevas hay, de dónde salen y qué se puede conquistar', async () => {
     mostrar(ESCENARIOS.miTurno);
     await frase('Tropas nuevas: 4');
-    expect(screen.getByText(/^\+4: 4 por terreno \(1 por cada 4 de tus \d+ puntos\)\. Toca uno de los 4 que brillan/)).toBeTruthy();
+    expect(screen.getByText(/^\+4: 4 por tus \d+ puntos de terreno \(1 cada 4\)\. Ya puedes conquistar los 4 que brillan/)).toBeTruthy();
     for (const nombre of ['Canadá Este', 'Magreb', 'China', 'Islas Británicas'])
       expect(etiqueta(nombre)).toContain('puedes conquistarlo');
     // Un solo número por territorio: sus tropas.
@@ -61,7 +61,7 @@ describe('sin nada elegido', () => {
   it('sin tropas nuevas dice lo que aún se puede conquistar', async () => {
     mostrar(sinReforzar(0));
     await frase('Aún puedes conquistar 1 territorio.');
-    expect(screen.getByText(/^Toca el territorio que brilla para conquistarlo, o termina/)).toBeTruthy();
+    expect(screen.getByText(/^Ya puedes conquistar el que brilla: tócalo, o termina/)).toBeTruthy();
   });
 
   it('cuando ya no se puede conquistar nada propone mover o terminar', async () => {
@@ -114,7 +114,7 @@ describe('la rueda de un territorio propio', () => {
     await usuario.click(territorio('Europa Central'));
     await usuario.click(boton('Atacar'));
     expect(
-      screen.getByText('Al lado no hay ningún territorio que puedas atacar.', { selector: '.nota' }),
+      screen.getByText('Todo lo que hay al lado es tuyo.', { selector: '.nota' }),
     ).toBeTruthy();
     expect(acciones).not.toHaveBeenCalled();
   });
@@ -151,7 +151,7 @@ describe('la rueda de un territorio ajeno', () => {
     await usuario.click(territorio('Canadá Este'));
     expect(opciones()).toEqual(['Conquistar 3 tropas', 'Proponer alianza']);
     await frase('Canadá Este');
-    expect(screen.getByText('Pierdes 2 tropas y queda 1 allí.')).toBeTruthy();
+    expect(screen.getByText('Desde Groenlandia: pierdes 2 tropas y queda 1 allí.')).toBeTruthy();
     await usuario.click(boton('Conquistar 3 tropas'));
     expect(acciones.mock.calls).toEqual([
       [{ tipo: 'atacar', origen: 'groenlandia', destino: 'canada-este', tropas: 3 }],
@@ -176,7 +176,7 @@ describe('la rueda de un territorio ajeno', () => {
     await usuario.click(territorio('Islas Británicas'));
     expect(
       screen.getByText(
-        'Pierdes 3 tropas y queda 1 allí. Europa será tuya: +5 en cada turno.',
+        'Desde España y Francia: pierdes 3 tropas y queda 1 allí. Europa será tuya: +5 en cada turno.',
       ),
     ).toBeTruthy();
     // Si faltan tropas y llegan con las nuevas, basta un botón.
@@ -202,7 +202,7 @@ describe('la rueda de un territorio ajeno', () => {
     escribir(1);
     expect(boton('Conquistar')).toBeTruthy();
     escribir(5);
-    expect(screen.getByText('Pierdes 2 tropas y quedan 3 allí.')).toBeTruthy();
+    expect(screen.getByText('Desde Groenlandia: pierdes 2 tropas y quedan 3 allí.')).toBeTruthy();
     await usuario.click(boton('Reforzar 2 y conquistar'));
     await screen.findByText('Has conquistado Canadá Este');
     expect(acciones).toHaveBeenLastCalledWith({

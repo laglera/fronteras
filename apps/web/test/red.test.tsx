@@ -139,7 +139,7 @@ describe('fin del tiempo', () => {
   it('con un ataque sin confirmar no envía nada y deja la barra limpia', () => {
     entrar(undefined, 30_000);
     tocar('Canadá Este');
-    expect(screen.getByText(/^Pierdes 2 tropas/)).toBeTruthy();
+    expect(screen.getByText(/: pierdes 2 tropas/)).toBeTruthy();
     const enviados = SocketFalso.ultimo.enviados.length;
     pasar(29_000);
     vencer();

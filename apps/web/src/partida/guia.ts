@@ -65,7 +65,7 @@ export function consecuencia(
       const completa = continente.territorios.every(
         (t) => t === orden.id || vista.territorios[t].dueno === vista.yo,
       );
-      return `Pierdes ${tropas(defienden)} y ${quedan === 1 ? 'queda' : 'quedan'} ${quedan} allí.${completa ? ` ${continente.nombre} será tuya: +${BALANCE.continentes[continente.id]} en cada turno.` : ''}`;
+      return `Desde ${MAPA[orden.plan.origen].nombre}: pierdes ${tropas(defienden)} y ${quedan === 1 ? 'queda' : 'quedan'} ${quedan} allí.${completa ? ` ${continente.nombre} será tuya: +${BALANCE.continentes[continente.id]} en cada turno.` : ''}`;
     }
     case 'mover':
       return 'Al llegar descansan: no atacan ni se mueven hasta tu próximo turno.';
@@ -110,7 +110,7 @@ export function fraseDe(turno: Turno, vista: VistaPartida, procedencia: string |
   const puedeMover = [...opciones.values()].some(({ mover }) => !mover.motivo);
   const pista = pistaPropia(vista);
   const conquista = n
-    ? `Toca ${n === 1 ? 'el territorio que brilla' : `uno de los ${n} que brillan`} para conquistarlo, o`
+    ? `Ya puedes conquistar ${n === 1 ? 'el que brilla: tócalo' : `los ${n} que brillan: toca uno`}, o`
     : 'No llegan para conquistar nada. Toca';
   const { titulo, detalle } = tropasNuevas
     ? {

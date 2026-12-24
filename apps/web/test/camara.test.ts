@@ -1,6 +1,6 @@
 import { TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
-import { acercar, asegurar, contorno, encuadrar, limitar, verMundo, type Zona } from '../src/mapa/camara';
+import { acercar, asegurar, contorno, encuadrar, limitar, seVeElMundo, verMundo, type Zona } from '../src/mapa/camara';
 import { MUNDO, TERRITORIOS, type Punto } from '../src/mapa/datos';
 import { masCercano } from '../src/mapa/Mapamundi';
 
@@ -19,6 +19,12 @@ describe('cámara', () => {
     const c = verMundo(MOVIL);
     expect(MUNDO.x1 * c.s + c.x).toBeGreaterThanOrEqual(-0.01);
     expect(MUNDO.x2 * c.s + c.x).toBeLessThanOrEqual(390.01);
+  });
+
+  it('el mundo se sigue viendo entero aunque una barra cambie de alto', () => {
+    const c = verMundo(MOVIL);
+    expect(seVeElMundo(c, { ...MOVIL, abajo: MOVIL.abajo - 30 })).toBe(true);
+    expect(seVeElMundo(acercar(c, 1.5, 100, 400, MOVIL), MOVIL)).toBe(false);
   });
 
   it('acercar deja quieto el punto señalado y no se sale del mundo', () => {

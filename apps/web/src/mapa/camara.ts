@@ -99,6 +99,14 @@ export function limitar(c: Camara, z: Zona): Camara {
 export const verMundo = (z: Zona): Camara =>
   limitar(centrar(escalaMundo(z), MUNDO_ANCHO / 2, (MUNDO.y1 + MUNDO.y2) / 2, z), z);
 
+/** Se ve entero, aunque no esté centrado: las barras cambian de alto sin mover el mapa. */
+export function seVeElMundo(c: Camara, z: Zona): boolean {
+  const mundo = verMundo(z);
+  const entero =
+    MUNDO.y1 * c.s + c.y >= z.arriba && MUNDO.y2 * c.s + c.y <= z.alto - z.abajo;
+  return iguales(c, mundo) || (entero && iguales({ ...c, y: mundo.y }, mundo));
+}
+
 /** Multiplica la escala dejando quieto el punto (px, py) de la pantalla. */
 export function acercar(c: Camara, factor: number, px: number, py: number, z: Zona): Camara {
   const s = acotar(c.s * factor, escalaMundo(z), ESCALA_MAXIMA);
@@ -491,7 +499,7 @@ export function useCamara(
   return {
     fija,
     zona,
-    enMundo: iguales(fija, verMundo(zona)),
+    enMundo: seVeElMundo(fija, zona),
     gestos,
     control,
     enHueco,
