@@ -168,6 +168,7 @@ export function Mapamundi(props: Props) {
   const baja = usePantallaBaja();
 
   const propios = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo).join();
+  const esMio = useCallback((id: TerritorioId) => propios.split(',').includes(id), [propios]);
   const avisando = notas.aviso !== undefined && !resultado;
   /** El aviso ocupa el pie del mapa en vez de ponerse junto a un territorio. */
   const avisoAbajo = estrecha && !baja;
@@ -297,7 +298,7 @@ export function Mapamundi(props: Props) {
     const id = resultado.territorio;
     const tamano = cajaResultado(resultado);
     const nombres = [...escena.nombres];
-    const suyos = nombres.filter(([otro]) => destaca(enfoque, otro) || otro === id);
+    const suyos = nombres.filter(([otro]) => destaca(enfoque, otro, esMio(otro)) || otro === id);
     const centro = colocarJunto(id, tamano, { ...escena, nombres: new Map(suyos) });
     const caja = cajaDe(tamano, centro);
     const [cx, cy] = enPantalla(id);
@@ -306,7 +307,7 @@ export function Mapamundi(props: Props) {
       sitioResultado: [centro[0] - cx, centro[1] - cy] as Punto,
       tapados: new Set(nombres.filter(([, n]) => chocan(caja, n)).map(([otro]) => otro)),
     };
-  }, [resultado, enfoque, escena, enPantalla]);
+  }, [resultado, enfoque, escena, enPantalla, esMio]);
   const conObjetivo = notas.aviso?.objetivo !== undefined;
   const cajaAviso = useMemo(() => {
     const { ancho, alto } = zona.alto <= 500 ? AVISO_BAJO : AVISO;
@@ -422,20 +423,21 @@ export function Mapamundi(props: Props) {
                 <path
                   d={paises.fronteras}
                   fill="none"
-                  stroke="#fff"
-                  strokeOpacity="0.5"
+                  stroke="#0a1a2c"
+                  strokeOpacity="0.45"
                   strokeWidth={1.1 / fija.s}
                   strokeLinejoin="round"
                 />
               )}
               <Lindes escala={fija.s} />
               <Rutas escala={fija.s} />
-              <Destacados enfoque={enfoque} escala={fija.s} />
+              <Destacados enfoque={enfoque} escala={fija.s} esMio={esMio} />
               {!enfoque.atenuar && <LindesContinentes escala={fija.s} />}
               {jugada && autor && (
                 <g key={`${jugada.origen}-${jugada.destino}`} className="surgir">
                   <Destacados
                     escala={fija.s}
+                    esMio={esMio}
                     enfoque={{
                       ...SIN_ENFOQUE,
                       origen: jugada.origen,
@@ -504,7 +506,7 @@ export function Mapamundi(props: Props) {
             elegido={id === seleccion}
             deAhi={jugada?.origen === id}
             activo={activos.has(id)}
-            atenuado={enfoque.atenuar && !destaca(enfoque, id)}
+            atenuado={enfoque.atenuar && !destaca(enfoque, id, esMio(id))}
             notas={notas}
             resultado={resultado?.territorio === id ? resultado : null}
             sitio={sitioResultado}
@@ -771,6 +773,7 @@ function Rotulo(p: PropsRotulo) {
   );
   const comun = {
     className: 'rotulo',
+    'data-mio': (dueno !== undefined && dueno.id === vista.yo) || undefined,
     'data-elegido': p.elegido || undefined,
     'data-origen': p.deAhi || undefined,
     'data-callado': p.callado || undefined,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAlto, usePantallaEstrecha } from '../ganchos';
 import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
 import type { ControlMapa } from '../mapa/camara';
+import { SIN_ENFOQUE } from '../mapa/Capas';
 import { TERRITORIOS } from '../mapa/datos';
 import { Mapamundi, type Notas } from '../mapa/Mapamundi';
 import { useConsultas } from '../motor/consultas';
@@ -27,6 +28,7 @@ import { consecuencia, enfoqueDe, significado } from '../partida/guia';
 import { Marcador } from '../partida/Marcador';
 import { PanelLateral } from '../partida/PanelLateral';
 import { PanelSonido } from '../partida/PanelSonido';
+import { Presentacion, usePresentacion } from '../partida/Presentacion';
 import { AVISO, darPorVisto, repetirAviso, useAvisoVisto } from '../partida/primeraVez';
 import { IconoAlianza, IconoCronica, IconoSonido } from '../partida/Iconos';
 import { useRueda } from '../partida/Rueda';
@@ -108,9 +110,13 @@ export function Partida({ cliente, estado, vista }: Props) {
 
   // ---------- Lo que se destaca en el mapa ----------
 
+  const presentando = usePresentacion(estado.cronica, vista);
   const enfoque = useMemo(
-    () => enfoqueDe({ mio, orden, elegido, opciones, alcanzables }),
-    [mio, orden, elegido, opciones, alcanzables],
+    () =>
+      presentando
+        ? { ...SIN_ENFOQUE, atenuar: true, soloLoMio: true }
+        : enfoqueDe({ mio, orden, elegido, opciones, alcanzables }),
+    [presentando, mio, orden, elegido, opciones, alcanzables],
   );
   // El aviso de la primera vez se va al hacer lo que dice, o al terminar el turno sin hacerlo.
   const avisoVisto = useAvisoVisto();
@@ -121,7 +127,7 @@ export function Partida({ cliente, estado, vista }: Props) {
     antes.current = { avisado, mio };
     if (previo.avisado && (elegido || !mio)) darPorVisto();
   }, [mio, avisado, elegido]);
-  const conAviso = avisado && !elegido && panel === null;
+  const conAviso = avisado && !elegido && panel === null && !presentando;
   const notas = useMemo<Notas>(
     () => ({
       aviso: conAviso ? { ...AVISO, alCerrar: darPorVisto } : undefined,
@@ -307,7 +313,7 @@ export function Partida({ cliente, estado, vista }: Props) {
         enfoque={enfoque}
         notas={notas}
         resultado={resultado}
-        jugada={jugada}
+        jugada={presentando ? null : jugada}
         rueda={rueda}
         alTocarFuera={() => rueda && turno.soltar()}
         sobre={sobre}
@@ -324,7 +330,8 @@ export function Partida({ cliente, estado, vista }: Props) {
       >
         <div className="grid gap-2 ancha:col-start-2">
           <div role="status">
-            {resumen && (
+            {presentando && <Presentacion vista={vista} />}
+            {resumen && !presentando && (
               <p className="surgir rounded-[6px] bg-noche px-4 py-2 text-center text-[17px] leading-snug estrecha:px-3 estrecha:text-left estrecha:text-[15px]">
                 <span className="sr-only">Desde tu turno anterior: </span>
                 {resumen}

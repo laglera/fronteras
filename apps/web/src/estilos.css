@@ -31,10 +31,12 @@
   --color-brasa: #ff7b45;
   --color-brasa-2: #ff9466;
   --color-ocaso: #ffb59a;
-  --color-neutral: #eef3f8;
+  --color-neutral: #46525f;
+  /* La tierra sin dueño: lisa y sin color, para que solo lo tenga la de los jugadores. */
+  --color-tierra: #76818d;
   --color-j0: #d9401f;
-  --color-j1: #1c5fd1;
-  --color-j2: #0f8a55;
+  --color-j1: #2467e6;
+  --color-j2: #22e39a;
   --color-j3: #f2b417;
 }
 
@@ -226,11 +228,10 @@
   min-width: 32px;
   height: 28px;
   padding: 0 7px;
-  border: 2px solid #fff;
+  border: 1.5px solid var(--color-noche);
   border-radius: 14px;
   background: var(--color-neutral);
-  color: var(--color-noche);
-  box-shadow: 0 0 0 1.5px var(--color-noche);
+  color: #fff;
   font-size: 20px;
   line-height: 1;
   transform: translateX(-50%);
@@ -334,15 +335,41 @@
   padding-left: 37px;
 }
 
+/* El blanco continuo es solo de lo propio, en la tierra y en el número. */
+.rotulo[data-mio] {
+  z-index: 1;
+}
+.rotulo[data-mio] .pastilla {
+  top: calc(50% - 16px);
+  min-width: 36px;
+  height: 32px;
+  border: 3px solid #fff;
+  border-radius: 16px;
+  box-shadow: 0 0 0 2px var(--color-noche);
+  font-size: 22px;
+}
+[data-nivel="lejos"] .rotulo[data-mio] .pastilla {
+  top: calc(50% - 12px);
+  min-width: 24px;
+  height: 24px;
+  border-width: 2.5px;
+  box-shadow: 0 0 0 1.5px var(--color-noche);
+  font-size: 16px;
+}
+[data-nivel="cerca"] .rotulo[data-mio] .pastilla {
+  top: calc(50% - 19px);
+  height: 38px;
+  border-radius: 19px;
+}
+
 /* Lo que se puede tocar se distingue de lo demás también en su rótulo. */
 .rotulo[data-activo] {
   --lado: 44px !important;
   z-index: 1;
 }
 .rotulo[data-activo] .pastilla {
-  box-shadow:
-    0 0 0 1.5px var(--color-noche),
-    0 0 0 4px #fff;
+  outline: 2.5px dashed #fff;
+  outline-offset: 1.5px;
 }
 .rotulo[data-atenuado] .pastilla {
   filter: brightness(0.72);
@@ -711,7 +738,7 @@
 }
 @keyframes latir {
   to {
-    stroke-opacity: 0.25;
+    fill-opacity: 0.24;
   }
 }
 

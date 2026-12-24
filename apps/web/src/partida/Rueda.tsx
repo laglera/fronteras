@@ -618,7 +618,7 @@ function Eje(p: {
         ...ejeDe(p.medidas),
         ...(jugador
           ? { background: colorDe(jugador.asiento), color: sobreColorDe(jugador.asiento) }
-          : { background: 'var(--color-neutral)', color: 'var(--color-noche)' }),
+          : { background: 'var(--color-neutral)', color: '#fff' }),
       }}
       onClick={p.alPulsar}
     >

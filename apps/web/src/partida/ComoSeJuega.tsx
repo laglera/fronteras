@@ -26,8 +26,12 @@ export function ComoSeJuega(props: { alRepetir: () => void; alVerCreditos: () =>
           las salidas.
         </li>
         <li>
+          Los tuyos llevan un <b>borde blanco</b>; los que puedes conquistar ahora brillan y lo llevan{' '}
+          <b>a rayas</b>; los grises no son de nadie.
+        </li>
+        <li>
           Toca un territorio tuyo para reforzarlo, mover sus tropas o atacar. Conquistar{' '}
-          <b>cuesta las tropas que haya allí más 1</b>, y brillan los que puedes conquistar ahora.
+          <b>cuesta las tropas que haya allí más 1</b>.
         </li>
         <li>
           <b>Si dos territorios se tocan, se puede pasar</b> de uno a otro. Si no, solo por una ruta

@@ -40,6 +40,49 @@ const { territorios, rutas, fronteras, continentes, cortas } = datos as unknown 
 };
 
 export const TERRITORIOS = territorios;
+
+interface Orilla {
+  /** El contorno, sin los islotes que un borde ancho taparía enteros. */
+  camino: string;
+  /** Qué parte del grosor normal admite el borde: menos de 1 en las islas estrechas. */
+  grosor: number;
+}
+
+/** Superficie entre perímetro desde la que un trozo de tierra tiene sitio para un borde entero. */
+const ANCHURA_HOLGADA = 6;
+const ANCHURA_MINIMA = 5.5;
+
+function orillaDe({ contorno }: DibujoTerritorio): Orilla {
+  const trozos = contorno
+    .split('M')
+    .slice(1)
+    .map((camino) => {
+      const puntos = camino.replace('Z', '').split('L').map((p) => p.split(' ').map(Number) as [number, number]);
+      let superficie = 0;
+      let perimetro = 0;
+      puntos.forEach(([x1, y1], i) => {
+        const [x2, y2] = puntos[(i + 1) % puntos.length]!;
+        superficie += (x1 * y2 - x2 * y1) / 2;
+        perimetro += Math.hypot(x2 - x1, y2 - y1);
+      });
+      return { camino, superficie: Math.abs(superficie), anchura: Math.abs(superficie) / perimetro };
+    })
+    .sort((a, b) => b.superficie - a.superficie);
+  const mayor = trozos[0]!;
+  return {
+    camino: trozos
+      .filter((t) => t.anchura > ANCHURA_MINIMA || t.superficie > mayor.superficie * 0.4)
+      .map((t) => `M${t.camino}`)
+      .join(''),
+    grosor: Math.min(1, mayor.anchura / ANCHURA_HOLGADA),
+  };
+}
+
+/** Por dónde va el borde interior de cada territorio. */
+export const ORILLAS = Object.fromEntries(
+  Object.entries(territorios).map(([id, t]) => [id, orillaDe(t)]),
+) as Record<TerritorioId, Orilla>;
+
 /** Conexiones por mar: van de `puntos[0]` a `puntos[1]`. */
 export const RUTAS = rutas;
 /** Líneas entre territorios que se tocan, dentro de un continente y entre dos. */

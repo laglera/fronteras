@@ -9,7 +9,9 @@ const COLORES = [
 ] as const;
 
 /** Color del texto que se lee sobre el de cada asiento. */
-const SOBRE_COLOR = ['#fff', '#fff', '#fff', 'var(--color-noche)'] as const;
+const SOBRE_COLOR = ['#fff', '#fff', 'var(--color-noche)', 'var(--color-noche)'] as const;
+
+const NOMBRES_COLOR = ['rojo', 'azul', 'verde', 'amarillo'] as const;
 
 const NOMBRES_SIMBOLO = ['triángulo', 'círculo', 'rombo', 'cruz'] as const;
 
@@ -21,7 +23,8 @@ const FORMAS = [
 ] as const;
 
 export const colorDe = (asiento: number) => COLORES[asiento] ?? 'var(--color-neutral)';
-export const sobreColorDe = (asiento: number) => SOBRE_COLOR[asiento] ?? 'var(--color-noche)';
+export const sobreColorDe = (asiento: number) => SOBRE_COLOR[asiento] ?? '#fff';
+export const nombreColor = (asiento: number) => NOMBRES_COLOR[asiento] ?? '';
 export const nombreSimbolo = (asiento: number) => NOMBRES_SIMBOLO[asiento] ?? '';
 
 /** Sin «Bot»: ya lo dice la etiqueta que va al lado. */

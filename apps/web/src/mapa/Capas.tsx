@@ -1,7 +1,7 @@
 import { TERRITORIO_IDS, type TerritorioId, type VistaPartida } from '@fronteras/shared';
 import { memo, type MouseEvent } from 'react';
 import { colorDe, jugadorDe } from '../jugadores';
-import { etiquetaDe, LIENZO, LINDES, LINDES_CORTAS, nivelDe, RUTAS, TERRITORIOS, type Punto } from './datos';
+import { etiquetaDe, LIENZO, LINDES, LINDES_CORTAS, nivelDe, ORILLAS, RUTAS, TERRITORIOS, type Punto } from './datos';
 
 /** Contornos y degradados que comparten todas las capas. */
 export const Definiciones = memo(function Definiciones() {
@@ -78,68 +78,76 @@ export const Fondo = memo(function Fondo({ imagen }: { imagen: string | null }) 
   );
 });
 
-/** Color de cada dueño, dejando ver el relieve, y contornos. */
+/**
+ * Cuánto tapa el color a la imagen. Manda saber de quién es cada territorio: el relieve apenas se
+ * insinúa, y un mismo color se ve igual en la nieve, en la selva y en el desierto.
+ */
+export const COLOR_SOBRE_IMAGEN = 0.86;
+
+/** La tierra de cada dueño, de su color; la que no tiene, gris. */
 export const Duenos = memo(function Duenos({ vista, escala }: { vista: VistaPartida; escala: number }) {
   const px = 1 / escala;
-  const conDueno = TERRITORIO_IDS.flatMap((id) => {
-    const jugador = jugadorDe(vista, vista.territorios[id].dueno);
-    return jugador ? [{ id, color: colorDe(jugador.asiento) }] : [];
-  });
-  const neutrales = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === null);
-  // Mitad visible, porque se recorta al contorno.
-  const borde = 4.5 * escala ** (escala < 1 ? 0.5 : 0.25);
+  const mios = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo);
   return (
     <>
-      <g opacity="0.62" style={{ mixBlendMode: 'color' }}>
-        {conDueno.map(({ id, color }) => (
-          <use key={id} href={`#tierra-${id}`} fill={color} />
-        ))}
+      <g opacity={COLOR_SOBRE_IMAGEN}>
+        {TERRITORIO_IDS.map((id) => {
+          const dueno = jugadorDe(vista, vista.territorios[id].dueno);
+          return (
+            <use
+              key={id}
+              href={`#tierra-${id}`}
+              fill={dueno ? colorDe(dueno.asiento) : 'var(--color-tierra)'}
+            />
+          );
+        })}
       </g>
-      <g opacity="0.3">
-        {conDueno.map(({ id, color }) => (
-          <use key={id} href={`#tierra-${id}`} fill={color} />
-        ))}
+      <g fill="none" stroke="#0a1a2c" strokeWidth={Math.min(1.8, 0.7 + escala * 0.7) * px} strokeLinejoin="round">
+        {usarTodos}
       </g>
-      <g fill="none" strokeWidth={2 * borde * px} strokeLinejoin="round">
-        {conDueno.map(({ id, color }) => (
-          <use key={id} href={`#tierra-${id}`} stroke={color} clipPath={`url(#recorte-${id})`} />
-        ))}
-      </g>
-      <g fill="none" stroke="#0a1a2c" strokeWidth={Math.min(1.6, 0.6 + escala * 0.6) * px} strokeLinejoin="round">
-        {conDueno.map(({ id }) => (
-          <use key={id} href={`#tierra-${id}`} />
-        ))}
-      </g>
-      <g
-        fill="none"
-        stroke="#fff"
-        // Más tenue que el brillo de lo que se puede tocar, para no confundirlos.
-        strokeOpacity="0.55"
-        strokeWidth={Math.min(1.4, 0.4 + escala * 0.7) * px}
-        strokeLinejoin="round"
-      >
-        {neutrales.map((id) => (
-          <use key={id} href={`#tierra-${id}`} />
-        ))}
-      </g>
+      <BordePropio mios={mios} escala={escala} />
     </>
   );
 });
+
+/**
+ * El borde blanco por dentro de lo propio. Ningún otro borde del mapa es blanco y continuo. La línea
+ * oscura lo separa de los colores claros.
+ */
+function BordePropio({ mios, escala }: { mios: readonly TerritorioId[]; escala: number }) {
+  // De lejos, un trazo grueso se comería las islas.
+  const borde = (4 * escala ** (escala < 1 ? 0.8 : 0.25)) / escala;
+  const linea = Math.min(1.4, 0.5 + escala * 0.9) / escala;
+  // La mitad del trazo queda fuera, y se recorta al contorno.
+  return (
+    <g className="propio" fill="none" strokeLinejoin="round">
+      {mios.map((id) => {
+        const { camino, grosor } = ORILLAS[id];
+        return (
+          <g key={id} data-propio={id} clipPath={`url(#recorte-${id})`}>
+            <path d={camino} stroke="#0a1a2c" strokeWidth={2 * (borde * grosor + linea)} />
+            <path d={camino} stroke="#fff" strokeWidth={2 * borde * grosor} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
 
 const grosorLinde = (escala: number) => Math.min(1.25, 0.35 + escala * 0.65) / escala;
 
 /**
  * Por dónde pasa cada frontera. Se ven igual entre dos territorios del mismo dueño; las de continente,
- * algo más. Las muy cortas van más gruesas, para que se vea que por ahí se pasa.
+ * algo más. Las muy cortas van más gruesas, para que se vea que por ahí se pasa. No son blancas: ese
+ * color es el de lo propio y el de lo que se puede tocar.
  */
 export const Lindes = memo(function Lindes({ escala }: { escala: number }) {
   const px = grosorLinde(escala);
   return (
     <g fill="none" strokeLinejoin="round" strokeLinecap="round">
-      <path d={LINDES.territorios} stroke="#0a1a2c" strokeOpacity="0.8" strokeWidth={4.6 * px} />
-      <path d={LINDES_CORTAS.territorios} stroke="#0a1a2c" strokeWidth={9 * px} />
-      <path d={LINDES.territorios} stroke="#fff" strokeWidth={1.7 * px} />
-      <path d={LINDES_CORTAS.territorios} stroke="#fff" strokeWidth={5 * px} />
+      <path d={LINDES.territorios} stroke="#0a1a2c" strokeWidth={2.6 * px} />
+      <path d={LINDES_CORTAS.territorios} stroke="#0a1a2c" strokeWidth={8 * px} />
+      <path d={LINDES_CORTAS.territorios} stroke="#b9c7d4" strokeWidth={4 * px} />
       <LindesContinentes escala={escala} />
     </g>
   );
@@ -150,10 +158,10 @@ export const LindesContinentes = memo(function LindesContinentes({ escala }: { e
   const px = grosorLinde(escala);
   return (
     <g fill="none" strokeLinejoin="round" strokeLinecap="round">
-      <path d={LINDES.continentes} stroke="#0a1a2c" strokeOpacity="0.8" strokeWidth={7.4 * px} />
-      <path d={LINDES_CORTAS.continentes} stroke="#0a1a2c" strokeWidth={11 * px} />
-      <path d={LINDES.continentes} stroke="#ffe39a" strokeWidth={3.4 * px} />
-      <path d={LINDES_CORTAS.continentes} stroke="#ffe39a" strokeWidth={6.5 * px} />
+      <path d={LINDES.continentes} stroke="#0a1a2c" strokeWidth={5.2 * px} />
+      <path d={LINDES_CORTAS.continentes} stroke="#0a1a2c" strokeWidth={9 * px} />
+      <path d={LINDES.continentes} stroke="#ffe39a" strokeWidth={2.2 * px} />
+      <path d={LINDES_CORTAS.continentes} stroke="#ffe39a" strokeWidth={5 * px} />
     </g>
   );
 });
@@ -172,16 +180,16 @@ const CAMINO_RUTAS = RUTAS.map(({ puntos: [a, b] }) => (a && b ? arco(a, b) : ''
 
 export const Rutas = memo(function Rutas({ escala }: { escala: number }) {
   const px = Math.min(1, 0.35 + escala * 0.65) / escala;
-  const grosor = 3.4 * px;
+  const grosor = 2.9 * px;
   const puntos = { fill: 'none', strokeLinecap: 'round', strokeDasharray: `0 ${grosor * 2.1}` } as const;
   return (
     <>
-      <path d={CAMINO_RUTAS} {...puntos} stroke="#0a1a2c" strokeOpacity="0.75" strokeWidth={6 * px} />
-      <path d={CAMINO_RUTAS} {...puntos} stroke="#fff" strokeWidth={grosor} />
+      <path d={CAMINO_RUTAS} {...puntos} stroke="#0a1a2c" strokeOpacity="0.75" strokeWidth={5 * px} />
+      <path d={CAMINO_RUTAS} {...puntos} stroke="#d3dfea" strokeWidth={grosor} />
       {/* Los dos puertos, para que se vea qué une cada ruta. */}
-      <g fill="#fff" stroke="#0a1a2c" strokeWidth={1.6 * px}>
+      <g fill="#d3dfea" stroke="#0a1a2c" strokeWidth={1.6 * px}>
         {RUTAS.flatMap(({ puntos: extremos }) =>
-          extremos.map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r={4 * px} />),
+          extremos.map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r={3.4 * px} />),
         )}
       </g>
     </>
@@ -198,6 +206,8 @@ export interface Enfoque {
   destino: TerritorioId | null;
   /** Territorio que solo se mira: se ve claro, sin flechas. */
   mirado: TerritorioId | null;
+  /** Deja encendido solo lo propio, para que se vea de un vistazo. */
+  soloLoMio?: boolean;
 }
 
 const VACIO: ReadonlySet<TerritorioId> = new Set();
@@ -209,54 +219,60 @@ export const SIN_ENFOQUE: Enfoque = {
   mirado: null,
 };
 
-export const destaca = (e: Enfoque, id: TerritorioId) =>
-  e.activos.has(id) || id === e.origen || id === e.destino || id === e.mirado;
+export const destaca = (e: Enfoque, id: TerritorioId, mio: boolean) =>
+  e.activos.has(id) ||
+  id === e.origen ||
+  id === e.destino ||
+  id === e.mirado ||
+  (mio && e.soloLoMio === true);
 
 const usar = (id: TerritorioId) => <use key={id} href={`#tierra-${id}`} />;
 
-/** Lo activo brilla y lleva contorno; lo demás se oscurece sin perder el color de su dueño. */
-export function Destacados({ enfoque, escala }: { enfoque: Enfoque; escala: number }) {
+/**
+ * Lo que se puede conquistar se aclara y lleva el borde a rayas; lo demás se oscurece sin perder el
+ * color de su dueño. Nada lleva aquí un borde blanco continuo: se confundiría con lo propio.
+ */
+export function Destacados(p: {
+  enfoque: Enfoque;
+  escala: number;
+  esMio: (id: TerritorioId) => boolean;
+}) {
+  const { enfoque, escala, esMio } = p;
   // De lejos, un trazo grueso se comería las islas.
   const px = Math.min(1, 0.25 + escala * 0.75) / escala;
   const { destino, activos, atenuar } = enfoque;
   const elegido = enfoque.origen ?? enfoque.mirado;
-  const trazo = { fill: 'none', stroke: '#fff', strokeLinejoin: 'round' } as const;
   const brillan = TERRITORIO_IDS.filter((id) => activos.has(id) && id !== destino);
+  const aRayas = [...brillan, ...(destino ? [destino] : [])].filter((id) => !esMio(id));
   return (
     <>
       {atenuar && (
-        <g fill="#0a1a2c" fillOpacity="0.5">
-          {TERRITORIO_IDS.filter((id) => !destaca(enfoque, id)).map(usar)}
+        <g fill="#0a1a2c" fillOpacity="0.55">
+          {TERRITORIO_IDS.filter((id) => !destaca(enfoque, id, esMio(id))).map(usar)}
         </g>
       )}
-      <g {...trazo} className="halo" strokeOpacity="0.65" strokeWidth={15 * px}>
+      <g fill="#fff" fillOpacity="0.42" className="halo">
         {brillan.map(usar)}
       </g>
-      <g {...trazo} stroke="#0a1a2c" strokeWidth={4.4 * px}>
-        {brillan.map(usar)}
+      <g fill="#fff" fillOpacity="0.26">
+        {[elegido, destino].filter((id) => id !== null).map(usar)}
       </g>
-      <g {...trazo} fill="#fff" fillOpacity="0.2" strokeWidth={2.8 * px}>
-        {brillan.map(usar)}
+      <g fill="none" strokeLinejoin="round">
+        {elegido && !esMio(elegido) && (
+          <use href={`#tierra-${elegido}`} stroke="#0a1a2c" strokeWidth={4.5 * px} />
+        )}
+        {aRayas.map((id) => (
+          <g key={id} data-a-rayas={id} clipPath={`url(#recorte-${id})`}>
+            <path d={ORILLAS[id].camino} stroke="#0a1a2c" strokeWidth={9 * px * ORILLAS[id].grosor} />
+            <path
+              d={ORILLAS[id].camino}
+              stroke="#fff"
+              strokeWidth={6 * px * ORILLAS[id].grosor}
+              strokeDasharray={`${9 * px} ${7 * px}`}
+            />
+          </g>
+        ))}
       </g>
-      {elegido && (
-        <use
-          href={`#tierra-${elegido}`}
-          {...trazo}
-          fill="#fff"
-          fillOpacity="0.22"
-          strokeWidth={3.4 * px}
-        />
-      )}
-      {destino && (
-        <use
-          href={`#tierra-${destino}`}
-          {...trazo}
-          fill="#fff"
-          fillOpacity="0.22"
-          strokeWidth={3.4 * px}
-          strokeDasharray={`${9 * px} ${5 * px}`}
-        />
-      )}
     </>
   );
 }

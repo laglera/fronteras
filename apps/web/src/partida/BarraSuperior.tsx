@@ -1,7 +1,15 @@
 import { BALANCE, type JugadorVista, type VistaPartida } from '@fronteras/shared';
 import type { Ref } from 'react';
 import { useSegundos } from '../ganchos';
-import { EtiquetaBot, jugadorDe, nombreCorto, nombreSimbolo, Simbolo } from '../jugadores';
+import {
+  colorDe,
+  EtiquetaBot,
+  jugadorDe,
+  nombreCorto,
+  nombreSimbolo,
+  Simbolo,
+  sobreColorDe,
+} from '../jugadores';
 import type { Sala } from '../red/tipos';
 import { plural, reloj } from '../textos';
 import { IconoAlianza } from './Iconos';
@@ -110,34 +118,37 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
       : presencia && !j.esBot && !presencia.conectado
         ? 'Sin conexión'
         : null;
+  const soyYo = j.id === vista.yo;
   const descripcion = [
-    `${nombreSimbolo(j.asiento)}: ${j.id === vista.yo ? 'Tú' : j.apodo}`,
+    `${nombreSimbolo(j.asiento)}: ${soyYo ? 'Tú' : j.apodo}`,
     j.esBot && 'Bot',
     plural(j.numTerritorios, 'territorio', 'territorios') +
-      (j.id === vista.yo ? ` de los ${BALANCE.partida.territoriosParaGanar} que dan la victoria` : ''),
+      (soyYo ? ` de los ${BALANCE.partida.territoriosParaGanar} que dan la victoria` : ''),
     situacion,
     aliado && 'Alianza contigo',
   ];
   return (
-    <li className={j.id === vista.yo ? 'baja:shrink-0' : 'min-w-0'}>
+    <li className={soyYo ? 'baja:shrink-0' : 'min-w-0'}>
       <button
         type="button"
         aria-label={descripcion.filter(Boolean).join(', ')}
         aria-current={turno ? 'true' : undefined}
         onClick={alAbrir}
-        className="flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-3.5 text-lg max-xl:px-2 hover:bg-noche-2 aria-current:bg-white aria-current:text-noche estrecha:w-full estrecha:flex-wrap estrecha:content-center estrecha:gap-x-1 estrecha:gap-y-0 estrecha:px-1.5 estrecha:text-[15px] baja:w-auto baja:flex-nowrap"
+        // La propia va siempre de su color; en su turno, además, con borde.
+        style={soyYo ? { background: colorDe(j.asiento), color: sobreColorDe(j.asiento) } : undefined}
+        className="flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-3.5 text-lg max-xl:px-2 hover:bg-noche-2 aria-current:bg-white aria-current:text-noche aria-current:inset-ring-3 aria-current:inset-ring-white estrecha:aria-current:inset-ring-2 estrecha:w-full estrecha:flex-wrap estrecha:content-center estrecha:gap-x-1 estrecha:gap-y-0 estrecha:px-1.5 estrecha:text-[15px] baja:w-auto baja:flex-nowrap"
       >
-        <Simbolo asiento={j.asiento} />
+        <Simbolo asiento={j.asiento} plano={soyYo} />
         <span
-          className={`${j.id === vista.yo ? 'shrink-0' : 'max-w-44 max-xl:max-w-28'} truncate estrecha:min-w-0 estrecha:flex-1 estrecha:text-left baja:flex-auto baja:max-w-24 ${turno ? 'font-bold' : ''} ${j.eliminado ? 'line-through' : ''}`}
+          className={`${soyYo ? 'shrink-0' : 'max-w-44 max-xl:max-w-28'} truncate estrecha:min-w-0 estrecha:flex-1 estrecha:text-left baja:flex-auto baja:max-w-24 ${turno ? 'font-bold' : ''} ${j.eliminado ? 'line-through' : ''}`}
         >
-          {j.id === vista.yo ? 'Tú' : nombreCorto(j)}
+          {soyYo ? 'Tú' : nombreCorto(j)}
         </span>
         {/* En un móvil, debajo: así cabe el nombre. */}
         <span className="flex min-w-0 items-center gap-1.5 text-[15px] estrecha:w-full estrecha:gap-1 estrecha:text-[13px] baja:w-auto">
           <b className="shrink-0 text-lg estrecha:text-[15px] estrecha:leading-5">
             {j.numTerritorios}
-            {j.id === vista.yo && ` de ${BALANCE.partida.territoriosParaGanar}`}
+            {soyYo && ` de ${BALANCE.partida.territoriosParaGanar}`}
           </b>
           {j.esBot && <EtiquetaBot claro={turno} />}
           {/* Con el nombre tachado y 0 territorios ya se entiende si falta sitio. */}

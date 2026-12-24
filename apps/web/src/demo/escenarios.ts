@@ -309,6 +309,9 @@ export const ESCENARIOS = {
   }),
   dos: enPartida('2 jugadores', dos, { eventos: [turnoDe(dos)] }),
   cuatro: enPartida('4 jugadores, primera ronda', cuatro, { eventos: [turnoDe(cuatro)] }),
+  comienzo: enPartida('El comienzo de una partida', cuatro, {
+    eventos: [{ tipo: 'partidaIniciada', orden: [...IDS] }, turnoDe(cuatro)],
+  }),
   cargado: enPartida('Cargado de datos', cargada, {
     segundos: 9,
     sala: crearSala(4, 'enCurso', APODOS_LARGOS),
@@ -331,3 +334,12 @@ export const ESCENARIOS = {
 } satisfies Record<string, Escenario>;
 
 export type NombreEscenario = keyof typeof ESCENARIOS;
+
+/** El mismo escenario, con quien mira jugando con el color de otro asiento. */
+export function conAsiento(escenario: Escenario, asiento: number): Escenario {
+  if (!escenario.partida) return escenario;
+  const jugadores = escenario.partida.jugadores.map((j) =>
+    j.id === 'j1' ? { ...j, asiento } : j.asiento === asiento ? { ...j, asiento: 0 } : j,
+  );
+  return { ...escenario, partida: { ...escenario.partida, jugadores } };
+}
