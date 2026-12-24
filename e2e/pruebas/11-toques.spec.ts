@@ -24,6 +24,8 @@ for (const [aparato, opciones] of [
 ] as const) {
   test(`conquistar cuesta 2 toques y reforzar, 3, en ${aparato}`, async ({ browser }) => {
     const ana = await Persona.nueva(browser, 'Ana', opciones);
+    // Aquí se cuentan los toques necesarios, no los de quien prefiere acercarse antes.
+    ana.punteria = true;
     await ana.page.addInitScript(() => {
       window.toquesReales = 0;
       window.addEventListener('pointerdown', () => window.toquesReales++, true);

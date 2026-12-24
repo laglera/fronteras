@@ -50,6 +50,16 @@ const PRINCIPAL = /^(Reforzar \d+|Mover \d+|Terminar turno)$/;
 
 const literal = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Quita el sonido, salvo a quien ya haya elegido algo: solo hace falta en su propia prueba. */
+function callar(): void {
+  try {
+    const canal = { encendido: false, volumen: 0.2 };
+    localStorage['fronteras:sonido'] ??= JSON.stringify({ musica: canal, efectos: canal });
+  } catch {
+    // Las páginas en blanco no tienen almacenamiento.
+  }
+}
+
 /** Una persona que juega con la interfaz real. */
 export class Persona extends Buzon {
   /** Errores de la consola y excepciones sin capturar. */
@@ -62,6 +72,8 @@ export class Persona extends Buzon {
   /** Veces que ha habido que cambiar el encuadre del mapa para encontrar un territorio. */
   encuadres = 0;
   toques = 0;
+  /** Toca el centro de cada territorio sin acercar antes el mapa, aunque haya otro muy cerca. */
+  punteria = false;
   readonly conquistas: Conquista[] = [];
   /** Cuándo pudo cambiar por última vez la función de un botón ya pulsado. */
   #cambioDeBoton = 0;
@@ -103,6 +115,7 @@ export class Persona extends Buzon {
     nombre: string,
     movil = false,
   ): Promise<Persona> {
+    await contexto.addInitScript(callar);
     return new Persona(nombre, await contexto.newPage(), movil);
   }
 
@@ -249,7 +262,7 @@ export class Persona extends Buzon {
       await this.cerrarRueda();
       punto = await this.#buscar(id);
     }
-    if (!punto || (this.movil && (await this.#separacion(id)) < DEDO)) {
+    if (!punto || (this.movil && !this.punteria && (await this.#separacion(id)) < DEDO)) {
       await this.#encuadrar(id);
       punto = await this.#buscar(id);
     }
