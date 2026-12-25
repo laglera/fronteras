@@ -1,4 +1,4 @@
-import { BALANCE } from '@fronteras/shared';
+import { BALANCE, territoriosParaGanar } from '@fronteras/shared';
 
 /*
  * Frases de la pantalla que comprueban varias pruebas o que es probable que se reescriban. Solo la
@@ -10,11 +10,12 @@ export const TEXTOS = {
   resumen: /Desde tu turno anterior/,
   /** Lo imprescindible de «Cómo se juega». */
   reglas: [
-    new RegExp(`${BALANCE.partida.territoriosParaGanar} territorios`),
+    new RegExp(`${territoriosParaGanar(4)} territorios`),
     new RegExp(`ronda ${BALANCE.partida.rondas}`),
-    new RegExp(`cada ${BALANCE.turno.terrenoPorTropa} puntos dan 1 tropa`),
+    /En la primera ronda no se puede atacar/,
+    /grande da \+2 por turno y cada pequeño, \+1/,
     /continente entero da/,
-    /cuesta las tropas que haya allí más 1/,
-    /siempre al menos 1 tropa/,
+    /cuesta las tropas que haya allí más 3/,
+    /se quedan siempre 3 tropas/,
   ],
 } as const;

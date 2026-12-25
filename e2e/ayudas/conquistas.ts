@@ -18,11 +18,14 @@ import type { Persona } from './persona';
 export type Ataque = Extract<Accion, { tipo: 'atacar' }>;
 export type Conquista = Extract<Evento, { tipo: 'conquista' }>;
 
+/** Las que se quedan siempre en un territorio propio, y en el que se acaba de conquistar. */
+export const GUARNICION = 3;
+
 export const tropas = (n: number) => `${n} ${n === 1 ? 'tropa' : 'tropas'}`;
 
-/** Lo que cuesta conquistar un territorio: sus tropas y una más. */
+/** Lo que cuesta conquistar un territorio: sus tropas y las que se quedan en él. */
 export const costeDe = (vista: VistaPartida, id: TerritorioId) =>
-  vista.territorios[id].tropas + 1;
+  vista.territorios[id].tropas + GUARNICION;
 
 export const tropasNuevas = (vista: VistaPartida): number =>
   vista.jugadores.find((j) => j.id === vista.yo)!.tropasNuevas;
@@ -33,7 +36,7 @@ export const misTerritorios = (vista: VistaPartida): TerritorioId[] =>
 /** Tropas que pueden salir ahora de un territorio propio. */
 export const libresEn = (vista: VistaPartida, id: TerritorioId): number => {
   const { tropas: hay, agotadas } = vista.territorios[id];
-  return hay - Math.max(agotadas, 1);
+  return Math.max(0, hay - Math.max(agotadas, GUARNICION));
 };
 
 export interface Opcion {
@@ -63,9 +66,9 @@ export function fronterasAbiertas(vista: VistaPartida): Opcion[] {
   );
 }
 
-/** Todo lo que se puede conquistar en este momento. */
+/** Todo lo que se puede conquistar en este momento. En la primera ronda, nada. */
 export const conquistasPosibles = (vista: VistaPartida): Opcion[] =>
-  fronterasAbiertas(vista).filter((o) => o.maximo >= o.coste);
+  vista.ronda === 1 ? [] : fronterasAbiertas(vista).filter((o) => o.maximo >= o.coste);
 
 /** Territorios que deben brillar. */
 export const conquistables = (vista: VistaPartida): TerritorioId[] => {
@@ -90,14 +93,14 @@ export function movimientoPosible(vista: VistaPartida) {
   return null;
 }
 
-/** El botón que conquista, con lo que cuesta o con las tropas nuevas que faltan antes. */
+/** El botón que conquista: lo que cuesta y las que hay, o cuántas hay que poner antes. */
 export const botonConquistar = ({ libres }: Opcion, enviadas: number, contando = false): string =>
   enviadas > libres
-    ? `Reforzar ${enviadas - libres} y conquistar`
+    ? `Reforzar ${enviadas - libres} y conquistar por ${enviadas}`
     : // Al elegir cuántas, el número está en el centro de la rueda.
       contando
       ? 'Conquistar'
-      : `Conquistar ${tropas(enviadas)}`;
+      : `Conquistar cuesta ${enviadas}, hay ${libres} ${libres === 1 ? 'libre' : 'libres'}`;
 
 /** Lo que se lee antes de confirmar. */
 export function consecuenciaEsperada(
@@ -107,7 +110,7 @@ export function consecuenciaEsperada(
 ) {
   const mueren = vista.territorios[destino].tropas;
   const quedan = enviadas - mueren;
-  return `Desde ${MAPA[origen].nombre}: pierdes ${tropas(mueren)} y ${quedan === 1 ? 'queda' : 'quedan'} ${quedan} allí.`;
+  return `Desde ${MAPA[origen].nombre}: pierdes ${tropas(mueren)} y quedan ${quedan} allí. Ganas +${MAPA[destino].tamano === 'grande' ? 2 : 1} por turno`;
 }
 
 /** Por qué no se puede conquistar algo que cuesta demasiado. */

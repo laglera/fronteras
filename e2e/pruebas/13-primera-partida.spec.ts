@@ -1,5 +1,6 @@
+import type { TerritorioId } from '@fronteras/shared';
 import { expect } from '@playwright/test';
-import { misTerritorios } from '../ayudas/conquistas';
+import { conquistables, misTerritorios, tropasNuevas } from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { ESCRITORIO, MOVIL, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
@@ -9,9 +10,10 @@ for (const [aparato, opciones] of [
   ['escritorio', ESCRITORIO],
   ['móvil', MOVIL],
 ] as const) {
-  test(`el aviso de la primera partida sale una vez y no estorba, en ${aparato}`, async ({
+  test(`los avisos de la primera partida salen una vez y no estorban, en ${aparato}`, async ({
     browser,
   }) => {
+    test.setTimeout(240_000);
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await empezarPartida([ana], 3);
     await ana.esperarTurno();
@@ -20,24 +22,24 @@ for (const [aparato, opciones] of [
     const aviso = ana.page.locator('.cuadro, .aviso-pie').filter({ has: entendido });
 
     /** Está entero en la pantalla y no tapa ningún territorio de los que hay que tocar. */
-    const noEstorba = async () => {
+    const noEstorba = async (titulo: string, porTocar: readonly TerritorioId[]) => {
       await expect(aviso).toHaveCount(1);
       await expect(aviso).toBeVisible();
-      const activos = await ana.activos();
-      expect(activos.length).toBeGreaterThan(0);
-      for (const id of activos) {
+      await expect(aviso).toContainText(titulo);
+      expect(porTocar.length).toBeGreaterThan(0);
+      for (const id of porTocar) {
         // El mapa tarda un momento en encuadrar los territorios propios.
         await expect
           .poll(() => ana.puntoDe(id), { message: `se puede tocar ${id} con el aviso puesto` })
           .not.toBeNull();
       }
-      await ana.foto(`aviso-primera-partida-${ana.movil ? 'movil' : 'escritorio'}`);
+      await ana.foto(`aviso-ronda-${ana.vista.ronda}-${ana.movil ? 'movil' : 'escritorio'}`);
       const cuadro = (await aviso.boundingBox())!;
       const barra = (await ana.barra.boundingBox())!;
       expect(cuadro.x).toBeGreaterThanOrEqual(0);
       expect(cuadro.x + cuadro.width).toBeLessThanOrEqual(ana.page.viewportSize()!.width);
       expect(cuadro.y + cuadro.height).toBeLessThanOrEqual(barra.y);
-      for (const id of activos) {
+      for (const id of porTocar) {
         const t = (await ana.territorio(id).locator('.pastilla').boundingBox())!;
         const tapado =
           t.x < cuadro.x + cuadro.width &&
@@ -48,8 +50,9 @@ for (const [aparato, opciones] of [
       }
     };
 
-    await test.step('se va al tocar un territorio y no vuelve', async () => {
-      await noEstorba();
+    await test.step('en la primera ronda se va al tocar un territorio y no vuelve', async () => {
+      expect(await ana.activos()).toEqual([]);
+      await noEstorba('En la primera ronda no se puede atacar.', misTerritorios(ana.vista));
       await ana.elegir(misTerritorios(ana.vista)[0]!);
       await expect(entendido).toHaveCount(0);
       await ana.cerrarRueda();
@@ -61,8 +64,8 @@ for (const [aparato, opciones] of [
       await ana.page.reload();
       await ana.esperarMensaje('vista', desde);
       await ana.barra.waitFor();
-      // Con los territorios ya brillando, el aviso habría salido a la vez.
-      await expect.poll(async () => (await ana.activos()).length).toBeGreaterThan(0);
+      // Con las tropas por poner ya a la vista, el aviso habría salido a la vez.
+      await expect(ana.porPoner(tropasNuevas(ana.vista))).toBeVisible();
       await expect(entendido).toHaveCount(0);
     });
 
@@ -83,6 +86,14 @@ for (const [aparato, opciones] of [
       await expect(ayuda).toHaveCount(0);
       await expect(aviso).toBeVisible();
       await ana.pulsar(entendido);
+      await expect(entendido).toHaveCount(0);
+    });
+
+    await test.step('en la segunda sale el de la primera conquista', async () => {
+      await ana.esperarAtaques();
+      const brillan = conquistables(ana.vista);
+      await noEstorba('Toca un territorio que brille', brillan);
+      await ana.elegir(brillan[0]!);
       await expect(entendido).toHaveCount(0);
     });
     comprobarLimpieza([ana]);

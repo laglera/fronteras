@@ -31,7 +31,7 @@ for (const [aparato, opciones] of [
       window.addEventListener('pointerdown', () => window.toquesReales++, true);
     });
     await empezarPartida([ana], 3);
-    await ana.esperarTurno();
+    await ana.esperarAtaques();
     // Es la primera partida: el aviso sigue puesto y no debe costar toques.
     await expect(ana.page.getByRole('button', { name: 'Entendido' })).toBeVisible();
 
@@ -48,7 +48,7 @@ for (const [aparato, opciones] of [
     // Lo que se propone es el precio justo.
     const destino = (await ana.activos())[0]!;
     await ana.elegir(destino);
-    await ana.pulsarOrden(/^Conquistar \d+ tropas$/);
+    await ana.pulsarOrden(/^Conquistar cuesta \d+, hay \d+ libres?$/);
     await expect.poll(() => ana.vista.territorios[destino].dueno).toBe(ana.jugadorId);
     const conquistar = await contar(ana);
     await ana.foto(`toques-tras-conquistar-${ana.movil ? 'movil' : 'escritorio'}`);

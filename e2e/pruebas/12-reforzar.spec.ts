@@ -8,7 +8,7 @@ import { test } from '../ayudas/prueba';
 
 /** Cómo debe quedar la partida tras unas órdenes. */
 function segunElMotor(vista: VistaPartida, acciones: readonly Accion[]): VistaPartida {
-  let estado: EstadoPartida = { ...vista, semilla: 0, siguienteId: 0 };
+  let estado: EstadoPartida = { ...vista, semilla: 0, siguienteId: 0, reparto: 0 };
   for (const accion of acciones) {
     const r = motor.aplicarAccion(estado, vista.yo, accion);
     if (!r.ok) throw new Error(r.error.mensaje);
@@ -27,10 +27,9 @@ test('las tropas se reparten entre varios territorios y la cuenta baja lo justo'
   await ana.esperarTurno();
   const [uno, otro] = misTerritorios(ana.vista);
   const total = tropasNuevas(ana.vista);
-  // Si le han quitado territorios antes de jugar, puede recibir solo 2.
-  const primeras = total > 2 ? 2 : 1;
-  const quedan = (n: number) =>
-    expect(ana.titular).toHaveText(`Tropas nuevas: ${n}`);
+  const primeras = 2;
+  expect(total).toBeGreaterThan(primeras + 1);
+  const quedan = (n: number) => expect(ana.porPoner(n)).toBeVisible();
   await quedan(total);
 
   await test.step('elegir y cerrar no envía nada', async () => {
@@ -50,10 +49,7 @@ test('las tropas se reparten entre varios territorios y la cuenta baja lo justo'
   const debida = segunElMotor(antes, ordenes);
   expect(ana.vista.jugadores).toEqual(debida.jugadores);
   expect(ana.vista.territorios).toEqual(debida.territorios);
-  if (total > primeras + 1) {
-    await ana.cerrarRueda();
-    await quedan(total - primeras - 1);
-  }
+  await quedan(total - primeras - 1);
   comprobarLimpieza([ana]);
 });
 
@@ -67,8 +63,8 @@ for (const [aparato, opciones] of [
     test.setTimeout(240_000);
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await empezarPartida([ana], 1);
-    await ana.esperarTurno();
-    // Según el puesto, en el primer turno puede bastar siempre con las que ya hay.
+    await ana.esperarAtaques();
+    // Puede bastar siempre con las que ya hay.
     const buscar = () => conquistasPosibles(ana.vista).find((o) => o.coste > o.libres);
     let opcion = buscar();
     for (let turno = 0; turno < 4 && !opcion; turno++) {

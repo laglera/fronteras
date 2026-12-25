@@ -10,11 +10,11 @@ const TERRITORIOS = {
   'Alaska y Canadá Oeste': 'ajeno',
   Groenlandia: 'propio',
   'Lejano Oriente': 'ajeno',
-  Australia: 'neutral',
-  'Argentina y Chile': 'neutral',
+  Australia: 'ajeno',
+  'Argentina y Chile': 'ajeno',
   'Islas Británicas': 'ajeno',
   'Europa Central': 'propio',
-  Magreb: 'neutral',
+  Magreb: 'ajeno',
 } as const;
 
 /** Lo que se ve en cada ángulo, en grados desde la derecha y hacia abajo. */
@@ -28,11 +28,10 @@ const SECTORES = {
     [180, 360, 'onquistar'],
     [0, 180, 'alianza'],
   ],
-  neutral: [[0, 360, 'onquistar']],
   cantidad: [
     [180, 270, 'Una menos'],
     [270, 360, 'Una más'],
-    [0, 180, 'Reforzar 4'],
+    [0, 180, 'Reforzar 11'],
   ],
 } as const;
 
@@ -124,7 +123,7 @@ for (const [aparato, opciones, radio] of [
     const reforzar = page.locator('.sector', { hasText: 'Reforzar' }).locator('.letrero');
     if ('hasTouch' in opciones) await reforzar.tap();
     else await reforzar.click();
-    await expect(page.getByRole('spinbutton')).toHaveValue('4');
+    await expect(page.getByRole('spinbutton')).toHaveValue('11');
     await quieta(page);
     await comprobar('cuántas', SECTORES.cantidad);
 

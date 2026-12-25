@@ -145,6 +145,13 @@ export class Persona extends Buzon {
     return this.page.getByRole('region', { name: 'Órdenes y situación' });
   }
 
+  /** El recuadro con las tropas que quedan por poner, que también enseña dónde ponerlas. */
+  porPoner(cuantas: number): Locator {
+    return this.barra.getByRole('button', {
+      name: new RegExp(`^${cuantas} ${cuantas === 1 ? 'tropa' : 'tropas'} para reforzar`),
+    });
+  }
+
   get titular(): Locator {
     return this.barra.locator('h2').first();
   }
@@ -512,7 +519,7 @@ export class Persona extends Buzon {
       this.anotarCambio();
       await expect(this.boton('Terminar igualmente')).toBeVisible();
       await expect(this.titular).toHaveText(
-        `Te ${quedan === 1 ? 'queda 1 tropa nueva' : `quedan ${quedan} tropas nuevas`}.`,
+        `Te ${quedan === 1 ? 'queda 1 tropa' : `quedan ${quedan} tropas`} para reforzar.`,
       );
       await this.#ordenarCon('Terminar igualmente');
     } else await this.#ordenarCon('Terminar turno');
@@ -602,6 +609,14 @@ export class Persona extends Buzon {
       if (otra) await otra.terminarTurno();
       else await alguienPuedeSeguir([this, ...otras]);
     }
+  }
+
+  /** Espera a un turno propio en el que ya se pueda atacar: en la primera ronda no se puede. */
+  async esperarAtaques(otras: readonly Persona[] = []): Promise<void> {
+    await this.esperarTurno(otras);
+    if (this.vista.ronda > 1) return;
+    await this.terminarTurno();
+    await this.esperarTurno(otras);
   }
 
   jugador(id: JugadorId) {

@@ -1,11 +1,11 @@
-import { MAPA, TERRITORIO_IDS } from '@fronteras/shared';
+import { MAPA, TERRITORIO_IDS, VECINOS } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import {
   conquistables,
   conquistasPosibles,
   fronterasAbiertas,
+  GUARNICION,
   motivoEsperado,
-  tropas,
   tropasNuevas,
 } from '../ayudas/conquistas';
 import { comprobarLimpieza, empezarPartida, jugarTurno } from '../ayudas/partida';
@@ -41,9 +41,7 @@ for (const [aparato, opciones] of [
       expect(await numeros(ana)).toEqual(
         Object.fromEntries(TERRITORIO_IDS.map((id) => [id, String(ana.vista.territorios[id].tropas)])),
       );
-      await expect(ana.page.locator('main > header')).toContainText(
-        new RegExp(`Tropas nuevas\\s*${tropasNuevas(ana.vista)}`),
-      );
+      await expect(ana.porPoner(tropasNuevas(ana.vista))).toBeVisible();
       await ana.foto(`precios-${ana.movil ? 'movil' : 'escritorio'}-${turno}`);
       vistos += alcanzables.length;
       for (const id of alcanzables) {
@@ -61,7 +59,7 @@ test('si no llegan las tropas se dice cuántas faltan y no se puede atacar', asy
   test.setTimeout(240_000);
   const ana = await Persona.nueva(browser, 'Ana');
   await empezarPartida([ana], 3);
-  await ana.esperarTurno();
+  await ana.esperarAtaques();
   // Sin tropas nuevas, algún vecino queda fuera de alcance.
   const [propia] = conquistasPosibles(ana.vista);
   await ana.reforzar(propia!.origen, tropasNuevas(ana.vista));
@@ -73,9 +71,13 @@ test('si no llegan las tropas se dice cuántas faltan y no se puede atacar', asy
     // Se propone el origen que más cerca queda del precio.
     const [mejor] = caros
       .filter((o) => o.destino === destino)
-      .sort((a, b) => b.maximo - a.maximo);
+      .sort(
+        (a, b) =>
+          b.maximo - a.maximo ||
+          VECINOS[destino].indexOf(a.origen) - VECINOS[destino].indexOf(b.origen),
+      );
     await ana.elegir(destino);
-    await ana.comprobarMotivo(`Conquistar ${tropas(mejor!.coste)}`, motivoEsperado(ana.vista, mejor!));
+    await ana.comprobarMotivo(`Conquistar cuesta ${mejor!.coste}`, motivoEsperado(ana.vista, mejor!));
   }
   await ana.foto('faltan-tropas');
   comprobarLimpieza([ana]);
@@ -84,16 +86,16 @@ test('si no llegan las tropas se dice cuántas faltan y no se puede atacar', asy
 test('se pueden enviar tropas de más, y el resultado no hay que cerrarlo', async ({ browser }) => {
   test.setTimeout(240_000);
   const ana = await Persona.nueva(browser, 'Ana');
-  // Con dos jugadores los neutrales cuestan menos y sobran tropas para enviar de más.
+  // Con dos jugadores se reciben más tropas y sobran para enviar de más.
   await empezarPartida([ana], 1);
-  await ana.esperarTurno();
+  await ana.esperarAtaques();
   const resultado = ana.mapa.getByText(/^Has conquistado/);
 
   await test.step('el precio no cambia con la cantidad y las de más se quedan allí', async () => {
     const { origen, destino, coste } = conquistasPosibles(ana.vista).find((o) => o.maximo > o.coste)!;
     await ana.atacar({ origen, destino, tropas: coste + 1 });
-    expect(ana.vista.territorios[destino].tropas).toBe(2);
-    expect(ana.vista.territorios[destino].agotadas).toBe(2);
+    expect(ana.vista.territorios[destino].tropas).toBe(GUARNICION + 1);
+    expect(ana.vista.territorios[destino].agotadas).toBe(GUARNICION + 1);
     await ana.foto('resultado-en-el-mapa');
   });
 

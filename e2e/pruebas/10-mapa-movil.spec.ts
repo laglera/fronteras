@@ -66,7 +66,7 @@ test('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige
 }) => {
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
   await empezarPartida([leo], 3);
-  await leo.esperarTurno();
+  await leo.esperarAtaques();
   const { height } = MOVIL.viewport;
   const parteDelMapa = async () => {
     const cabecera = (await leo.page.locator('main > header').boundingBox())!;
@@ -87,7 +87,7 @@ test('en el móvil el mapa ocupa al menos el 60 % de la altura mientras se elige
 test('en el móvil los botones miden al menos 44 px de alto', async ({ browser }) => {
   const leo = await Persona.nueva(browser, 'Leo', MOVIL);
   await empezarPartida([leo], 3);
-  await leo.esperarTurno();
+  await leo.esperarAtaques();
   await enCadaMomento(leo, async (momento) => {
     for (const boton of await leo.barra.or(leo.rueda).getByRole('button').all()) {
       // Sin contar con que la rueda crece al abrirse.

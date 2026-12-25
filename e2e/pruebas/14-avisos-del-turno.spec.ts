@@ -1,4 +1,4 @@
-import { BALANCE, MAPA, TERRITORIO_IDS, VECINOS, type TerritorioId } from '@fronteras/shared';
+import { MAPA, TERRITORIO_IDS, territoriosParaGanar, VECINOS, type TerritorioId } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import { conquistasPosibles, misTerritorios } from '../ayudas/conquistas';
 import { comprobarLimpieza, jugarHasta, sonVecinas } from '../ayudas/partida';
@@ -47,7 +47,7 @@ test('a un aliado no se le ataca, y los demás se enteran de lo que hago', async
   for (const id of vecinos) {
     await ana.elegir(id);
     await ana.comprobarMotivo(
-      /^Conquistar/,
+      /^Conquistar cuesta/,
       deLeo.includes(id) ? TEXTOS.aliado('Leo') : /^Te faltan? \d+ tropas?: cuesta \d+ y desde /,
     );
   }
@@ -57,7 +57,7 @@ test('a un aliado no se le ataca, y los demás se enteran de lo que hago', async
   await test.step('arriba se ve cuánto falta para ganar', async () => {
     const mios = misTerritorios(ana.vista).length;
     await expect(ana.page.getByRole('list', { name: 'Jugadores' })).toContainText(
-      `${mios} de ${BALANCE.partida.territoriosParaGanar}`,
+      `${mios} de ${territoriosParaGanar(4)}`,
     );
   });
 

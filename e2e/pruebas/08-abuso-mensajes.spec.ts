@@ -31,11 +31,31 @@ async function turno(jugadores: readonly Conexion[]) {
   return { activo, otros: jugadores.filter((j) => j !== activo) as [Conexion, Conexion] };
 }
 
+/** Pasa la primera ronda, en la que nadie puede atacar. */
+async function hastaLaSegundaRonda(jugadores: readonly Conexion[]) {
+  for (;;) {
+    const ahora = await turno(jugadores);
+    const { activo } = ahora;
+    if (activo.vista.ronda > 1) return ahora;
+    const { numero } = activo.vista.turno;
+    activo.accion(terminar);
+    for (const j of jugadores) await j.esperar('el turno siguiente', () => j.vista.turno.numero > numero);
+  }
+}
+
 const propio = (j: Conexion): TerritorioId => misTerritorios(j.vista)[0]!;
 
 test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async () => {
   const { codigo, jugadores } = await partida();
-  const { activo, otros } = await turno(jugadores);
+  await test.step('nadie ataca en la primera ronda', async () => {
+    const { activo } = await turno(jugadores);
+    const [ataque] = fronterasAbiertas(activo.vista);
+    const { origen, destino, coste } = ataque!;
+    expect(
+      await activo.rechazo(() => activo.accion({ tipo: 'atacar', origen, destino, tropas: coste })),
+    ).toBe('rondaSinAtaques');
+  });
+  const { activo, otros } = await hastaLaSegundaRonda(jugadores);
   const antes = activo.vista;
   const { version } = activo;
   const mio = propio(activo);
@@ -53,7 +73,7 @@ test('el servidor rechaza órdenes manipuladas sin cambiar la partida', async ()
   await test.step('territorio ajeno, lejano o cantidades imposibles', async () => {
     const vecino = VECINOS[mio].find((t) => activo.vista.territorios[t].dueno === activo.jugadorId)!;
     const lejano = TERRITORIO_IDS.find(
-      (t) => activo.vista.territorios[t].dueno === null && !VECINOS[mio].includes(t),
+      (t) => activo.vista.territorios[t].dueno !== activo.jugadorId && !VECINOS[mio].includes(t),
     )!;
     const { origen, destino } = fronterasAbiertas(activo.vista)[0]!;
     const frontera = { origen, destino };

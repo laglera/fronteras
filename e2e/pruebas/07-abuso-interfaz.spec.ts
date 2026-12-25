@@ -32,9 +32,10 @@ for (const [pausaMs, aparato, opciones] of [
     browser,
   }) => {
     const ana = await Persona.nueva(browser, 'Ana', opciones);
-    // Con dos jugadores los neutrales cuestan menos: da para reforzar, conquistar y que sobre algo.
+    // Con dos jugadores se reciben más tropas: da para reforzar, conquistar y que sobre algo.
     await empezarPartida([ana], 1);
-    await ana.esperarTurno();
+    await ana.esperarAtaques();
+    const antes = ana.enviados.length;
     const pulsarDosVeces = async (nombre: string | RegExp, ordenes = 1) => {
       await ana.leerBoton();
       const desde = ana.mensajes.length;
@@ -84,7 +85,7 @@ for (const [pausaMs, aparato, opciones] of [
     await dobleClic(ana, ana.boton('Terminar igualmente'), pausaMs);
     await ana.esperarAplicadas(desde);
     await ana.esperar('que juegue el siguiente', () => ana.vista.turno.numero > turno + 1, 70_000);
-    expect(ana.enviados.flatMap((m) => m.accion?.tipo ?? [])).toEqual([
+    expect(ana.enviados.slice(antes).flatMap((m) => m.accion?.tipo ?? [])).toEqual([
       'reforzar',
       ...(refuerza ? ['reforzar'] : []),
       'atacar',
