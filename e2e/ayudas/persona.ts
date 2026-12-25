@@ -605,6 +605,7 @@ export class Persona extends Buzon {
   /** Espera a tener el turno. Las otras personas terminan el suyo sin hacer nada. */
   async esperarTurno(otras: readonly Persona[] = []): Promise<void> {
     while (!this.leToca) {
+      if (this.terminada) throw new Error(`La partida ha acabado antes del turno de ${this.nombre}.`);
       const otra = otras.find((p) => p.leToca);
       if (otra) await otra.terminarTurno();
       else await alguienPuedeSeguir([this, ...otras]);

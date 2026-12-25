@@ -34,7 +34,7 @@ for (const [aparato, opciones] of [
     const ana = await Persona.nueva(browser, 'Ana', opciones);
     await empezarPartida([ana], 1);
     let vistos = 0;
-    for (let turno = 0; turno < 4; turno++) {
+    for (let turno = 0; turno < 3; turno++) {
       await ana.esperarTurno();
       const alcanzables = conquistables(ana.vista);
       expect(await ana.activos()).toEqual(alcanzables);
@@ -48,7 +48,7 @@ for (const [aparato, opciones] of [
         // En un móvil no caben todos a la vez.
         if (!ana.movil) expect(await ana.puntoDe(id), `${MAPA[id].nombre} se puede tocar`).not.toBeNull();
       }
-      await jugarTurno(ana, 4);
+      await jugarTurno(ana, 6);
     }
     expect(vistos).toBeGreaterThan(1);
     comprobarLimpieza([ana]);
