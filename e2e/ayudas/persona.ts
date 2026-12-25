@@ -349,6 +349,8 @@ export class Persona extends Buzon {
     await expect(this.elegido, `al tocar ${MAPA[id].nombre}`).toHaveAccessibleName(
       new RegExp(`^${literal(MAPA[id].nombre)}, `),
     );
+    // Una opción de la rueda puede caer donde se ha tocado: enseguida, contaría como doble clic.
+    this.anotarCambio();
   }
 
   /** El territorio elegido en el mapa. */
