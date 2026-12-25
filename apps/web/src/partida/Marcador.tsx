@@ -43,7 +43,7 @@ export function Marcador({ vista }: { vista: VistaPartida }) {
           {orden.map((j) => (
             <tr key={j.id} className="border-t border-noche-3 text-right">
               <th scope="row" className="py-2.5 text-left">
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-x-2">
                   <Simbolo asiento={j.asiento} />
                   <span className={`[overflow-wrap:anywhere] ${j.eliminado ? 'line-through' : ''}`}>
                     {j.id === vista.yo ? 'Tú' : j.apodo}

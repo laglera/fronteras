@@ -615,7 +615,8 @@ export function Mapamundi(props: Props) {
         <div
           role="group"
           aria-label="Zoom del mapa"
-          className="absolute right-4 z-10 grid gap-px overflow-hidden rounded-[6px] sm:right-6 estrecha:grid-flow-col"
+          // En fila: en columna taparía la etiqueta de la ruta que sale por ese borde.
+          className="absolute right-4 z-10 grid grid-flow-col gap-px overflow-hidden rounded-[6px] sm:right-6"
           style={{ bottom: abajo + (estrecha ? 12 : 20) }}
         >
           <BotonZoom nombre="Acercar" signo="+" alPulsar={() => control.acercar(PASO_ZOOM)} />

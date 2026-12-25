@@ -357,7 +357,8 @@ export function Partida({ cliente, estado, vista }: Props) {
         style={{ top: arriba }}
       >
         <div className="grid gap-2 ancha:col-start-2">
-          <div role="status">
+          {/* En un móvil en horizontal, a un lado: a lo ancho taparía media zona propia. */}
+          <div role="status" className="baja:max-w-52">
             {presentando && <Presentacion vista={vista} />}
             {resumen && !presentando && (
               <p className="surgir rounded-[6px] bg-noche px-4 py-2 text-center text-[17px] leading-snug estrecha:px-3 estrecha:text-left estrecha:text-[15px]">
