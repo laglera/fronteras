@@ -84,7 +84,12 @@ for (const [pausaMs, aparato, opciones] of [
     const desde = ana.mensajes.length;
     await dobleClic(ana, ana.boton('Terminar igualmente'), pausaMs);
     await ana.esperarAplicadas(desde);
-    await ana.esperar('que juegue el siguiente', () => ana.vista.turno.numero > turno + 1, 70_000);
+    // Alguna vez, el bot gana en ese turno y ya no hay otro.
+    await ana.esperar(
+      'que juegue el siguiente',
+      () => ana.terminada || ana.vista.turno.numero > turno + 1,
+      70_000,
+    );
     expect(ana.enviados.slice(antes).flatMap((m) => m.accion?.tipo ?? [])).toEqual([
       'reforzar',
       ...(refuerza ? ['reforzar'] : []),
