@@ -21,7 +21,7 @@ import {
   tipos,
 } from './ayudas';
 
-/** Todos los territorios tienen 5 tropas: pueden salir 4 y conquistarlos cuesta 6. */
+/** Todos los territorios tienen 5 tropas: pueden salir 2 y conquistarlos cuesta 8. */
 const base = () =>
   conJugador(
     reparto(4, [['groenlandia', 'canada-este', 'magreb'], ['siberia'], ['argentina-y-chile']]),
@@ -119,15 +119,15 @@ describe('mover', () => {
     expect(estado.territorios['canada-este']).toMatchObject({ tropas: 7, agotadas: 4 });
   });
 
-  it('deja siempre 1 tropa y no usa las agotadas', () => {
-    expect(codigo(base(), mover('groenlandia', 'canada-este', 4))).toBeNull();
-    expect(mensaje(base(), mover('groenlandia', 'canada-este', 5))).toBe(
-      'Desde Groenlandia puedes enviar como máximo 4 tropas. Allí debe quedarse siempre al menos 1.',
+  it('deja siempre 3 tropas y no usa las agotadas', () => {
+    expect(codigo(base(), mover('groenlandia', 'canada-este', 2))).toBeNull();
+    expect(mensaje(base(), mover('groenlandia', 'canada-este', 3))).toBe(
+      'Desde Groenlandia puedes enviar como máximo 2 tropas. En cada territorio se quedan siempre 3 tropas.',
     );
     const cansado = con(base(), { groenlandia: { tropas: 9, agotadas: 7 } });
     expect(codigo(cansado, mover('groenlandia', 'canada-este', 2))).toBeNull();
     expect(mensaje(cansado, mover('groenlandia', 'canada-este', 3))).toContain('descansan');
-    const justo = con(base(), { groenlandia: { tropas: 1 } });
+    const justo = con(base(), { groenlandia: { tropas: 3 } });
     expect(mensaje(justo, mover('groenlandia', 'canada-este', 1))).toContain(
       'no hay tropas libres',
     );
@@ -146,36 +146,36 @@ describe('mover', () => {
 });
 
 describe('atacar', () => {
-  const fuerte = (tropas = 12) => con(base(), { groenlandia: { tropas } });
+  const fuerte = (tropas = 14) => con(base(), { groenlandia: { tropas } });
 
-  it('cuesta las tropas que defienden más 1', () => {
-    expect(motor.coste(base(), 'paises-nordicos')).toBe(6);
+  it('cuesta las tropas que defienden más las 3 que se quedan', () => {
+    expect(motor.coste(base(), 'paises-nordicos')).toBe(8);
     expect(motor.coste(con(base(), { 'paises-nordicos': { tropas: 2 } }), 'paises-nordicos')).toBe(
-      3,
+      5,
     );
-    expect(mensaje(fuerte(), atacar('groenlandia', 'paises-nordicos', 5))).toBe(
-      'Conquistar Países Nórdicos cuesta 6 tropas.',
+    expect(mensaje(fuerte(), atacar('groenlandia', 'paises-nordicos', 7))).toBe(
+      'Conquistar Países Nórdicos cuesta 8 tropas.',
     );
   });
 
   it('caen tantas como defendían y las demás ocupan y descansan', () => {
-    const { estado, eventos } = hacer(fuerte(), atacar('groenlandia', 'paises-nordicos', 8));
+    const { estado, eventos } = hacer(fuerte(), atacar('groenlandia', 'paises-nordicos', 9));
     const yo = idDe(estado, 0);
     expect(estado.territorios['paises-nordicos']).toEqual({
       id: 'paises-nordicos',
       dueno: yo,
-      tropas: 3,
-      agotadas: 3,
+      tropas: 4,
+      agotadas: 4,
     });
-    expect(estado.territorios['groenlandia']).toMatchObject({ tropas: 4, agotadas: 0 });
+    expect(estado.territorios['groenlandia']).toMatchObject({ tropas: 5, agotadas: 0 });
     expect(eventos).toEqual([
       {
         tipo: 'conquista',
         jugadorId: yo,
-        defensor: null,
+        defensor: idDe(estado, 3),
         origen: 'groenlandia',
         destino: 'paises-nordicos',
-        enviadas: 8,
+        enviadas: 9,
         bajas: 5,
       },
     ]);
@@ -194,7 +194,7 @@ describe('atacar', () => {
       falta: 'colombia-y-venezuela',
     });
     const siguiente = con(casi.estado, { brasil: { agotadas: 0 } });
-    expect(hacer(siguiente, atacar('brasil', 'colombia-y-venezuela', 6)).eventos.at(-1)).toEqual({
+    expect(hacer(siguiente, atacar('brasil', 'colombia-y-venezuela', 8)).eventos.at(-1)).toEqual({
       tipo: 'continenteCompleto',
       jugadorId: idDe(estado, 0),
       continente: 'sudamerica',
@@ -204,7 +204,7 @@ describe('atacar', () => {
   it('nunca depende del azar', () => {
     const resultados = [1, 2, 3].map(
       (semilla) =>
-        hacer({ ...fuerte(), semilla }, atacar('groenlandia', 'paises-nordicos', 7)).estado
+        hacer({ ...fuerte(), semilla }, atacar('groenlandia', 'paises-nordicos', 8)).estado
           .territorios,
     );
     expect(new Set(resultados.map((t) => JSON.stringify(t))).size).toBe(1);
@@ -213,10 +213,26 @@ describe('atacar', () => {
   it('exige un vecino ajeno y tropas libres', () => {
     expect(codigo(base(), atacar('groenlandia', 'canada-este', 1))).toBe('territorioPropio');
     expect(codigo(base(), atacar('groenlandia', 'siberia', 9))).toBe('noSonVecinos');
-    expect(mensaje(fuerte(7), atacar('groenlandia', 'paises-nordicos', 7))).toContain(
-      'como máximo 6 tropas',
+    expect(mensaje(fuerte(10), atacar('groenlandia', 'paises-nordicos', 8))).toContain(
+      'como máximo 7 tropas',
     );
-    expect(codigo(fuerte(8), atacar('groenlandia', 'paises-nordicos', 7))).toBeNull();
+    expect(codigo(fuerte(11), atacar('groenlandia', 'paises-nordicos', 8))).toBeNull();
+  });
+});
+
+describe('primera ronda', () => {
+  const primera = { ...con(base(), { groenlandia: { tropas: 20 } }), ronda: 1 };
+
+  it('se refuerza y se mueve, pero no se ataca, y se dice por qué', () => {
+    expect(codigo(primera, reforzar('groenlandia', 2))).toBeNull();
+    expect(codigo(primera, mover('groenlandia', 'canada-este', 2))).toBeNull();
+    const ataque = atacar('groenlandia', 'paises-nordicos', 8);
+    expect(codigo(primera, ataque)).toBe('rondaSinAtaques');
+    expect(mensaje(primera, ataque)).toBe('En la primera ronda no se puede atacar.');
+    expect(
+      motor.opcionesTerritorio(primera, idDe(primera, 0), 'groenlandia').atacar,
+    ).toMatchObject({ maximo: 0, motivo: { codigo: 'rondaSinAtaques' } });
+    expect(codigo({ ...primera, ronda: 2 }, ataque)).toBeNull();
   });
 });
 
@@ -237,12 +253,12 @@ describe('turno y permisos', () => {
 
 describe('pureza', () => {
   it('no modifica el estado recibido', () => {
-    const estado = con(base(), { groenlandia: { tropas: 12 } });
+    const estado = con(base(), { groenlandia: { tropas: 14 } });
     const copia = structuredClone(estado);
     const acciones: Accion[] = [
       reforzar('groenlandia', 2),
       mover('groenlandia', 'canada-este', 2),
-      atacar('groenlandia', 'paises-nordicos', 7),
+      atacar('groenlandia', 'paises-nordicos', 8),
       { tipo: 'terminarTurno' },
     ];
     for (const accion of acciones) hacer(estado, accion);
@@ -315,10 +331,10 @@ describe('opciones de un territorio', () => {
     const aislado = motor.opcionesTerritorio(estado, yo, 'magreb');
     expect(aislado.mover.motivo?.codigo).toBe('noSonVecinos');
     expect(motor.opcionesTerritorio(estado, yo, 'groenlandia').atacar).toMatchObject({
-      maximo: 4,
+      maximo: 2,
       motivo: null,
       destinos: [
-        { territorio: 'paises-nordicos', coste: 6, motivo: { codigo: 'tropasInsuficientes' } },
+        { territorio: 'paises-nordicos', coste: 8, motivo: { codigo: 'tropasInsuficientes' } },
       ],
     });
     const cansado = con(estado, { groenlandia: { agotadas: 5 } });

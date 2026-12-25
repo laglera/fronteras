@@ -16,7 +16,7 @@ describe('bot', () => {
           estado = hacer(estado, decidir(estado)).estado;
           expect(++pasos).toBeLessThan(2000);
           for (const id of TERRITORIO_IDS) {
-            expect(estado.territorios[id].tropas).toBeGreaterThanOrEqual(1);
+            expect(estado.territorios[id].tropas).toBeGreaterThanOrEqual(3);
           }
         }
         expect(estado.resultado).not.toBeNull();
@@ -35,6 +35,17 @@ describe('bot', () => {
     expect(new Set([1, 2, 3, 4, 5].map(jugar)).size).toBe(5);
   });
 
+  /** Lo que más veces ataca: la semilla cambia un poco sus preferencias. */
+  const preferido = (estado: EstadoPartida) => {
+    const veces = new Map<string, number>();
+    for (let semilla = 0; semilla < 200; semilla++) {
+      const accion = decidir({ ...estado, semilla });
+      const destino = accion.tipo === 'atacar' ? accion.destino : accion.tipo;
+      veces.set(destino, (veces.get(destino) ?? 0) + 1);
+    }
+    return [...veces].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+
   const base = (tropasNuevas = 0) =>
     conJugador(
       reparto(4, [['groenlandia', 'canada-este'], ['siberia'], ['argentina-y-chile']]),
@@ -43,35 +54,37 @@ describe('bot', () => {
     );
 
   it('conquista cuando le llegan las tropas, mandando solo las necesarias', () => {
-    const estado = con(base(), { groenlandia: { tropas: 14 }, 'canada-este': { tropas: 1 } });
-    // paises-nordicos cuesta 6. Desde groenlandia no hay otro enemigo: las 13 libres se adelantan.
+    const estado = con(base(), { groenlandia: { tropas: 14 }, 'canada-este': { tropas: 3 } });
+    // paises-nordicos cuesta 8. Desde groenlandia no hay otro enemigo: las 11 libres se adelantan.
     expect(decidir(estado)).toEqual({
       tipo: 'atacar',
       origen: 'groenlandia',
       destino: 'paises-nordicos',
-      tropas: 13,
+      tropas: 11,
     });
     const conMas = con(base(), {
       'canada-este': { tropas: 14 },
-      'alaska-y-canada-oeste': { tropas: 1 },
+      'alaska-y-canada-oeste': { tropas: 3 },
+      'islas-britanicas': { tropas: 30 },
+      'ee-uu-este': { tropas: 30 },
     });
     expect(decidir(conMas)).toEqual({
       tipo: 'atacar',
       origen: 'canada-este',
       destino: 'alaska-y-canada-oeste',
-      tropas: 2,
+      tropas: 6,
     });
   });
 
   it('si le faltan tropas y le quedan nuevas, refuerza y ataca', () => {
-    // alaska-y-canada-oeste cuesta 6 y canada-este tiene 4 libres.
-    const estado = con(base(2), {
-      groenlandia: { tropas: 1 },
+    // alaska-y-canada-oeste cuesta 8 y canada-este tiene 2 libres.
+    const estado = con(base(6), {
+      groenlandia: { tropas: 3 },
       'ee-uu-este': { tropas: 30 },
       'islas-britanicas': { tropas: 30 },
     });
     const accion = decidir(estado);
-    expect(accion).toEqual({ tipo: 'reforzar', territorio: 'canada-este', tropas: 2 });
+    expect(accion).toEqual({ tipo: 'reforzar', territorio: 'canada-este', tropas: 6 });
     expect(decidir(hacer(estado, accion).estado)).toMatchObject({
       tipo: 'atacar',
       destino: 'alaska-y-canada-oeste',
@@ -81,21 +94,23 @@ describe('bot', () => {
   it('usa todas las tropas nuevas antes de terminar y termina si no hay nada útil que hacer', () => {
     let estado = base(1);
     expect(decidir(estado).tipo).toBe('reforzar');
-    estado = con(base(), { groenlandia: { tropas: 1 }, 'canada-este': { tropas: 1 } });
+    estado = con(base(), { groenlandia: { tropas: 3 }, 'canada-este': { tropas: 3 } });
     expect(decidir(estado)).toEqual({ tipo: 'terminarTurno' });
   });
 
-  it('completa un continente propio o rompe uno ajeno antes que conquistar algo igual de caro', () => {
-    // Desde brasil, colombia-y-venezuela completa América del Sur; desde colombia-y-venezuela, mexico-y-centroamerica rompe la del Norte. Todo cuesta 6.
+  it('prefiere completar un continente propio o romper uno ajeno a conquistar algo igual de caro', () => {
+    // Desde brasil, colombia-y-venezuela completa América del Sur; desde colombia-y-venezuela, mexico-y-centroamerica rompe la del Norte. Todo cuesta 8.
     const completar = con(
       reparto(4, [['argentina-y-chile', 'peru-y-bolivia', 'brasil'], ['siberia'], ['groenlandia']]),
       {
-        brasil: { tropas: 7 },
-        'peru-y-bolivia': { tropas: 1 },
-        'argentina-y-chile': { tropas: 1 },
+        brasil: { tropas: 11 },
+        // Es grande y vale más por sí mismo: se deja fuera para comparar solo los pequeños.
+        'africa-occidental': { tropas: 30 },
+        'peru-y-bolivia': { tropas: 3 },
+        'argentina-y-chile': { tropas: 3 },
       },
     );
-    expect(decidir(completar)).toMatchObject({ tipo: 'atacar', destino: 'colombia-y-venezuela' });
+    expect(preferido(completar)).toBe('colombia-y-venezuela');
     const romper = con(
       reparto(4, [
         ['colombia-y-venezuela'],
@@ -103,9 +118,23 @@ describe('bot', () => {
         ['australia'],
         ['siberia'],
       ]),
-      { 'colombia-y-venezuela': { tropas: 7 } },
+      { 'colombia-y-venezuela': { tropas: 11 } },
     );
-    expect(decidir(romper)).toMatchObject({ tipo: 'atacar', destino: 'mexico-y-centroamerica' });
+    expect(preferido(romper)).toBe('mexico-y-centroamerica');
+  });
+
+  it('en la primera ronda refuerza todo lo que tiene, sin intentar atacar', () => {
+    const estado = { ...con(base(6), { groenlandia: { tropas: 30 } }), ronda: 1 };
+    let paso = estado;
+    const usadas = [];
+    while (paso.turno.numero === estado.turno.numero) {
+      const accion = decidir(paso);
+      usadas.push(accion.tipo);
+      paso = hacer(paso, accion).estado;
+    }
+    expect(usadas).toContain('reforzar');
+    expect(usadas).not.toContain('atacar');
+    expect(usadas.at(-1)).toBe('terminarTurno');
   });
 
   it('fuera de su turno solo propone terminar', () => {

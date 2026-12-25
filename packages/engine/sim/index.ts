@@ -32,10 +32,7 @@ function comprobarEstado(estado: EstadoPartida): void {
       comprobar(Number.isInteger(valor) && valor >= 0, `${id}: ${campo} vale ${valor}`);
     }
     comprobar(t.agotadas <= t.tropas, `${id}: más agotadas (${t.agotadas}) que tropas`);
-    comprobar(
-      t.tropas >= BALANCE.partida.guarnicion,
-      `${id}: solo quedan ${t.tropas} tropas`,
-    );
+    comprobar(t.tropas >= BALANCE.partida.guarnicion, `${id}: solo quedan ${t.tropas} tropas`);
   }
   for (const j of estado.jugadores) {
     comprobar(

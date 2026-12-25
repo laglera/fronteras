@@ -28,10 +28,7 @@ describe('final inmediato', () => {
 
   it('gana quien queda como único jugador con territorios', () => {
     const { estado, eventos } = hacer(
-      {
-        ...con(reparto(2, [['groenlandia'], ['canada-este']]), { groenlandia: { tropas: 30 } }),
-        ronda: 2,
-      },
+      con(reparto(2, [['groenlandia'], ['canada-este']]), { groenlandia: { tropas: 30 } }),
       atacarB,
     );
     expect(eventos.at(-1)?.tipo).toBe('partidaTerminada');
@@ -42,7 +39,7 @@ describe('final inmediato', () => {
     expect(codigo(estado, { tipo: 'terminarTurno' })).toBe('partidaTerminada');
   });
 
-  it('gana al instante con 15 territorios, no con 14', () => {
+  it('gana al instante con 18 territorios si juegan 4, no con 17', () => {
     const conTerritorios = (cuantos: number) => {
       const disponibles = TERRITORIO_IDS.filter(
         (t) => !['canada-este', 'australia', 'indonesia-y-filipinas'].includes(t),
@@ -56,10 +53,24 @@ describe('final inmediato', () => {
       );
       return hacer(partida, atacarB).estado;
     };
-    expect(conTerritorios(13).fase).toBe('enCurso');
-    const fin = conTerritorios(14);
+    expect(conTerritorios(16).fase).toBe('enCurso');
+    const fin = conTerritorios(17);
     expect(fin.resultado).toMatchObject({ ganador: idDe(fin, 0), motivo: 'dominio' });
-    expect(fin.resultado?.clasificacion[0]).toMatchObject({ territorios: 15 });
+    expect(fin.resultado?.clasificacion[0]).toMatchObject({ territorios: 18 });
+  });
+});
+
+describe('meta según cuántos empiezan', () => {
+  it('con 2 hacen falta 24', () => {
+    const conTerritorios = (cuantos: number) => {
+      const mios = TERRITORIO_IDS.filter((t) => t !== 'canada-este' && t !== 'australia');
+      const partida = con(reparto(2, [mios.slice(0, cuantos), ['canada-este', 'australia']]), {
+        groenlandia: { tropas: 30 },
+      });
+      return hacer(partida, atacarB).estado.fase;
+    };
+    expect(conTerritorios(22)).toBe('enCurso');
+    expect(conTerritorios(23)).toBe('terminada');
   });
 });
 

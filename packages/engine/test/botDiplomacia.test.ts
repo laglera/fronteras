@@ -72,10 +72,14 @@ describe('propuestas del bot', () => {
     let propuestas = 0;
     const turnos = 60;
     for (let numero = 1; numero <= turnos; numero++) {
-      const inicial = nueva(4, numero);
-      // Al empezar nadie toca a nadie: se da al cuarto un territorio pegado al primero.
-      inicial.territorios.magreb.dueno = idDe(inicial, 3);
-      const estado = { ...inicial, turno: { ...inicial.turno, numero } };
+      // Los vecinos del primero son el cuarto y alguien que no juega.
+      const inicial = reparto(4, [
+        ['espana-y-francia'],
+        ['siberia'],
+        ['australia'],
+        ['magreb'],
+      ]);
+      const estado = { ...inicial, semilla: numero, turno: { ...inicial.turno, numero } };
       const { operaciones } = negociar(estado, 0);
       if (operaciones.length === 0) continue;
       propuestas++;
@@ -140,7 +144,7 @@ describe('el bot con aliados', () => {
   });
 
   it('refuerza donde puede atacar y no junto a su aliado', () => {
-    // Desde África Austral solo se llega al aliado; desde África Central, a neutrales.
+    // Desde África Austral solo se llega al aliado; desde África Central, a otros.
     const estado = aliar(
       conJugador(
         reparto(4, [

@@ -1,4 +1,5 @@
 import {
+  TERRITORIO_IDS,
   esquemaEstado,
   esquemaEvento,
   esquemaOperacion,
@@ -311,16 +312,22 @@ describe('traicionar', () => {
 });
 
 describe('ataques entre aliados', () => {
-  const ataque = { tipo: 'atacar', origen: 'africa-central', destino: 'egipto-y-libia', tropas: 4 } as const;
-  /** Al tercero se le da Egipto y Libia, pegado a África Central. Cuesta 3 y Magreb, neutral, 8. */
-  const abierto = () => {
-    const estado = nueva(4);
-    return con(estado, {
-      'africa-central': { tropas: 12 },
-      'africa-occidental': { tropas: 9 },
-      'egipto-y-libia': { dueno: idDe(estado, 2), tropas: 2 },
-    });
-  };
+  const ataque = {
+    tipo: 'atacar',
+    origen: 'africa-central',
+    destino: 'egipto-y-libia',
+    tropas: 8,
+  } as const;
+  /** El primero toca al tercero en Egipto y Libia y al segundo en Magreb. Todo cuesta 8. */
+  const abierto = () =>
+    con(
+      reparto(4, [
+        ['africa-central', 'africa-occidental'],
+        ['magreb', 'siberia'],
+        ['egipto-y-libia', 'australia'],
+      ]),
+      { 'africa-central': { tropas: 12 }, 'africa-occidental': { tropas: 12 } },
+    );
 
   it('la alianza los impide hasta que se rompe', () => {
     const libre = abierto();
@@ -336,12 +343,12 @@ describe('ataques entre aliados', () => {
     expect(codigo(operar(estado, 0, romper(estado, 'traicionar')).estado, ataque)).toBeNull();
   });
 
-  it('no afecta a otros rivales ni a los neutrales', () => {
+  it('no afecta a los demás rivales', () => {
     const { estado } = firmar(abierto(), 0, 1);
     expect(codigo(estado, ataque)).toBeNull();
-    expect(
-      codigo(estado, { ...ataque, origen: 'africa-occidental', destino: 'magreb', tropas: 8 }),
-    ).toBeNull();
+    const alAliado = { ...ataque, origen: 'africa-occidental', destino: 'magreb' } as const;
+    expect(codigo(estado, alAliado)).toBe('pactoVigente');
+    expect(codigo(abierto(), alAliado)).toBeNull();
   });
 });
 
@@ -356,11 +363,13 @@ describe('eliminaciones', () => {
     con(reparto(4, duenos), { groenlandia: { tropas: 40 } });
 
   it('termina la alianza del eliminado y conserva las demás', () => {
+    // El resto del mapa, entre los dos últimos: nadie llega a la meta.
+    const resto = TERRITORIO_IDS.filter((t) => t !== 'groenlandia' && t !== 'canada-este');
     let estado = conVecinos([
       ['groenlandia'],
       ['canada-este'],
-      ['argentina-y-chile'],
-      ['australia'],
+      resto.slice(0, 15),
+      resto.slice(15),
     ]);
     ({ estado } = firmar(estado, 1, 2));
     ({ estado } = firmar(estado, 0, 3));

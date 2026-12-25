@@ -1,117 +1,123 @@
 import {
   BALANCE,
-  MAPA,
-  SALIDAS,
-  SALIDAS_POR_JUGADORES,
+  REPARTOS,
   TERRITORIO_IDS,
   esquemaEstado,
+  type EstadoPartida,
 } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
 import { motor } from '../src/index';
-import { crearPartidaEn } from '../src/partida';
-import { con, evento, hacer, idDe, nueva, participantes, terminar, tipos } from './ayudas';
+import { crearPartidaCon } from '../src/partida';
+import { evento, hacer, idDe, nueva, participantes, terminar, tipos } from './ayudas';
+
+const deQuien = (estado: EstadoPartida) =>
+  TERRITORIO_IDS.map((t) => estado.territorios[t].dueno).join();
 
 describe('preparación', () => {
-  it.each([2, 4] as const)('reparte los territorios con %i jugadores', (cuantos) => {
+  it.each([2, 4] as const)('con %i jugadores reparte todo el mapa a partes iguales', (cuantos) => {
     const estado = nueva(cuantos);
     expect(() => esquemaEstado.parse(estado)).not.toThrow();
     expect(estado.jugadores.map((j) => j.asiento)).toEqual([...Array(cuantos).keys()]);
-
-    SALIDAS_POR_JUGADORES[cuantos].forEach((salida, asiento) => {
-      const { id } = estado.jugadores[asiento]!;
-      const propios = TERRITORIO_IDS.filter((t) => estado.territorios[t].dueno === id);
-      expect([...propios].sort()).toEqual([...SALIDAS[salida]].sort());
-      expect(propios.map((t) => estado.territorios[t].tropas)).toEqual([5, 5, 5, 5]);
-    });
-    const neutrales = TERRITORIO_IDS.filter((t) => estado.territorios[t].dueno === null);
-    expect(neutrales).toHaveLength(32 - 4 * cuantos);
-  });
-
-  it('defiende mejor a los neutrales grandes, y a todos un poco más con cuatro jugadores', () => {
-    const dos = nueva(2).territorios;
-    expect(dos['islas-britanicas']).toEqual({
-      id: 'islas-britanicas',
-      dueno: null,
-      tropas: 2,
-      agotadas: 0,
-    });
-    expect(dos.magreb).toMatchObject({ dueno: null, tropas: 3 });
-    expect(dos.siberia).toMatchObject({ dueno: null, tropas: 4 });
-    expect(nueva(4).territorios['islas-britanicas']).toMatchObject({ dueno: null, tropas: 6 });
-  });
-
-  it('deja aplicado el inicio de turno del primero y no el de los demás', () => {
-    const { estado, eventos } = motor.crearPartida({
-      semilla: 3,
-      participantes: participantes(4),
-    });
-    expect(tipos(eventos)).toEqual(['partidaIniciada', 'turnoIniciado']);
-    // 3 + 3 + 2 + 3 de terreno son 2 tropas, y el primero de cuatro sale con 2 más.
-    expect(eventos[1]).toEqual({
-      tipo: 'turnoIniciado',
-      jugadorId: idDe(estado, 0),
-      ronda: 1,
-      tropas: 4,
-      porTerreno: 2,
-      continentes: [],
-    });
-    expect(estado.jugadores.map((j) => j.tropasNuevas)).toEqual([4, 0, 0, 0]);
-  });
-
-  it('iguala las salidas solo en el primer turno', () => {
-    const recibidas = (cuantos: 2 | 4) => {
-      let { estado, eventos } = motor.crearPartida({
-        semilla: 3,
-        participantes: participantes(cuantos),
-      });
-      return Array.from({ length: cuantos * 2 }, () => {
-        const tropas = evento(eventos, 'turnoIniciado')!.tropas;
-        ({ estado, eventos } = terminar(estado));
-        return tropas;
-      });
-    };
-    expect(recibidas(2)).toEqual([3, 4, 2, 2]);
-    expect(recibidas(4)).toEqual([4, 5, 5, 5, 2, 1, 2, 2]);
-  });
-
-  it.each([2, 4] as const)('con %i, todos pueden conquistar algo en su primer turno', (cuantos) => {
-    let { estado } = motor.crearPartida({ semilla: 3, participantes: participantes(cuantos) });
-    for (let i = 0; i < cuantos; i++) {
-      const { jugadorId } = estado.turno;
-      const { tropasNuevas } = estado.jugadores.find((j) => j.id === jugadorId)!;
-      const posibles = TERRITORIO_IDS.filter((id) => estado.territorios[id].dueno === jugadorId)
-        .flatMap((origen) => motor.opcionesTerritorio(estado, jugadorId, origen).atacar.destinos)
-        .filter(({ coste }) => coste <= BALANCE.inicio.propio - 1 + tropasNuevas);
-      expect(posibles.length).toBeGreaterThan(0);
-      ({ estado } = terminar(estado));
-    }
-  });
-
-  it.each([2, 4] as const)('con %i, nadie pierde un territorio antes de jugar', (cuantos) => {
-    for (let semilla = 0; semilla < 60; semilla++) {
-      let { estado } = motor.crearPartida({ semilla, participantes: participantes(cuantos) });
-      const hanJugado = new Set<string>();
-      while (hanJugado.size < cuantos) {
-        const { jugadorId } = estado.turno;
-        hanJugado.add(jugadorId);
-        const accion = motor.elegirAccionBot(motor.vistaPara(estado, jugadorId), semilla);
-        const r = hacer(estado, accion);
-        for (const e of r.eventos)
-          if (e.tipo === 'conquista' && e.defensor) expect(hanJugado).toContain(e.defensor);
-        estado = r.estado;
+    const { zonas } = REPARTOS[cuantos][estado.reparto]!;
+    for (const { id } of estado.jugadores) {
+      const suyos = TERRITORIO_IDS.filter((t) => estado.territorios[t].dueno === id);
+      expect(suyos).toHaveLength(32 / cuantos);
+      expect(new Set(suyos.map((t) => zonas[TERRITORIO_IDS.indexOf(t)])).size).toBe(1);
+      for (const t of suyos) {
+        expect(estado.territorios[t].tropas).toBe(BALANCE.inicio.tropas[cuantos]);
       }
     }
   });
 
-  it('puede intercambiar las salidas sin cambiar los asientos ni sus tropas', () => {
-    const opciones = { semilla: 3, participantes: participantes(2) };
-    const normal = motor.crearPartida(opciones).estado;
-    const inversa = crearPartidaEn(['asia', 'africa'], opciones).estado;
-    expect(crearPartidaEn(['africa', 'asia'], opciones).estado).toEqual(normal);
-    expect(inversa.jugadores.map((j) => j.id)).toEqual(normal.jugadores.map((j) => j.id));
-    expect(inversa.territorios.china.dueno).toBe(normal.territorios['africa-austral'].dueno);
-    expect(inversa.territorios['africa-austral'].dueno).toBe(normal.territorios.china.dueno);
+  it('deja aplicado el inicio de turno del primero y no el de los demás', () => {
+    const { estado, eventos } = motor.crearPartida({ semilla: 3, participantes: participantes(4) });
+    expect(tipos(eventos)).toEqual(['partidaIniciada', 'turnoIniciado']);
+    const [primero] = estado.jugadores;
+    const inicio = evento(eventos, 'turnoIniciado')!;
+    expect(inicio).toMatchObject({ jugadorId: primero!.id, ronda: 1, continentes: [] });
+    expect(inicio.tropas).toBe(
+      inicio.porTerritorios + primero!.salida.turno + primero!.salida.zona,
+    );
+    expect(estado.jugadores.map((j) => j.tropasNuevas)).toEqual([inicio.tropas, 0, 0, 0]);
   });
+
+  it.each([2, 4] as const)(
+    'con %i, las tropas de salida son las de su puesto y su zona, solo en el primer turno',
+    (cuantos) => {
+      let { estado, eventos } = motor.crearPartida({
+        semilla: 3,
+        participantes: participantes(cuantos),
+      });
+      const { zonas, extra } = REPARTOS[cuantos][estado.reparto]!;
+      for (const j of estado.jugadores) {
+        const suyo = TERRITORIO_IDS.findIndex((t) => estado.territorios[t].dueno === j.id);
+        expect(j.salida).toEqual({
+          turno: BALANCE.inicio.extraPrimerTurno[cuantos][j.asiento],
+          zona: extra[Number(zonas[suyo])],
+        });
+      }
+      for (let i = 0; i < cuantos * 2; i++) {
+        const { tropas, porTerritorios } = evento(eventos, 'turnoIniciado')!;
+        const { salida } = estado.jugadores[i % cuantos]!;
+        expect(tropas - porTerritorios).toBe(i < cuantos ? salida.turno + salida.zona : 0);
+        ({ estado, eventos } = terminar(estado));
+      }
+    },
+  );
+
+  it.each([2, 4] as const)('con %i, nadie pierde un territorio en la primera ronda', (cuantos) => {
+    for (let semilla = 0; semilla < 40; semilla++) {
+      let estado = nueva(cuantos, semilla);
+      const inicial = deQuien(estado);
+      while (estado.ronda === 1) {
+        const vista = motor.vistaPara(estado, estado.turno.jugadorId);
+        estado = hacer(estado, motor.elegirAccionBot(vista, semilla)).estado;
+      }
+      expect(deQuien(estado)).toBe(inicial);
+    }
+  });
+
+  it('la misma semilla da el mismo reparto, y cambia de una partida a otra', () => {
+    expect(nueva(4, 5)).toEqual(nueva(4, 5));
+    const mapas = Array.from({ length: 60 }, (_, semilla) => deQuien(nueva(4, semilla)));
+    expect(new Set(mapas).size).toBeGreaterThan(50);
+  });
+
+  it.each([2, 4] as const)('con %i, no repite el reparto de la partida anterior', (cuantos) => {
+    const crear = (semilla: number, repartoAnterior?: number) =>
+      motor.crearPartida({ semilla, participantes: participantes(cuantos), repartoAnterior }).estado
+        .reparto;
+    for (let semilla = 0; semilla < 200; semilla++) {
+      const anterior = crear(semilla);
+      expect(crear(semilla, anterior)).not.toBe(anterior);
+    }
+  });
+
+  it('sortea quién recibe cada zona aparte del turno', () => {
+    const zonas = new Set<string>();
+    for (let semilla = 0; semilla < 80; semilla++) {
+      const { estado } = crearPartidaCon(0, { semilla, participantes: participantes(4) });
+      const alaska = estado.territorios['alaska-y-canada-oeste'].dueno;
+      zonas.add(`${estado.jugadores.findIndex((j) => j.id === alaska)}`);
+    }
+    expect(zonas.size).toBe(4);
+  });
+
+  it('los bots terminan la partida desde cualquier reparto', () => {
+    for (const cuantos of [2, 4] as const) {
+      REPARTOS[cuantos].forEach((_, reparto) => {
+        let { estado } = crearPartidaCon(reparto, {
+          semilla: reparto,
+          participantes: participantes(cuantos),
+        });
+        while (estado.fase === 'enCurso') {
+          const vista = motor.vistaPara(estado, estado.turno.jugadorId);
+          estado = hacer(estado, motor.elegirAccionBot(vista, reparto)).estado;
+        }
+        expect(estado.ronda).toBeGreaterThan(2);
+      });
+    }
+  }, 60_000);
 
   it('sortea los asientos con la semilla', () => {
     const primeros = new Set(
@@ -147,19 +153,9 @@ describe('determinismo', () => {
   });
 
   it('se puede continuar desde un estado guardado como JSON', () => {
-    const estado = con(nueva(4), { 'africa-occidental': { tropas: 9 } });
-    const accion = {
-      tipo: 'atacar',
-      origen: 'africa-occidental',
-      destino: 'magreb',
-      tropas: 8,
-    } as const;
+    const estado = nueva(4);
+    const [propio] = TERRITORIO_IDS.filter((t) => estado.territorios[t].dueno === idDe(estado, 0));
+    const accion = { tipo: 'reforzar', territorio: propio!, tropas: 2 } as const;
     expect(hacer(JSON.parse(JSON.stringify(estado)), accion)).toEqual(hacer(estado, accion));
   });
-});
-
-it('usa las constantes de balance, sin duplicarlas', () => {
-  const { territorios } = nueva(4);
-  expect(territorios.china.tropas).toBe(BALANCE.inicio.propio);
-  expect(territorios.siberia.tropas).toBe(MAPA.siberia.terreno + BALANCE.inicio.extraNeutral[4]);
 });

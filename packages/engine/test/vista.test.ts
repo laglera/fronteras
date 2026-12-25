@@ -16,7 +16,7 @@ describe('vista', () => {
     for (const { id } of estado.jugadores) {
       const vista = motor.vistaPara(estado, id);
       expect(esquemaVista.parse(vista)).toEqual(vista);
-      for (const clave of ['semilla', 'siguienteId']) expect(vista).not.toHaveProperty(clave);
+      for (const clave of ['semilla', 'siguienteId', 'reparto']) expect(vista).not.toHaveProperty(clave);
     }
   });
 
@@ -28,7 +28,7 @@ describe('vista', () => {
   });
 
   it('calcula los totales, y las tropas por turno coinciden con las que recibe', () => {
-    // Siberia y Australia son grandes; Indonesia y Filipinas, mediano. Oceanía entera da 1 más.
+    // Siberia y Australia dan 2; Indonesia y Filipinas, 1. Oceanía entera, 2 más.
     const estado = reparto(4, [
       ['groenlandia'],
       ['siberia', 'australia', 'indonesia-y-filipinas'],
@@ -38,16 +38,12 @@ describe('vista', () => {
     expect(vista.jugadores[1]).toMatchObject({
       numTerritorios: 3,
       numTropas: 15,
-      tropasPorTurno: 3,
+      tropasPorTurno: 7,
       continentes: ['oceania'],
     });
-    // En la segunda ronda ya no hay tropas de salida.
-    let siguiente = terminar(estado);
-    while (siguiente.estado.ronda === 1) siguiente = terminar(siguiente.estado);
-    siguiente = terminar(siguiente.estado);
-    expect(evento(siguiente.eventos, 'turnoIniciado')).toMatchObject({
+    expect(evento(terminar(estado).eventos, 'turnoIniciado')).toMatchObject({
       jugadorId: idDe(estado, 1),
-      tropas: 3,
+      tropas: 7,
     });
   });
 });

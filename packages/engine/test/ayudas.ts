@@ -45,14 +45,19 @@ export function conJugador(
   return copia;
 }
 
+/** Dueño de lo que no se reparte cuando todos los asientos tienen algo. No juega. */
+const RELLENO: JugadorId = 'j9';
+
 /**
- * Mapa neutral salvo los territorios de cada asiento, con 5 tropas en todos y ninguna nueva.
- * Los asientos que no se indican están eliminados.
+ * Ronda 2 con los territorios indicados en cada asiento, 5 tropas en todo el mapa y ninguna nueva.
+ * Los asientos que no se indican están eliminados, y el resto del mapa es de alguien que no juega:
+ * así cada prueba solo tiene los rivales que le interesan.
  */
 export function reparto(cuantos: number, duenos: TerritorioId[][]): EstadoPartida {
-  const estado = nueva(cuantos);
+  const estado = { ...nueva(cuantos), ronda: 2 };
+  const relleno = duenos[cuantos - 1] ? RELLENO : idDe(estado, cuantos - 1);
   for (const id of TERRITORIO_IDS) {
-    Object.assign(estado.territorios[id], { dueno: null, tropas: 5, agotadas: 0 });
+    Object.assign(estado.territorios[id], { dueno: relleno, tropas: 5, agotadas: 0 });
   }
   estado.jugadores.forEach((jugador, asiento) => {
     const ids = duenos[asiento] ?? [];
