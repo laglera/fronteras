@@ -9,6 +9,7 @@ export const CODIGOS_MOTOR = [
   'territorioAjeno',
   'territorioPropio',
   'noSonVecinos',
+  'rondaSinAtaques',
   'tropasInsuficientes',
   'cantidadInvalida',
   'sinTropasNuevas',

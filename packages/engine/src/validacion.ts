@@ -73,7 +73,7 @@ function errorDeTropas(tablero: Tablero, origen: TerritorioId, tropas: number): 
   const motivo =
     territorio.agotadas > 0 && territorio.tropas > guarnicion
       ? 'Las que ya se han movido o han atacado descansan hasta tu próximo turno.'
-      : `Allí debe quedarse siempre al menos ${guarnicion}.`;
+      : `En cada territorio se quedan siempre ${cuantasTropas(guarnicion)}.`;
   return error(
     'tropasInsuficientes',
     disponibles === 0
@@ -104,6 +104,13 @@ function errorDeMover(
   );
 }
 
+/** En las primeras rondas nadie ataca. */
+export function errorDeRonda({ ronda }: Tablero): ErrorMotor | null {
+  return ronda <= BALANCE.partida.rondasSinAtaques
+    ? error('rondaSinAtaques', 'En la primera ronda no se puede atacar.')
+    : null;
+}
+
 function errorDeAtacar(
   tablero: Tablero,
   jugadorId: JugadorId,
@@ -120,7 +127,7 @@ function errorDeAtacar(
   if (dueno === jugadorId) {
     return error('territorioPropio', `${nombre(destino)} ya es tuyo.`);
   }
-  const bloqueo = bloqueoPorPacto(tablero, jugadorId, dueno);
+  const bloqueo = errorDeRonda(tablero) ?? bloqueoPorPacto(tablero, jugadorId, dueno);
   if (bloqueo) return bloqueo;
   const necesarias = coste(tablero, destino);
   if (tropas < necesarias) {
@@ -187,7 +194,7 @@ export function opcionesTerritorio(
     general ??
     (ajenos.length === 0
       ? error('noSonVecinos', `${nombre(territorio)} no tiene al lado a quién atacar.`)
-      : errorDeTropas(tablero, territorio, 1));
+      : (errorDeRonda(tablero) ?? errorDeTropas(tablero, territorio, 1)));
 
   return {
     reforzar: {

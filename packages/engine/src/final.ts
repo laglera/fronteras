@@ -1,10 +1,10 @@
 import {
-  BALANCE,
   type EstadoPartida,
   type Evento,
   type JugadorId,
   type Resultado,
   type Tablero,
+  territoriosParaGanar,
 } from '@fronteras/shared';
 import { disolverPactos } from './pactos';
 import { recuento, territoriosDe } from './tablero';
@@ -55,9 +55,8 @@ export function comprobarFinal(tablero: EstadoPartida, eventos: Evento[]): void 
   if (hayEliminados) disolverPactos(tablero, eventos);
 
   const activos = tablero.jugadores.filter((j) => !j.eliminado);
-  const dominante = activos.find(
-    (j) => territoriosDe(tablero, j.id).length >= BALANCE.partida.territoriosParaGanar,
-  );
+  const meta = territoriosParaGanar(tablero.jugadores.length);
+  const dominante = activos.find((j) => territoriosDe(tablero, j.id).length >= meta);
   const [primero] = activos;
   if (dominante) ganaAlInstante(tablero, dominante.id, 'dominio', eventos);
   else if (activos.length === 1 && primero) {

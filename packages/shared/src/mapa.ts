@@ -8,60 +8,57 @@ export const CONTINENTE_IDS = [
 ] as const;
 export type ContinenteId = (typeof CONTINENTE_IDS)[number];
 
-/** Extensión de un territorio: 3 grande, 2 mediano y 1 pequeño. */
-export type Terreno = 1 | 2 | 3;
+/** Grande, con más de 5 millones de km²; pequeño, los demás. */
+export type Tamano = 'grande' | 'pequeno';
 
 interface DatosTerritorio {
   readonly nombre: string;
   readonly continente: ContinenteId;
-  /**
-   * Según su superficie real: grande con más de 5 millones de km² y pequeño con menos de 2. No
-   * cambia nunca. Cuanto más terreno suma un jugador, más tropas recibe cada turno.
-   */
-  readonly terreno: Terreno;
+  /** Según su superficie real: no cambia nunca. Decide las tropas que da cada turno. */
+  readonly tamano: Tamano;
 }
 
 const TERRITORIOS = {
   'alaska-y-canada-oeste': {
     nombre: 'Alaska y Canadá Oeste',
     continente: 'norteamerica',
-    terreno: 3,
+    tamano: 'grande',
   },
-  'canada-este': { nombre: 'Canadá Este', continente: 'norteamerica', terreno: 3 },
-  groenlandia: { nombre: 'Groenlandia', continente: 'norteamerica', terreno: 2 },
-  'ee-uu-oeste': { nombre: 'EE. UU. Oeste', continente: 'norteamerica', terreno: 2 },
-  'ee-uu-este': { nombre: 'EE. UU. Este', continente: 'norteamerica', terreno: 2 },
+  'canada-este': { nombre: 'Canadá Este', continente: 'norteamerica', tamano: 'grande' },
+  groenlandia: { nombre: 'Groenlandia', continente: 'norteamerica', tamano: 'pequeno' },
+  'ee-uu-oeste': { nombre: 'EE. UU. Oeste', continente: 'norteamerica', tamano: 'pequeno' },
+  'ee-uu-este': { nombre: 'EE. UU. Este', continente: 'norteamerica', tamano: 'pequeno' },
   'mexico-y-centroamerica': {
     nombre: 'México y Centroamérica',
     continente: 'norteamerica',
-    terreno: 2,
+    tamano: 'pequeno',
   },
-  'colombia-y-venezuela': { nombre: 'Colombia y Venezuela', continente: 'sudamerica', terreno: 2 },
-  'peru-y-bolivia': { nombre: 'Perú y Bolivia', continente: 'sudamerica', terreno: 2 },
-  brasil: { nombre: 'Brasil', continente: 'sudamerica', terreno: 3 },
-  'argentina-y-chile': { nombre: 'Argentina y Chile', continente: 'sudamerica', terreno: 2 },
-  'islas-britanicas': { nombre: 'Islas Británicas', continente: 'europa', terreno: 1 },
-  'espana-y-francia': { nombre: 'España y Francia', continente: 'europa', terreno: 1 },
-  'europa-central': { nombre: 'Europa Central', continente: 'europa', terreno: 1 },
-  'paises-nordicos': { nombre: 'Países Nórdicos', continente: 'europa', terreno: 1 },
-  'ucrania-y-balcanes': { nombre: 'Ucrania y Balcanes', continente: 'europa', terreno: 1 },
-  rusia: { nombre: 'Rusia', continente: 'europa', terreno: 2 },
-  magreb: { nombre: 'Magreb', continente: 'africa', terreno: 2 },
-  'egipto-y-libia': { nombre: 'Egipto y Libia', continente: 'africa', terreno: 2 },
-  'africa-occidental': { nombre: 'África Occidental', continente: 'africa', terreno: 3 },
-  'africa-central': { nombre: 'África Central', continente: 'africa', terreno: 3 },
-  'africa-oriental': { nombre: 'África Oriental', continente: 'africa', terreno: 2 },
-  'africa-austral': { nombre: 'África Austral', continente: 'africa', terreno: 3 },
-  siberia: { nombre: 'Siberia', continente: 'asia', terreno: 3 },
-  'lejano-oriente': { nombre: 'Lejano Oriente', continente: 'asia', terreno: 3 },
-  'asia-central': { nombre: 'Asia Central', continente: 'asia', terreno: 2 },
-  'oriente-medio': { nombre: 'Oriente Medio', continente: 'asia', terreno: 3 },
-  india: { nombre: 'India', continente: 'asia', terreno: 2 },
-  china: { nombre: 'China', continente: 'asia', terreno: 3 },
-  'japon-y-corea': { nombre: 'Japón y Corea', continente: 'asia', terreno: 1 },
-  indochina: { nombre: 'Indochina', continente: 'asia', terreno: 1 },
-  'indonesia-y-filipinas': { nombre: 'Indonesia y Filipinas', continente: 'oceania', terreno: 2 },
-  australia: { nombre: 'Australia', continente: 'oceania', terreno: 3 },
+  'colombia-y-venezuela': { nombre: 'Colombia y Venezuela', continente: 'sudamerica', tamano: 'pequeno' },
+  'peru-y-bolivia': { nombre: 'Perú y Bolivia', continente: 'sudamerica', tamano: 'pequeno' },
+  brasil: { nombre: 'Brasil', continente: 'sudamerica', tamano: 'grande' },
+  'argentina-y-chile': { nombre: 'Argentina y Chile', continente: 'sudamerica', tamano: 'pequeno' },
+  'islas-britanicas': { nombre: 'Islas Británicas', continente: 'europa', tamano: 'pequeno' },
+  'espana-y-francia': { nombre: 'España y Francia', continente: 'europa', tamano: 'pequeno' },
+  'europa-central': { nombre: 'Europa Central', continente: 'europa', tamano: 'pequeno' },
+  'paises-nordicos': { nombre: 'Países Nórdicos', continente: 'europa', tamano: 'pequeno' },
+  'ucrania-y-balcanes': { nombre: 'Ucrania y Balcanes', continente: 'europa', tamano: 'pequeno' },
+  rusia: { nombre: 'Rusia', continente: 'europa', tamano: 'pequeno' },
+  magreb: { nombre: 'Magreb', continente: 'africa', tamano: 'pequeno' },
+  'egipto-y-libia': { nombre: 'Egipto y Libia', continente: 'africa', tamano: 'pequeno' },
+  'africa-occidental': { nombre: 'África Occidental', continente: 'africa', tamano: 'grande' },
+  'africa-central': { nombre: 'África Central', continente: 'africa', tamano: 'grande' },
+  'africa-oriental': { nombre: 'África Oriental', continente: 'africa', tamano: 'pequeno' },
+  'africa-austral': { nombre: 'África Austral', continente: 'africa', tamano: 'grande' },
+  siberia: { nombre: 'Siberia', continente: 'asia', tamano: 'grande' },
+  'lejano-oriente': { nombre: 'Lejano Oriente', continente: 'asia', tamano: 'grande' },
+  'asia-central': { nombre: 'Asia Central', continente: 'asia', tamano: 'pequeno' },
+  'oriente-medio': { nombre: 'Oriente Medio', continente: 'asia', tamano: 'grande' },
+  india: { nombre: 'India', continente: 'asia', tamano: 'pequeno' },
+  china: { nombre: 'China', continente: 'asia', tamano: 'grande' },
+  'japon-y-corea': { nombre: 'Japón y Corea', continente: 'asia', tamano: 'pequeno' },
+  indochina: { nombre: 'Indochina', continente: 'asia', tamano: 'pequeno' },
+  'indonesia-y-filipinas': { nombre: 'Indonesia y Filipinas', continente: 'oceania', tamano: 'pequeno' },
+  australia: { nombre: 'Australia', continente: 'oceania', tamano: 'grande' },
 } as const satisfies Record<string, DatosTerritorio>;
 
 export type TerritorioId = keyof typeof TERRITORIOS;
@@ -166,6 +163,9 @@ export const RUTAS_MARITIMAS: readonly Conexion[] = [
   ['brasil', 'africa-occidental'],
   ['africa-austral', 'indonesia-y-filipinas'],
   ['indonesia-y-filipinas', 'australia'],
+  // Estas dos cruzan el Pacífico: salen por un borde del mapa y entran por el otro.
+  ['alaska-y-canada-oeste', 'lejano-oriente'],
+  ['australia', 'argentina-y-chile'],
 ];
 
 /** Todas las conexiones, cada una una sola vez. Valen en los dos sentidos. */
@@ -181,30 +181,3 @@ export const VECINOS = Object.fromEntries(
 export function sonVecinos(a: TerritorioId, b: TerritorioId): boolean {
   return VECINOS[a].includes(b);
 }
-
-/**
- * Los cuatro territorios con los que empieza cada jugador. Están seguidos y ninguno toca a los de
- * otro, tampoco por mar: como lo recién conquistado no puede atacar, nadie pierde un territorio
- * antes de jugar.
- */
-export const SALIDAS = {
-  europa: ['espana-y-francia', 'europa-central', 'paises-nordicos', 'rusia'],
-  america: [
-    'alaska-y-canada-oeste',
-    'ee-uu-oeste',
-    'mexico-y-centroamerica',
-    'colombia-y-venezuela',
-  ],
-  asia: ['lejano-oriente', 'china', 'japon-y-corea', 'indochina'],
-  africa: ['africa-occidental', 'africa-central', 'africa-oriental', 'africa-austral'],
-} as const satisfies Record<string, readonly TerritorioId[]>;
-export type SalidaId = keyof typeof SALIDAS;
-
-/**
- * Salida de cada asiento, por número de jugadores. El asiento 0 juega primero. No hay partidas de
- * 3: un bot ocupa el cuarto puesto, porque con una salida vacía su vecino ganaría casi siempre.
- */
-export const SALIDAS_POR_JUGADORES = {
-  2: ['africa', 'asia'],
-  4: ['africa', 'europa', 'america', 'asia'],
-} as const satisfies Record<2 | 4, readonly SalidaId[]>;

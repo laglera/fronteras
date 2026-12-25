@@ -2,7 +2,6 @@ import {
   BALANCE,
   CONTINENTES,
   CONTINENTE_IDS,
-  MAPA,
   TERRITORIO_IDS,
   type ContinenteId,
   type EstadoPartida,
@@ -11,9 +10,10 @@ import {
   type Tablero,
   type Territorio,
   type TerritorioId,
+  tropasQueDa,
 } from '@fronteras/shared';
 
-/** Tropas que pueden mover o atacar: ni agotadas ni la que se queda siempre. */
+/** Tropas que pueden mover o atacar: ni agotadas ni las que se quedan siempre. */
 export function tropasDisponibles({ tropas, agotadas }: Territorio): number {
   return Math.max(0, Math.min(tropas - agotadas, tropas - BALANCE.partida.guarnicion));
 }
@@ -46,26 +46,25 @@ export const faltanPara = (tablero: Tablero, id: JugadorId, continente: Continen
 export interface Recuento {
   territorios: number;
   tropas: number;
-  /** Las que recibe al empezar cada turno, y de ellas las que da el terreno. */
+  /** Las que recibe al empezar cada turno, y de ellas las que dan los territorios. */
   tropasPorTurno: number;
-  tropasPorTerreno: number;
+  tropasPorTerritorios: number;
   /** Los que tiene enteros. */
   continentes: ContinenteId[];
 }
 
 export function recuento(tablero: Tablero, id: JugadorId): Recuento {
   const propios = territoriosDe(tablero, id);
-  const terreno = propios.reduce((suma, t) => suma + MAPA[t.id].terreno, 0);
-  const tropasPorTerreno = Math.floor(terreno / BALANCE.turno.terrenoPorTropa);
+  const tropasPorTerritorios = propios.reduce((suma, t) => suma + tropasQueDa(t.id), 0);
   const continentes = CONTINENTE_IDS.filter((c) => faltanPara(tablero, id, c).length === 0);
   return {
     territorios: propios.length,
     tropas: propios.reduce((suma, t) => suma + t.tropas, 0),
     tropasPorTurno: continentes.reduce(
       (suma, c) => suma + BALANCE.continentes[c],
-      tropasPorTerreno,
+      tropasPorTerritorios,
     ),
-    tropasPorTerreno,
+    tropasPorTerritorios,
     continentes,
   };
 }
@@ -75,7 +74,7 @@ export function clonarTablero(tablero: Tablero): Tablero {
     fase: tablero.fase,
     ronda: tablero.ronda,
     turno: { ...tablero.turno },
-    jugadores: tablero.jugadores.map((j) => ({ ...j })),
+    jugadores: tablero.jugadores.map((j) => ({ ...j, salida: { ...j.salida } })),
     territorios: Object.fromEntries(
       TERRITORIO_IDS.map((id) => [id, { ...tablero.territorios[id] }]),
     ) as Tablero['territorios'],
@@ -89,6 +88,7 @@ export function clonarEstado(estado: EstadoPartida): EstadoPartida {
   return {
     ...clonarTablero(estado),
     semilla: estado.semilla,
+    reparto: estado.reparto,
     propuestas: estado.propuestas.map((p) => ({ ...p })),
     siguienteId: estado.siguienteId,
   };

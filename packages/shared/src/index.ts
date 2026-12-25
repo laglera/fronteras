@@ -7,3 +7,4 @@ export * from './mapa';
 export * from './motor';
 export * from './nombre';
 export * from './protocolo';
+export * from './repartos';

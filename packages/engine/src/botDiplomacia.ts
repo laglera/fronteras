@@ -74,8 +74,8 @@ function proponer(vista: VistaBot): OperacionDiplomatica | null {
       (rival) =>
         duenos.includes(rival.id) &&
         !socios.includes(rival.id) &&
-        // Tras el pacto debe quedarle alguien, aunque sea neutral, a quien atacar.
-        duenos.some((d) => d !== rival.id && (d === null || !socios.includes(d))) &&
+        // Tras el pacto debe quedarle alguien a quien atacar.
+        duenos.some((d) => d !== rival.id && !socios.includes(d)) &&
         leInteresa(yo, rival) &&
         leInteresa(rival, yo) &&
         comprobarDiplomacia(vista, { tipo: 'proponer', para: rival.id }) === null,

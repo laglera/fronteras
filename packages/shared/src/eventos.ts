@@ -27,9 +27,9 @@ export const esquemaEvento = z.discriminatedUnion('tipo', [
     tipo: z.literal('turnoIniciado'),
     jugadorId,
     ronda: z.number().int().min(1),
-    /** Todas las que recibe. Lo que no dan el terreno ni los continentes es la ventaja de salida. */
+    /** Todas las que recibe. En la ronda 1 incluye las de `Jugador.salida`. */
     tropas: natural,
-    porTerreno: natural,
+    porTerritorios: natural,
     /** Los que tiene enteros, cada uno con sus tropas de más. */
     continentes: z.array(esquemaContinenteId),
   }),
@@ -52,8 +52,7 @@ export const esquemaEvento = z.discriminatedUnion('tipo', [
   z.strictObject({
     tipo: z.literal('conquista'),
     jugadorId,
-    /** null = territorio neutral */
-    defensor: jugadorId.nullable(),
+    defensor: jugadorId,
     origen: territorio,
     destino: territorio,
     enviadas: natural,

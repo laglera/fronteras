@@ -28,9 +28,8 @@ const pactoDe = (tablero: Tablero, id: JugadorId) =>
 export function bloqueoPorPacto(
   tablero: Tablero,
   atacante: JugadorId,
-  defensor: JugadorId | null,
+  defensor: JugadorId,
 ): ErrorMotor | null {
-  if (defensor === null) return null;
   const pacto = pactoDe(tablero, atacante);
   if (!pacto || !participa(pacto, defensor)) return null;
   const { apodo } = jugadorDe(tablero, defensor);

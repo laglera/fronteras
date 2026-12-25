@@ -51,26 +51,22 @@ export function reforzarSobrantes(tablero: Tablero, jugadorId: JugadorId, evento
 }
 
 /** Empieza el turno de `tablero.turno.jugadorId`: descansan sus tropas y recibe las nuevas. */
-export function iniciarTurno(tablero: EstadoPartida, eventos: Evento[], extra = 0): void {
+export function iniciarTurno(tablero: EstadoPartida, eventos: Evento[]): void {
   const { jugadorId } = tablero.turno;
   for (const territorio of territoriosDe(tablero, jugadorId)) territorio.agotadas = 0;
-  const { tropasPorTurno, tropasPorTerreno, continentes } = recuento(tablero, jugadorId);
+  const jugador = jugadorDe(tablero, jugadorId);
+  const { tropasPorTurno, tropasPorTerritorios, continentes } = recuento(tablero, jugadorId);
+  const extra = tablero.ronda === 1 ? jugador.salida.turno + jugador.salida.zona : 0;
   const tropas = tropasPorTurno + extra;
-  jugadorDe(tablero, jugadorId).tropasNuevas = tropas;
+  jugador.tropasNuevas = tropas;
   eventos.push({
     tipo: 'turnoIniciado',
     jugadorId,
     ronda: tablero.ronda,
     tropas,
-    porTerreno: tropasPorTerreno,
+    porTerritorios: tropasPorTerritorios,
     continentes,
   });
-}
-
-/** Tropas de más que recibe un asiento en la primera ronda. */
-export function extraPrimerTurno(tablero: Tablero, asiento: number): number {
-  const porAsiento = BALANCE.inicio.extraPrimerTurno[tablero.jugadores.length === 2 ? 2 : 4];
-  return porAsiento[asiento] ?? 0;
 }
 
 /** Pasa al siguiente jugador que siga en la partida, o la cierra tras la última ronda. */
@@ -90,6 +86,5 @@ export function avanzarTurno(tablero: EstadoPartida, eventos: Evento[]): void {
   if (!siguiente) throw new Error('No queda ningún jugador en la partida.');
 
   tablero.turno = { jugadorId: siguiente.id, numero: tablero.turno.numero + 1 };
-  const extra = tablero.ronda === 1 ? extraPrimerTurno(tablero, siguiente.asiento) : 0;
-  iniciarTurno(tablero, eventos, extra);
+  iniciarTurno(tablero, eventos);
 }

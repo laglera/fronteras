@@ -25,8 +25,8 @@ const esquemaIdCorto = z.string().min(1).max(32);
 
 export const esquemaTerritorio = z.strictObject({
   id: esquemaTerritorioId,
-  /** null = neutral */
-  dueno: esquemaJugadorId.nullable(),
+  /** Todo el mapa tiene dueño, de principio a fin. */
+  dueno: esquemaJugadorId,
   /** Total de tropas, agotadas incluidas. */
   tropas: natural,
   /** Cuántas de `tropas` no pueden mover ni atacar en este turno. */
@@ -39,8 +39,10 @@ export const esquemaJugador = z.strictObject({
   apodo: z.string(),
   /** Bot desde el principio. Las sustituciones por ausencia van en el mensaje `sala`. */
   esBot: z.boolean(),
-  /** Orden de turno, desde 0. También decide salida, color y símbolo. */
+  /** Orden de turno, desde 0. También decide color y símbolo. */
   asiento: natural.max(3),
+  /** Tropas de más que recibe en su primer turno: por el puesto en el que juega y por su zona. */
+  salida: z.strictObject({ turno: natural, zona: natural }),
   /** Tropas recibidas al empezar el turno que aún no ha usado para reforzar. */
   tropasNuevas: natural,
   eliminado: z.boolean(),
@@ -108,6 +110,8 @@ export type Tablero = z.infer<typeof esquemaTablero>;
 export const esquemaEstado = z.strictObject({
   ...camposTablero,
   semilla: natural,
+  /** Posición en `REPARTOS`, para no repetirlo en la siguiente partida de la sala. */
+  reparto: natural,
   propuestas: z.array(esquemaPropuesta),
   /** Contador para crear identificadores de pactos y propuestas. */
   siguienteId: natural,

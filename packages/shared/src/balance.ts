@@ -1,45 +1,48 @@
+import { MAPA, type TerritorioId } from './mapa';
+
 /**
- * Todos los números de las reglas. Ninguna regla debe llevar un número escrito a mano. El terreno
- * de cada territorio está en `mapa.ts`.
+ * Todos los números de las reglas. Ninguna regla debe llevar un número escrito a mano. El tamaño
+ * de cada territorio está en `mapa.ts`, y los repartos del principio, en `repartos.ts`.
  */
 export const BALANCE = {
   partida: {
     minJugadores: 2,
     maxJugadores: 4,
     rondas: 10,
-    territoriosParaGanar: 15,
+    /** En las primeras no se puede atacar: nadie pierde territorios antes de su primer turno. */
+    rondasSinAtaques: 1,
+    /** Según cuántos empiezan la partida. */
+    territoriosParaGanar: { 2: 24, 4: 18 },
     /** Tropas que se quedan siempre en cada territorio propio, también en el recién conquistado. */
-    guarnicion: 1,
+    guarnicion: 3,
   },
 
   turno: {
     duracionMs: 90_000,
     /** Turnos seguidos sin actuar tras los que juega un bot por la persona. */
     turnosAusenteHastaBot: 2,
-    /** Al empezar el turno se recibe 1 tropa por cada tantos puntos de terreno propio. */
-    terrenoPorTropa: 4,
+    /** Las que da cada territorio propio al empezar el turno. */
+    tropasPorTamano: { grande: 2, pequeno: 1 },
   },
 
   /** Tropas de más al empezar el turno por tener el continente entero. */
   continentes: {
     norteamerica: 2,
     sudamerica: 2,
-    europa: 5,
-    africa: 2,
-    asia: 5,
-    oceania: 1,
+    europa: 2,
+    africa: 3,
+    asia: 3,
+    oceania: 2,
   },
 
   inicio: {
-    /** Tropas de cada territorio propio al empezar. */
-    propio: 5,
-    /** Las de cada neutral = su terreno + este extra, que depende de cuántos juegan. */
-    extraNeutral: { 2: 1, 4: 5 },
+    /** Tropas de cada territorio al empezar, según cuántos juegan. */
+    tropas: { 2: 5, 4: 3 },
     /**
-     * Tropas de más en el primer turno, por asiento. Igualan las opciones de todos y bastan para que
-     * cualquiera pueda conquistar algo.
+     * Tropas de más en el primer turno, por asiento: igualan la ventaja de atacar antes. Las que
+     * igualan las zonas están en `repartos.ts`.
      */
-    extraPrimerTurno: { 2: [1, 2], 4: [2, 4, 3, 3] },
+    extraPrimerTurno: { 2: [0, 17], 4: [0, 4, 7, 9] },
   },
 
   pactos: {
@@ -73,3 +76,13 @@ export const LIMITES = {
 export function plazasNecesarias(participantes: number): 2 | 4 {
   return participantes === 2 ? 2 : 4;
 }
+
+/** Clave de los números que dependen de cuántos empezaron la partida. */
+export const segunJugadores = (cuantos: number): 2 | 4 => (cuantos === 2 ? 2 : 4);
+
+export const territoriosParaGanar = (cuantos: number): number =>
+  BALANCE.partida.territoriosParaGanar[segunJugadores(cuantos)];
+
+/** Tropas que da un territorio cada turno a quien lo tiene. */
+export const tropasQueDa = (id: TerritorioId): number =>
+  BALANCE.turno.tropasPorTamano[MAPA[id].tamano];

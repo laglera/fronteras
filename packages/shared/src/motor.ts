@@ -18,8 +18,10 @@ export interface ParticipanteInicial {
 export interface OpcionesPartida {
   /** Entero de 32 bits sin signo. Lo genera el servidor. */
   semilla: number;
-  /** 2 o 4, nunca 3. Los asientos se sortean con la semilla. */
+  /** 2 o 4, nunca 3. El reparto, los asientos y las zonas se sortean con la semilla. */
   participantes: readonly ParticipanteInicial[];
+  /** El `EstadoPartida.reparto` de la partida anterior de la sala: no se repite. */
+  repartoAnterior?: number | undefined;
 }
 
 export interface Exito {
@@ -74,7 +76,7 @@ export interface Motor {
   /** Quita los eventos privados que no son de este jugador. */
   eventosPara(eventos: readonly Evento[], jugadorId: JugadorId): Evento[];
 
-  /** Tropas que hay que enviar para conquistar un territorio: las que lo defienden más 1. */
+  /** Tropas que hay que enviar para conquistar un territorio: las que lo defienden más las que se quedan. */
   coste(tablero: Tablero, territorio: TerritorioId): number;
 
   /** Qué puede hacer el jugador ahora mismo desde un territorio. */
