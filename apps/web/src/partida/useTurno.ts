@@ -46,6 +46,8 @@ interface EstadoTurno {
   nota: string | null;
   /** Se ha pedido terminar el turno con tropas sin reforzar. */
   dudando: boolean;
+  /** Se ha tocado el recuadro de las tropas: se enseña dónde se pueden poner. */
+  poniendo: boolean;
   envio: Envio | null;
 }
 
@@ -57,6 +59,7 @@ const NADA = {
   motivo: null,
   nota: null,
   dudando: false,
+  poniendo: false,
 } as const;
 
 /** Lo que se está preparando, según lo que se ha tocado en el mapa. */
@@ -153,6 +156,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
   const propuesta = orden?.tipo === 'atacar' ? minimo : maximo;
   const cantidad = Math.min(maximo, Math.max(minimo, turno.cantidad ?? propuesta));
   const tropasNuevas = mio ? (jugadorDe(vista, vista.yo)?.tropasNuevas ?? 0) : 0;
+  const poniendo = turno.poniendo && tropasNuevas > 0;
 
   // ---------- Envíos ----------
 
@@ -188,6 +192,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     if (id === elegido && orden?.tipo !== 'mover') return soltar();
     if (orden?.tipo === 'mover' && orden.destinos.includes(id))
       return cambiar({ elegido: id, cantidad: null, nota: null, motivo: null });
+    if (poniendo && opciones.has(id)) return cambiar({ ...NADA, elegido: id, paso: 'reforzar' });
     // Tocar antes un territorio propio y después a quién ataca también vale.
     const origen = !opciones.has(id) && elegido && opciones.has(elegido) ? elegido : null;
     cambiar({ ...NADA, elegido: id, desde: origen });
@@ -205,6 +210,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     nota: turno.nota,
     motivo: turno.motivo,
     dudando: turno.dudando,
+    poniendo,
     cantidad,
     minimo,
     maximo,
@@ -214,6 +220,8 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     alCantidad: (n: number) => cambiar({ cantidad: n }),
     /** Dice por qué no se puede hacer algo de la rueda. */
     explicar: (motivo: string) => cambiar({ motivo }),
+    /** Enseña dónde se pueden poner las tropas nuevas, o deja de enseñarlo. */
+    ponerTropas: () => !envio && cambiar({ ...NADA, poniendo: !poniendo }),
     /** Elige qué hacer con un territorio propio. */
     empezar: (paso: Exclude<Paso, 'enviar'>, territorio: TerritorioId) =>
       cambiar({ ...NADA, paso, elegido: territorio, desde: paso === 'mover' ? territorio : null }),
@@ -238,7 +246,7 @@ export function useTurno(cliente: ClientePartida, estado: EstadoCliente, vista: 
     },
     /** Deshace lo último que se eligió. Devuelve false si no había nada. */
     retroceder: (): boolean => {
-      if (!elegido && !turno.dudando) return false;
+      if (!elegido && !turno.dudando && !poniendo) return false;
       if (envio) return true;
       if (orden?.tipo === 'atacar' && orden.contando) cambiar({ paso: null, cantidad: null });
       else if (orden?.tipo === 'mover' && orden.destino) cambiar({ elegido: orden.origen, cantidad: null });

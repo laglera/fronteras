@@ -18,7 +18,7 @@ const vista = motor.vistaPara(ESCENARIOS.miTurno.partida, 'j1');
 
 const ataque = (
   jugadorId: JugadorId,
-  defensor: JugadorId | null,
+  defensor: JugadorId,
   origen: TerritorioId,
   destino: TerritorioId,
 ): Evento => ({ tipo: 'conquista', jugadorId, defensor, origen, destino, enviadas: 6, bajas: 3 });
@@ -27,7 +27,7 @@ const empieza = (jugadorId: JugadorId): Evento => ({
   jugadorId,
   ronda: 4,
   tropas: 5,
-  porTerreno: 5,
+  porTerritorios: 5,
   continentes: [],
 });
 const termina = (jugadorId: JugadorId): Evento => ({ tipo: 'turnoTerminado', jugadorId });
@@ -66,7 +66,7 @@ describe('resumen al empezar mi turno', () => {
         empieza('j1'),
         ataque('j1', 'j2', 'groenlandia', 'canada-este'),
         termina('j1'),
-        ataque('j2', null, 'alaska-y-canada-oeste', 'canada-este'),
+        ataque('j2', 'j3', 'alaska-y-canada-oeste', 'canada-este'),
         empieza('j1'),
       ),
     ).toBeNull();
@@ -115,7 +115,7 @@ describe('resumen al empezar mi turno', () => {
         completo('j2', 'asia'),
         empieza('j1'),
       ),
-    ).toBe('Marta tiene Oceanía entera: +1 en cada turno.');
+    ).toBe('Marta tiene Oceanía entera: +2 por turno.');
     expect(resumen(completo('j2', 'asia'), empieza('j1'))).toBeNull();
     expect(
       resumen(
@@ -139,7 +139,7 @@ describe('resumen al empezar mi turno', () => {
     const visible = () =>
       screen.queryAllByText(TEXTO).filter((e) => !e.closest('button')).length > 0;
     expect(visible()).toBe(true);
-    expect(screen.getByRole('heading', { name: 'Tropas nuevas: 4' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Refuerza y conquista.' })).toBeTruthy();
     await usuario.click(territorio('Rusia'));
     expect(visible()).toBe(false);
     await usuario.keyboard('{Escape}');
@@ -151,9 +151,6 @@ describe('la crónica', () => {
   const texto = (e: Evento) => textoEvento(e, vista);
 
   it('dice qué se conquista, a quién, desde dónde y con cuántas', () => {
-    expect(texto(ataque('j2', null, 'alaska-y-canada-oeste', 'canada-este'))).toBe(
-      'Leo ha conquistado Canadá Este desde Alaska y Canadá Oeste con 6 tropas.',
-    );
     expect(texto(ataque('j2', 'j1', 'canada-este', 'groenlandia'))).toBe(
       'Leo te ha quitado Groenlandia desde Canadá Este con 6 tropas.',
     );
@@ -177,18 +174,18 @@ describe('la crónica', () => {
   it('cuenta lo que pasa con los continentes', () => {
     const completo = { tipo: 'continenteCompleto', continente: 'europa' } as const;
     const casi = { tipo: 'continenteCasi', continente: 'europa', falta: 'rusia' } as const;
-    expect(texto({ ...completo, jugadorId: 'j1' })).toBe('¡Europa es tuya! +5 en cada turno.');
-    expect(texto({ ...completo, jugadorId: 'j2' })).toBe('Leo tiene Europa entera: +5 en cada turno.');
+    expect(texto({ ...completo, jugadorId: 'j1' })).toBe('¡Europa es tuya! +2 por turno.');
+    expect(texto({ ...completo, jugadorId: 'j2' })).toBe('Leo tiene Europa entera: +2 por turno.');
     expect(texto({ ...casi, jugadorId: 'j1' })).toBe('Te falta Rusia para tener Europa entera.');
     expect(texto({ ...casi, jugadorId: 'j2' })).toBe('A Leo le falta Rusia para tener Europa entera.');
   });
 
   it('dice de dónde salen las tropas nuevas', () => {
-    expect(procedencia(vista, { tropas: 5, porTerreno: 4, continentes: ['oceania'] })).toBe(
-      '+5: 4 por tus 16 puntos de terreno (1 cada 4) y 1 por Oceanía.',
+    expect(procedencia(vista, { tropas: 11, porTerritorios: 11, continentes: [] })).toBe(
+      '+11: 2 grandes, +4 · 7 pequeños, +7.',
     );
-    expect(procedencia(vista, { tropas: 7, porTerreno: 2, continentes: ['sudamerica'] })).toBe(
-      '+7: 2 por tus 16 puntos de terreno (1 cada 4), 2 por América del Sur y 3 por ser el primer turno.',
+    expect(procedencia(vista, { tropas: 15, porTerritorios: 11, continentes: [] })).toBe(
+      '+15: 2 grandes, +4 · 7 pequeños, +7 · primer turno, +4.',
     );
   });
 

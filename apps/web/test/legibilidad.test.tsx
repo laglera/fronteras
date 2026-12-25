@@ -2,7 +2,7 @@ import { act, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { conAsiento, ESCENARIOS } from '../src/demo/escenarios';
-import { COLOR_SOBRE_IMAGEN, SOMBRA_SIN_DUENO } from '../src/mapa/Capas';
+import { COLOR_SOBRE_IMAGEN } from '../src/mapa/Capas';
 import { mostrar, territorio } from './mostrar';
 
 /*
@@ -18,35 +18,12 @@ function color(nombre: string): Color {
   return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as unknown as Color;
 }
 const DUENOS = { rojo: color('j0'), azul: color('j1'), verde: color('j2'), amarillo: color('j3') };
-const TIERRA = color('tierra');
 
-/** Cómo es el terreno en la imagen de fondo, en su parte más oscura y en la más clara. */
-const TERRENOS: Record<string, readonly [Color, Color]> = {
-  'la selva de Brasil': [
-    [47, 54, 31],
-    [95, 88, 59],
-  ],
-  'el Sáhara': [
-    [121, 107, 79],
-    [180, 167, 130],
-  ],
-  'Oriente Medio': [
-    [108, 95, 72],
-    [176, 155, 122],
-  ],
-  'la nieve de Groenlandia': [
-    [214, 219, 217],
-    [218, 224, 220],
-  ],
-  Siberia: [
-    [82, 93, 83],
-    [203, 209, 211],
-  ],
-};
-const EXTREMOS = [
-  TERRENOS['la selva de Brasil']![0],
-  TERRENOS['la nieve de Groenlandia']![1],
-] as const;
+/** Lo más oscuro y lo más claro de la imagen de fondo: la selva de Brasil y la nieve de Groenlandia. */
+const EXTREMOS: readonly [Color, Color] = [
+  [47, 54, 31],
+  [218, 224, 220],
+];
 
 /** Matrices de Machado et al. (2009), sobre valores lineales. */
 const VISTAS = {
@@ -90,12 +67,9 @@ const duenos = Object.entries(DUENOS);
 const parejas = duenos.flatMap(([a, ca], i) =>
   duenos.slice(i + 1).map(([b, cb]) => [a, b, ca, cb] as const),
 );
-/** Con daltonismo hay dos parejas que se acercan más: ahí decide el símbolo, y el borde. */
+/** Con daltonismo, el rojo y el verde se acercan más: ahí decide el símbolo, y el borde. */
 const minimo = (a: string, b: string, vista: Vista) =>
-  (vista === 'deuteranopia' && a === 'rojo' && b === 'verde') ||
-  (vista === 'protanopia' && a === 'rojo' && b === 'sin dueño')
-    ? 5
-    : 10;
+  vista === 'deuteranopia' && a === 'rojo' && b === 'verde' ? 5 : 10;
 
 describe('los colores del mapa', () => {
   it.each(parejas)('%s y %s no se confunden', (a, b, ca, cb) => {
@@ -104,19 +78,6 @@ describe('los colores del mapa', () => {
         expect(diferencia(sobre(ca, terreno), sobre(cb, terreno), vista), vista).toBeGreaterThan(
           minimo(a, b, vista),
         );
-  });
-
-  it.each(
-    duenos.flatMap(([a, c]) =>
-      Object.entries(TERRENOS).map(([donde, t]) => [a, donde, c, t] as const),
-    ),
-  )('el %s no se confunde con %s sin dueño', (a, _donde, c, tramos) => {
-    for (const vista of vistas)
-      for (const terreno of tramos)
-        expect(
-          diferencia(sobre(c, terreno), sobre(TIERRA, terreno, SOMBRA_SIN_DUENO), vista),
-          vista,
-        ).toBeGreaterThan(minimo(a, 'sin dueño', vista));
   });
 
   it.each(duenos)('el %s se ve igual sobre la nieve y sobre la selva', (_, c) => {
@@ -160,7 +121,7 @@ describe.each([
     mostrar(conAsiento(ESCENARIOS.comienzo, asiento));
     expect(screen.getByText(`Juegas con el ${nombre}.`)).toBeTruthy();
     // Lo propio, encendido; lo demás, atenuado.
-    expect(document.querySelectorAll('.rotulo[data-atenuado]')).toHaveLength(32 - 4);
+    expect(document.querySelectorAll('.rotulo[data-atenuado]')).toHaveLength(32 - 8);
     expect(document.querySelectorAll('.rotulo[data-mio][data-atenuado]')).toHaveLength(0);
     act(() => void vi.advanceTimersByTime(3_100));
     expect(screen.queryByText(`Juegas con el ${nombre}.`)).toBeNull();

@@ -5,7 +5,8 @@ import { useAlto, usePantallaEstrecha } from '../ganchos';
 import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
 import type { ControlMapa } from '../mapa/camara';
 import { SIN_ENFOQUE } from '../mapa/Capas';
-import { TERRITORIOS } from '../mapa/datos';
+import { aLaVistaDe, sinCruzar } from '../mapa/cruces';
+import { TERRITORIOS, type Punto } from '../mapa/datos';
 import { Mapamundi, type Notas } from '../mapa/Mapamundi';
 import { useConsultas } from '../motor/consultas';
 import { Alianzas, ConfirmarTraicion } from '../partida/Alianzas';
@@ -23,13 +24,22 @@ import { BarraTurno } from '../partida/BarraTurno';
 import { ComoSeJuega } from '../partida/ComoSeJuega';
 import { Creditos } from '../partida/Creditos';
 import { Cronica } from '../partida/Cronica';
+import { DeDondeSalen } from '../partida/DeDondeSalen';
 import { Ficha } from '../partida/Ficha';
 import { consecuencia, enfoqueDe, significado } from '../partida/guia';
 import { Marcador } from '../partida/Marcador';
 import { PanelLateral } from '../partida/PanelLateral';
 import { PanelSonido } from '../partida/PanelSonido';
 import { Presentacion, usePresentacion } from '../partida/Presentacion';
-import { AVISO, darPorVisto, repetirAviso, useAvisoVisto } from '../partida/primeraVez';
+import {
+  darPorVisto,
+  repetirAviso,
+  textoAviso,
+  useAvisoVisto,
+  type AvisoInicial,
+} from '../partida/primeraVez';
+import { Ganas } from '../partida/Recuadro';
+import { useRecogiendo } from '../partida/recogiendo';
 import { IconoAlianza, IconoCronica, IconoSonido } from '../partida/Iconos';
 import { useRueda } from '../partida/Rueda';
 import {
@@ -43,9 +53,9 @@ import { useTurno } from '../partida/useTurno';
 import type { ClientePartida, EstadoCliente } from '../red/tipos';
 import { sonido } from '../sonido/motor';
 import { seOye, usePreferencias } from '../sonido/preferencias';
-import { textoEvento } from '../textos';
+import { SIN_ATAQUES, sinAtaques, textoEvento } from '../textos';
 
-type Panel = 'alianzas' | 'marcador' | 'cronica' | 'ayuda' | 'sonido' | 'creditos';
+type Panel = 'ganas' | 'alianzas' | 'marcador' | 'cronica' | 'ayuda' | 'sonido' | 'creditos';
 
 /** Tras un gesto, durante este tiempo el mapa no se mueve solo para seguir a los demás. */
 const RESPETO_GESTO_MS = 6_000;
@@ -72,12 +82,12 @@ export function Partida({ cliente, estado, vista }: Props) {
   const yo = jugadorDe(vista, vista.yo);
   const activo = jugadorDe(vista, vista.turno.jugadorId);
   const turno = useTurno(cliente, estado, vista);
-  const { mio, orden, elegido, opciones, alcanzables, elegir, retroceder } = turno;
+  const { mio, orden, elegido, opciones, alcanzables, poniendo, elegir, retroceder } = turno;
   // La barra del turno propio es otro elemento.
   const abajo = useAlto(pie, 148, mio);
   const [panel, setPanel] = useState<Panel | null>(null);
   // Cambia con cada cosa que se elige.
-  const momento = `${orden?.tipo}-${elegido}-${orden?.tipo === 'atacar' ? orden.plan.origen : ''}`;
+  const momento = `${poniendo}-${orden?.tipo}-${elegido}-${orden?.tipo === 'atacar' ? orden.plan.origen : ''}`;
   const alternar = (p: Panel) => setPanel(panel === p ? null : p);
 
   /** Es mi turno, pero lo juega un bot. */
@@ -111,29 +121,37 @@ export function Partida({ cliente, estado, vista }: Props) {
   // ---------- Lo que se destaca en el mapa ----------
 
   const presentando = usePresentacion(estado.cronica, vista);
+  const recogiendo = useRecogiendo(vista.turno.numero, mio && !presentando);
   const enfoque = useMemo(
     () =>
       presentando
         ? { ...SIN_ENFOQUE, atenuar: true, soloLoMio: true }
-        : enfoqueDe({ mio, orden, elegido, opciones, alcanzables }),
-    [presentando, mio, orden, elegido, opciones, alcanzables],
+        : enfoqueDe({ mio, orden, elegido, opciones, alcanzables, poniendo }),
+    [presentando, mio, orden, elegido, opciones, alcanzables, poniendo],
   );
   // El aviso de la primera vez se va al hacer lo que dice, o al terminar el turno sin hacerlo.
-  const avisoVisto = useAvisoVisto();
+  const cualAviso: AvisoInicial = sinAtaques(vista) ? 'preparar' : 'atacar';
+  const avisoVisto = useAvisoVisto(cualAviso);
   const avisado = mio && !avisoVisto;
-  const antes = useRef({ avisado, mio });
+  const antes = useRef({ avisado, mio, cualAviso });
   useEffect(() => {
     const previo = antes.current;
-    antes.current = { avisado, mio };
-    if (previo.avisado && (elegido || !mio)) darPorVisto();
-  }, [mio, avisado, elegido]);
-  const conAviso = avisado && !elegido && panel === null && !presentando;
+    antes.current = { avisado, mio, cualAviso };
+    if (previo.avisado && avisado && elegido) darPorVisto(cualAviso);
+    // Al acabar el turno ya puede ser otra ronda: el visto es el que había.
+    else if (previo.avisado && !mio) darPorVisto(previo.cualAviso);
+  }, [mio, avisado, elegido, cualAviso]);
+  const conAviso =
+    avisado && !elegido && !poniendo && panel === null && !presentando && !recogiendo;
+  const cuantos = vista.jugadores.length;
   const notas = useMemo<Notas>(
     () => ({
-      aviso: conAviso ? { ...AVISO, alCerrar: darPorVisto } : undefined,
-      activo: significado(orden),
+      aviso: conAviso
+        ? { ...textoAviso(cualAviso, cuantos), alCerrar: () => darPorVisto(cualAviso) }
+        : undefined,
+      activo: significado({ orden, poniendo }),
     }),
-    [orden, conAviso],
+    [orden, poniendo, conAviso, cualAviso, cuantos],
   );
   // ---------- Resultado de mi última conquista ----------
 
@@ -173,7 +191,12 @@ export function Partida({ cliente, estado, vista }: Props) {
   const { numero } = vista.turno;
   // Al empezar mi turno se cuenta lo que me ha pasado, hasta que toco algo.
   const resumenPosible = useMemo(
-    () => (mio ? resumenDe(estado.cronica, vista) : null),
+    () =>
+      !mio
+        ? null
+        : sinAtaques(vista)
+          ? `${SIN_ATAQUES} Prepara tus fronteras.`
+          : resumenDe(estado.cronica, vista),
     [mio, estado.cronica, vista],
   );
   const [comienzo, setComienzo] = useState<{ numero: number; momento: string | null }>({
@@ -183,7 +206,7 @@ export function Partida({ cliente, estado, vista }: Props) {
   if (comienzo.numero !== numero) setComienzo({ numero, momento });
   else if (comienzo.momento !== null && comienzo.momento !== momento)
     setComienzo({ numero, momento: null });
-  const resumen = comienzo.momento === momento ? resumenPosible : null;
+  const resumen = comienzo.momento === momento && !(conAviso && sinAtaques(vista)) ? resumenPosible : null;
 
   const procedencia = useMemo(
     () => procedenciaDe(estado.cronica, vista),
@@ -201,16 +224,15 @@ export function Partida({ cliente, estado, vista }: Props) {
     // Con una rueda abierta, el mapa se queda donde está.
     if (!jugada || !mapa.current || mirando.current) return;
     if (Date.now() - mapa.current.ultimoGesto() < RESPETO_GESTO_MS) return;
-    mapa.current.asegurar(
-      [jugada.destino, jugada.origen ?? jugada.destino].map((id) => TERRITORIOS[id].etiqueta),
-    );
+    mapa.current.asegurar(aLaVistaDe(jugada.origen, jugada.destino, []));
   }, [jugada]);
 
   // En un móvil no cabe el mundo: al llegar mi turno, el mapa vuelve a mis territorios y a los que
   // puedo conquistar.
   const paraEncuadrar = useRef<readonly TerritorioId[]>([]);
   useEffect(() => {
-    paraEncuadrar.current = [...opciones.keys(), ...alcanzables];
+    const propios = [...opciones.keys()];
+    paraEncuadrar.current = [...propios, ...sinCruzar(alcanzables, propios)];
   });
   const eraMio = useRef(mio);
   useEffect(() => {
@@ -224,19 +246,18 @@ export function Partida({ cliente, estado, vista }: Props) {
 
   // Lo que hay que mirar para seguir debe estar a la vista. Solo se comprueba al cambiar lo
   // elegido, para no llevarse el mapa de las manos de quien lo está moviendo.
-  const aLaVista = useRef<readonly TerritorioId[]>([]);
+  const aLaVista = useRef<readonly Punto[]>([]);
   useEffect(() => {
+    const { origen, destino, mirado, activos } = enfoque;
     aLaVista.current = [
-      ...(orden ? enfoque.activos : []),
-      ...[enfoque.origen, enfoque.destino, enfoque.mirado, resultado?.territorio].filter(
-        (id) => id != null,
-      ),
+      ...aLaVistaDe(origen ?? mirado, destino, orden ? [...activos] : []),
+      ...(resultado ? [TERRITORIOS[resultado.territorio].etiqueta] : []),
     ];
   });
   const ordenando = orden !== null && orden.tipo !== 'ajeno';
   // Se mueve en el acto, junto con el cambio que lo pide: más tarde se movería bajo el dedo.
   useEffect(() => {
-    const puntos = aLaVista.current.map((id) => TERRITORIOS[id].etiqueta);
+    const puntos = aLaVista.current;
     if (!puntos.length || !mapa.current) return;
     const tranquilo = Date.now() - mapa.current.ultimoGesto() > RESPETO_GESTO_MS;
     if (estrecha && ordenando && tranquilo) mapa.current.acercarse(puntos);
@@ -251,7 +272,7 @@ export function Partida({ cliente, estado, vista }: Props) {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]'))
         return;
       if (panel) setPanel(null);
-      else if (!retroceder() && conAviso) darPorVisto();
+      else if (!retroceder() && conAviso) darPorVisto(cualAviso);
     };
     window.addEventListener('keydown', alPulsar);
     return () => window.removeEventListener('keydown', alPulsar);
@@ -268,6 +289,7 @@ export function Partida({ cliente, estado, vista }: Props) {
   const cerrarPanel = useCallback(() => setPanel(null), []);
   const cerrarTraicion = useCallback(() => setTraicionando(null), []);
   const titulosPanel: Record<Panel, string> = {
+    ganas: 'Lo que ganas por turno',
     alianzas: 'Alianzas',
     marcador: 'Marcador',
     cronica: 'Crónica',
@@ -279,6 +301,8 @@ export function Partida({ cliente, estado, vista }: Props) {
   /** En un móvil, con una propuesta pendiente, su botón va arriba a la derecha. */
   const botonPropuesta = estrecha && recibidas > 0;
   const sobre = (botonPropuesta ? 56 : 0) + (resumen ? 76 : 0);
+
+  const ganas = { abierto: panel === 'ganas', alAbrir: () => alternar('ganas') };
 
   const botonAlianzas = (
     <button
@@ -306,6 +330,7 @@ export function Partida({ cliente, estado, vista }: Props) {
         finTurnoMs={estado.finTurnoMs}
         desfaseMs={estado.desfaseMs}
         alAbrirMarcador={() => alternar('marcador')}
+        ganas={mio ? ganas : null}
       />
       <Mapamundi
         vista={vista}
@@ -314,6 +339,7 @@ export function Partida({ cliente, estado, vista }: Props) {
         notas={notas}
         resultado={resultado}
         jugada={presentando ? null : jugada}
+        recogiendo={recogiendo}
         rueda={rueda}
         alTocarFuera={() => rueda && turno.soltar()}
         sobre={sobre}
@@ -460,6 +486,7 @@ export function Partida({ cliente, estado, vista }: Props) {
               {activo?.esBot && <EtiquetaBot />}
             </p>
           }
+          recuadro={yo && !yo.eliminado && <Ganas jugador={yo} grande {...ganas} />}
           alianzas={botonAlianzas}
         />
       )}
@@ -472,6 +499,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           abajo={abajo}
           alCerrar={cerrarPanel}
         >
+          {panel === 'ganas' && <DeDondeSalen vista={vista} />}
           {panel === 'alianzas' && (
             <Alianzas
               vista={vista}
@@ -485,6 +513,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           {panel === 'cronica' && <Cronica entradas={estado.cronica} vista={vista} />}
           {panel === 'ayuda' && (
             <ComoSeJuega
+              jugadores={cuantos}
               alRepetir={() => {
                 repetirAviso();
                 cerrarPanel();

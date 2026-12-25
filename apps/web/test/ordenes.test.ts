@@ -24,23 +24,23 @@ const contra = (id: TerritorioId, cambiar?: (p: EstadoPartida) => void) =>
 describe('planes de ataque', () => {
   it('cuenta con las tropas libres y con las nuevas', () => {
     expect(contra('canada-este')).toEqual([
-      { origen: 'groenlandia', destino: 'canada-este', coste: 3, libres: 3, maximo: 7 },
+      { origen: 'groenlandia', destino: 'canada-este', coste: 6, libres: 6, maximo: 17 },
     ]);
     const [islas] = contra('islas-britanicas');
-    expect(islas).toMatchObject({ coste: 4, libres: 3, maximo: 7 });
+    expect(islas).toMatchObject({ coste: 7, libres: 5, maximo: 16 });
     expect(alcanza(islas!)).toBe(true);
-    const [fuerte] = contra('islas-britanicas', (p) => (p.territorios['islas-britanicas'].tropas = 7));
+    const [fuerte] = contra('islas-britanicas', (p) => (p.territorios['islas-britanicas'].tropas = 14));
     expect(alcanza(fuerte!)).toBe(false);
   });
 
   it('pone primero el origen en el que hay que reforzar menos', () => {
     expect(contra('magreb').map((p) => p.origen)).toEqual(['egipto-y-libia', 'espana-y-francia']);
-    expect(contra('magreb', (p) => (p.territorios['espana-y-francia'].tropas = 6))[0]!.origen).toBe('espana-y-francia');
+    expect(contra('magreb', (p) => (p.territorios['espana-y-francia'].tropas = 10))[0]!.origen).toBe('espana-y-francia');
   });
 
   it('un origen agotado sirve si se refuerza', () => {
-    const [plan] = contra('canada-este', (p) => (p.territorios['groenlandia'].agotadas = 4));
-    expect(plan).toMatchObject({ libres: 0, maximo: 4 });
+    const [plan] = contra('canada-este', (p) => (p.territorios['groenlandia'].agotadas = 9));
+    expect(plan).toMatchObject({ libres: 0, maximo: 11 });
     expect(alcanza(plan!)).toBe(true);
   });
 

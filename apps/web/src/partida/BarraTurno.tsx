@@ -4,6 +4,7 @@ import { jugadorDe, Simbolo } from '../jugadores';
 import { BarraInferior } from './BarraInferior';
 import { BotonSeguro } from './BotonSeguro';
 import { Ficha } from './Ficha';
+import { RecuadroTropas } from './Recuadro';
 import { consecuencia, fraseDe } from './guia';
 import { centroDe } from './Rueda';
 import type { Turno } from './useTurno';
@@ -39,15 +40,26 @@ export function BarraTurno({ vista, turno, ...p }: Props) {
       detalle={
         id ? (
           <Ficha vista={vista} id={id}>
-            {nota ?? consecuencia(vista, orden, cantidad, true)}
+            {nota ?? consecuencia(vista, orden, cantidad, true, turno.opciones.get(id)?.mover.maximo || turno.opciones.get(id)?.atacar.maximo)}
           </Ficha>
         ) : (
           <span className={grave ? 'text-ocaso' : ''}>{detalle}</span>
         )
       }
       alianzas={p.alianzas}
+      recuadro={
+        yo && (
+          <RecuadroTropas
+            asiento={yo.asiento}
+            tropas={tropasNuevas}
+            senalado={dudando}
+            pulsado={turno.poniendo}
+            alPulsar={turno.ponerTropas}
+          />
+        )
+      }
       secundario={
-        orden && !id ? (
+        (orden && !id) || turno.poniendo ? (
           <button type="button" className="boton px-2 text-[17px]" onClick={turno.retroceder}>
             Volver
           </button>

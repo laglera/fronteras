@@ -2,24 +2,32 @@ import {
   BALANCE,
   CONTINENTES,
   MAPA,
+  territoriosParaGanar,
   type Evento,
   type JugadorId,
   type Resultado,
-  type Terreno,
   type TerritorioId,
   type TipoMensajeRapido,
   type VistaPartida,
 } from '@fronteras/shared';
 import { jugadorDe } from './jugadores';
 
-export const MOTIVO_FINAL: Record<Resultado['motivo'], string> = {
-  dominio: `Ha llegado a ${BALANCE.partida.territoriosParaGanar} territorios.`,
+/** Por qué ha acabado la partida, según cuántos la empezaron. */
+export const motivoFinal = (motivo: Resultado['motivo'], cuantos: number): string =>
+  motivo === 'dominio' ? `Ha llegado a ${territoriosParaGanar(cuantos)} territorios.` : MOTIVOS[motivo];
+
+const MOTIVOS: Record<Exclude<Resultado['motivo'], 'dominio'>, string> = {
   ultimoEnPie: 'Es el único jugador que conserva territorios.',
   rondas: `Al acabar la ronda ${BALANCE.partida.rondas} nadie tiene más territorios. A igual número, deciden las tropas.`,
   empate: 'Los primeros han acabado igualados en territorios y en tropas.',
 };
 
-export const NOMBRE_TERRENO: Record<Terreno, string> = { 1: 'pequeño', 2: 'mediano', 3: 'grande' };
+export const SIN_ATAQUES = 'En la primera ronda no se puede atacar.';
+export const GUARNICION = `En cada territorio se quedan siempre ${BALANCE.partida.guarnicion} tropas.`;
+
+/** Todavía no se puede atacar a nadie. */
+export const sinAtaques = ({ ronda }: Pick<VistaPartida, 'ronda'>) =>
+  ronda <= BALANCE.partida.rondasSinAtaques;
 
 const lugar = (id: TerritorioId) => MAPA[id].nombre;
 export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -97,14 +105,13 @@ export function textoEvento(evento: Evento, vista: VistaPartida): string | null 
       const { jugadorId, defensor, enviadas } = evento;
       const [donde, origen] = [lugar(evento.destino), lugar(evento.origen)];
       const con = `desde ${origen} con ${tropas(enviadas)}`;
-      // «Ana te ha quitado Brasil», «Ana le ha quitado Brasil a Leo», «Ana ha conquistado Brasil».
-      if (!defensor) return `${ha(jugadorId)} conquistado ${donde} ${con}.`;
+      // «Ana te ha quitado Brasil», «Ana le ha quitado Brasil a Leo».
       if (defensor === vista.yo) return `${nombre(jugadorId)} te ha quitado ${donde} ${con}.`;
       return `${jugadorId === vista.yo ? 'Le has' : `${nombre(jugadorId)} le ha`} quitado ${donde} a ${nombre(defensor)} ${con}.`;
     }
     case 'continenteCompleto': {
       const { nombre: continente } = CONTINENTES[evento.continente];
-      const premio = `+${BALANCE.continentes[evento.continente]} en cada turno`;
+      const premio = `+${BALANCE.continentes[evento.continente]} por turno`;
       return evento.jugadorId === vista.yo
         ? `¡${continente} es tuya! ${premio}.`
         : `${nombre(evento.jugadorId)} tiene ${continente} entera: ${premio}.`;

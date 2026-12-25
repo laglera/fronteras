@@ -20,7 +20,7 @@ import { colorDe, jugadorDe, Simbolo, sobreColorDe } from '../jugadores';
 import type { PiezasRueda, SitioRueda, Tamano } from '../mapa/etiquetas';
 import type { Consultas } from '../motor/consultas';
 import type { EntradaCronica } from '../red/tipos';
-import { faltanTropas, tropas } from '../textos';
+import { faltanTropas, SIN_ATAQUES, sinAtaques, tropas } from '../textos';
 import {
   ARCOS,
   cajaDeSector,
@@ -106,7 +106,8 @@ function opcionesDe(c: Contexto, orden: Orden): Opcion[] {
 
 function deUnoPropio(c: Contexto, id: TerritorioId): Opcion[] {
   const { turno } = c;
-  const { reforzar, mover } = turno.opciones.get(id)!;
+  const { reforzar, mover, atacar } = turno.opciones.get(id)!;
+  const libres = (n: number) => (n ? `${n} ${n === 1 ? 'libre' : 'libres'}` : undefined);
   const impide = sinTurno(c);
   return [
     {
@@ -114,6 +115,7 @@ function deUnoPropio(c: Contexto, id: TerritorioId): Opcion[] {
       lugar: 'arriba',
       icono: <IconoConquistar />,
       texto: 'Atacar',
+      detalle: libres(atacar.maximo),
       motivo: impide ?? sinObjetivos(c, id),
       alPulsar: () => turno.empezar('atacar', id),
     },
@@ -122,6 +124,7 @@ function deUnoPropio(c: Contexto, id: TerritorioId): Opcion[] {
       lugar: 'derecha',
       icono: <IconoMover />,
       texto: 'Mover',
+      detalle: libres(mover.maximo),
       motivo: impide ?? mover.motivo?.mensaje ?? null,
       alPulsar: () => turno.empezar('mover', id),
     },
@@ -145,6 +148,7 @@ function enDescanso(vista: VistaPartida, id: TerritorioId): string {
 
 /** Por qué no se puede conquistar nada desde un territorio propio, o null. */
 function sinObjetivos({ vista, turno }: Contexto, id: TerritorioId): string | null {
+  if (sinAtaques(vista)) return `${SIN_ATAQUES} Prepara tus fronteras.`;
   const planes = planesDesde(turno.opciones, id);
   if (planes.some(alcanza)) return null;
   const [cerca] = [...planes].sort((a, b) => a.coste - a.maximo - (b.coste - b.maximo));
@@ -158,21 +162,25 @@ function conquistar(c: Contexto, id: TerritorioId, plan: Plan | null, lugar: Lug
   const aliado = aliadoEn(vista, id);
   const puede = plan !== null && alcanza(plan);
   const reforzar = puede ? Math.max(0, turno.cantidad - plan.libres) : 0;
-  const precio = tropas(puede ? turno.cantidad : consultas.coste(vista, id));
+  const precio = puede
+    ? `cuesta ${turno.cantidad}, hay ${plan.libres} ${plan.libres === 1 ? 'libre' : 'libres'}`
+    : `cuesta ${consultas.coste(vista, id)}`;
   const motivo = aliado
     ? `Tienes una alianza con ${aliado.apodo}: no podéis atacaros.`
     : (sinTurno(c) ??
-      (!plan
-        ? 'No tienes ningún territorio al lado.'
-        : !puede
-          ? `${faltanTropas(plan.coste - plan.maximo)}: cuesta ${plan.coste} y desde ${MAPA[plan.origen].nombre} puedes enviar ${plan.maximo}.${enDescanso(vista, plan.origen)}`
-          : null));
+      (sinAtaques(vista)
+        ? `${SIN_ATAQUES} Prepara tus fronteras.`
+        : !plan
+          ? 'No tienes ningún territorio al lado.'
+          : !puede
+            ? `${faltanTropas(plan.coste - plan.maximo)}: cuesta ${plan.coste} y desde ${MAPA[plan.origen].nombre} puedes enviar ${plan.maximo}.${enDescanso(vista, plan.origen)}`
+            : null));
   return {
     clave: 'conquistar',
     lugar,
     icono: <IconoConquistar />,
     texto: reforzar ? `Reforzar ${reforzar}` : 'Conquistar',
-    detalle: reforzar ? 'y conquistar' : precio,
+    detalle: reforzar ? `y conquistar por ${turno.cantidad}` : precio,
     motivo,
     tono: 'fuego',
     alPulsar: () => plan && turno.conquistar(plan),
@@ -427,7 +435,7 @@ export function useRueda(c: Contexto): RuedaMapa | null {
 const ETIQUETAS: Partial<Record<Orden['tipo'], string>> = {
   atacar: 'Tropas que envías',
   mover: 'Tropas que mueves',
-  reforzar: 'Tropas nuevas que pones',
+  reforzar: 'Tropas que pones',
 };
 
 const en = ([x, y]: readonly [number, number], { ancho, alto }: Tamano): CSSProperties => ({
@@ -616,9 +624,10 @@ function Eje(p: {
       aria-label={`Cerrar: ${tropas(n)} en ${MAPA[p.id].nombre}`}
       style={{
         ...ejeDe(p.medidas),
-        ...(jugador
-          ? { background: colorDe(jugador.asiento), color: sobreColorDe(jugador.asiento) }
-          : { background: 'var(--color-neutral)', color: '#fff' }),
+        ...(jugador && {
+          background: colorDe(jugador.asiento),
+          color: sobreColorDe(jugador.asiento),
+        }),
       }}
       onClick={p.alPulsar}
     >

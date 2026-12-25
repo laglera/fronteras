@@ -1,5 +1,6 @@
 import { CONTINENTES, CONTINENTE_IDS, RUTAS_MARITIMAS, TERRITORIO_IDS } from '@fronteras/shared';
 import { describe, expect, it } from 'vitest';
+import { cruce, ORILLAS_DE_CRUCE, sinCruzar, sitioDeOrilla } from '../src/mapa/cruces';
 import {
   cargarPaises,
   etiquetaDe,
@@ -34,8 +35,41 @@ describe('datos del mapamundi', () => {
   it('dibuja todas las rutas marítimas del juego y ninguna más', () => {
     const pares = (lista: readonly (readonly string[])[]) =>
       lista.map((par) => [...par].sort().join(' ')).sort();
-    expect(pares(RUTAS.map(({ entre }) => entre))).toEqual(pares(RUTAS_MARITIMAS));
+    const cruces = ORILLAS_DE_CRUCE.map(({ territorio, adonde }) => [territorio, adonde]);
+    expect(pares([...RUTAS.map(({ entre }) => entre), ...cruces])).toEqual(
+      // Las que dan la vuelta al mundo se dibujan en sus dos orillas.
+      pares([...RUTAS_MARITIMAS, ...RUTAS_MARITIMAS.filter(([a, b]) => cruce(a, b))]),
+    );
     for (const { puntos } of RUTAS) expect(puntos).toHaveLength(2);
+  });
+
+  it('las rutas que dan la vuelta salen por un borde y entran por el otro a la misma altura', () => {
+    expect(ORILLAS_DE_CRUCE).toHaveLength(4);
+    for (const { territorio, adonde } of ORILLAS_DE_CRUCE) {
+      const { salida, entrada } = cruce(territorio, adonde)!;
+      expect([salida[0], entrada[0]].sort((a, b) => a - b)).toEqual([MUNDO.x1, MUNDO.x2]);
+      expect(salida[1]).toBe(entrada[1]);
+    }
+    expect(cruce('china', 'india')).toBeNull();
+    expect(sinCruzar(['lejano-oriente', 'canada-este'], ['alaska-y-canada-oeste'])).toEqual(['canada-este']);
+  });
+
+  it('sus etiquetas no tapan ninguna pastilla', () => {
+    for (const [nivel, escala, letra, alto] of [
+      ['medio', 1, 8, 44],
+      ['lejos', 0.27, 6, 28],
+    ] as const)
+      for (const orilla of ORILLAS_DE_CRUCE) {
+        const [x, y] = sitioDeOrilla(orilla, nivel).map((n) => n * escala) as [number, number];
+        const ancho = orilla.texto.length * letra + 20;
+        const x1 = orilla.lado === 'izquierda' ? x : x - ancho;
+        const caja = { x1, x2: x1 + ancho, y1: y, y2: y + alto };
+        const tapadas = TERRITORIO_IDS.filter((id) => {
+          const [u, v] = etiquetaDe(id, nivel);
+          return chocan(caja, cajasDe(id, nivel, [u * escala, v * escala]).pastilla);
+        });
+        expect([orilla.texto, nivel, tapadas]).toEqual([orilla.texto, nivel, []]);
+      }
   });
 
   it('dibuja las fronteras entre territorios y, aparte, las de los continentes', () => {

@@ -1,6 +1,7 @@
 import { TERRITORIO_IDS, type TerritorioId, type VistaPartida } from '@fronteras/shared';
 import { memo, type MouseEvent } from 'react';
 import { colorDe, jugadorDe } from '../jugadores';
+import { cruce, ORILLAS_DE_CRUCE } from './cruces';
 import { etiquetaDe, LIENZO, LINDES, LINDES_CORTAS, nivelDe, ORILLAS, RUTAS, TERRITORIOS, type Punto } from './datos';
 
 /** Contornos y degradados que comparten todas las capas. */
@@ -83,10 +84,8 @@ export const Fondo = memo(function Fondo({ imagen }: { imagen: string | null }) 
  * igual en la nieve, en la selva y en el desierto.
  */
 export const COLOR_SOBRE_IMAGEN = 0.93;
-/** Cuánto se oscurece el terreno que no es de nadie. Se sigue viendo la imagen. */
-export const SOMBRA_SIN_DUENO = 0.58;
 
-/** La tierra de cada dueño, de su color; la que no tiene, tal como es, algo oscurecida. */
+/** La tierra de cada dueño, de su color. */
 export const Duenos = memo(function Duenos({ vista, escala }: { vista: VistaPartida; escala: number }) {
   const px = 1 / escala;
   const mios = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo);
@@ -98,8 +97,8 @@ export const Duenos = memo(function Duenos({ vista, escala }: { vista: VistaPart
           <use
             key={id}
             href={`#tierra-${id}`}
-            fill={dueno ? colorDe(dueno.asiento) : 'var(--color-tierra)'}
-            fillOpacity={dueno ? COLOR_SOBRE_IMAGEN : SOMBRA_SIN_DUENO}
+            fill={dueno && colorDe(dueno.asiento)}
+            fillOpacity={COLOR_SOBRE_IMAGEN}
           />
         );
       })}
@@ -177,7 +176,14 @@ function arco([x1, y1]: Punto, [x2, y2]: Punto): string {
   return `M${x1} ${y1}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2} ${y2}`;
 }
 
-const CAMINO_RUTAS = RUTAS.map(({ puntos: [a, b] }) => (a && b ? arco(a, b) : '')).join('');
+const CAMINO_RUTAS = [
+  ...RUTAS.map(({ puntos: [a, b] }) => (a && b ? arco(a, b) : '')),
+  ...ORILLAS_DE_CRUCE.map(({ puerto, borde }) => arco(puerto, borde)),
+].join('');
+const PUERTOS = [
+  ...RUTAS.flatMap(({ puntos }) => puntos),
+  ...ORILLAS_DE_CRUCE.map(({ puerto }) => puerto),
+];
 
 export const Rutas = memo(function Rutas({ escala }: { escala: number }) {
   const px = Math.min(1, 0.35 + escala * 0.65) / escala;
@@ -189,9 +195,9 @@ export const Rutas = memo(function Rutas({ escala }: { escala: number }) {
       <path d={CAMINO_RUTAS} {...puntos} stroke="#d3dfea" strokeWidth={grosor} />
       {/* Los dos puertos, para que se vea qué une cada ruta. */}
       <g fill="#d3dfea" stroke="#0a1a2c" strokeWidth={1.6 * px}>
-        {RUTAS.flatMap(({ puntos: extremos }) =>
-          extremos.map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r={3.4 * px} />),
-        )}
+        {PUERTOS.map(([x, y]) => (
+          <circle key={`${x} ${y}`} cx={x} cy={y} r={3.4 * px} />
+        ))}
       </g>
     </>
   );
@@ -319,11 +325,26 @@ function arcoLibre(origen: Punto, destino: Punto, ajenas: readonly Punto[], lado
   return ARCOS.reduce((mejor, arco) => (tapada(arco) < tapada(mejor) ? arco : mejor));
 }
 
-/** Flecha curva del origen al destino, del mismo tamaño a cualquier escala. */
-export function Flecha({ origen, destino, escala, color = '#fff', fina, esquiva }: PropsFlecha) {
+/** Flecha del origen al destino. Si se da la vuelta al mundo, sale por un borde y entra por el otro. */
+export function Flecha(p: PropsFlecha) {
+  const nivel = nivelDe(p.escala);
+  const [desde, hasta] = [etiquetaDe(p.origen, nivel), etiquetaDe(p.destino, nivel)];
+  const vuelta = cruce(p.origen, p.destino);
+  if (!vuelta) return <Trazo {...p} desde={desde} hasta={hasta} />;
+  return (
+    <>
+      <Trazo {...p} desde={desde} hasta={vuelta.salida} />
+      <Trazo {...p} desde={vuelta.entrada} hasta={hasta} />
+    </>
+  );
+}
+
+/** Flecha curva entre dos puntos, del mismo tamaño a cualquier escala. */
+function Trazo(p: PropsFlecha & { desde: Punto; hasta: Punto }) {
+  const { origen, destino, desde, hasta, escala, color = '#fff', fina, esquiva } = p;
   const nivel = nivelDe(escala);
-  const [x1, y1] = etiquetaDe(origen, nivel).map((n) => n * escala) as [number, number];
-  const [x2, y2] = etiquetaDe(destino, nivel).map((n) => n * escala) as [number, number];
+  const [x1, y1] = desde.map((n) => n * escala) as [number, number];
+  const [x2, y2] = hasta.map((n) => n * escala) as [number, number];
   const largo = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
   // Se arquea hacia el oeste, para no pasar por encima de los nombres.
   const lado = y2 >= y1 ? 1 : -1;

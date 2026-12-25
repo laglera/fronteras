@@ -3,14 +3,13 @@ import {
   CONTINENTES,
   CONTINENTE_IDS,
   MAPA,
-  TERRITORIO_IDS,
   type ContinenteId,
   type JugadorId,
   type TerritorioId,
   type VistaPartida,
 } from '@fronteras/shared';
 import { jugadorDe } from '../jugadores';
-import { enumerar } from '../textos';
+import { desglose, enUnaLinea } from './ganancia';
 
 /*
  * Quién tiene cada continente y a quién le falta poco. Todo sale de lo que se ve en el mapa.
@@ -36,13 +35,13 @@ export const casiCompletos = (vista: VistaPartida): Casi[] =>
 export const duenoDe = (vista: VistaPartida, continente: ContinenteId) =>
   vista.jugadores.find((j) => j.continentes.includes(continente)) ?? null;
 
-/** «Te falta México para tener América del Norte: +2 en cada turno.» Uno solo, el que más da. */
+/** «Te falta México para tener América del Norte: +2 por turno.» Uno solo, el que más da. */
 export function pistaPropia(vista: VistaPartida): string | null {
   const [mejor] = casiCompletos(vista)
     .filter((c) => c.jugadorId === vista.yo)
     .sort((a, b) => BALANCE.continentes[b.continente] - BALANCE.continentes[a.continente]);
   return mejor
-    ? `Te falta ${MAPA[mejor.falta].nombre} para tener ${CONTINENTES[mejor.continente].nombre} entera: +${BALANCE.continentes[mejor.continente]} en cada turno.`
+    ? `Te falta ${MAPA[mejor.falta].nombre} para tener ${CONTINENTES[mejor.continente].nombre} entera: +${BALANCE.continentes[mejor.continente]} por turno.`
     : null;
 }
 
@@ -60,24 +59,13 @@ export function situacionDe(vista: VistaPartida, continente: ContinenteId): stri
     .join('. ');
 }
 
-/** «+4: 3 por tus 12 puntos de terreno (1 cada 4) y 1 por Oceanía.» */
+/** «+13: 3 grandes, +6 · 5 pequeños, +5 · Oceanía, +2.» Con lo que solo se recibe en el primer turno. */
 export function procedencia(
   vista: VistaPartida,
-  evento: { tropas: number; porTerreno: number; continentes: readonly ContinenteId[] },
+  evento: { tropas: number; porTerritorios: number; continentes: readonly ContinenteId[] },
 ): string {
-  const { tropas: total, porTerreno, continentes } = evento;
-  const deContinentes = continentes.map(
-    (c) => `${BALANCE.continentes[c]} por ${CONTINENTES[c].nombre}`,
-  );
-  const salida = continentes.reduce((n, c) => n - BALANCE.continentes[c], total - porTerreno);
-  const puntos = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo).reduce(
-    (suma, id) => suma + MAPA[id].terreno,
-    0,
-  );
-  const partes = [
-    `${porTerreno} por tus ${puntos} puntos de terreno (1 cada ${BALANCE.turno.terrenoPorTropa})`,
-    ...deContinentes,
-    ...(salida > 0 ? [`${salida} por ser el primer turno`] : []),
-  ];
-  return `+${total}: ${enumerar(partes)}.`;
+  const { tropas: total, porTerritorios, continentes } = evento;
+  const salida = continentes.reduce((n, c) => n - BALANCE.continentes[c], total - porTerritorios);
+  const partes = enUnaLinea(desglose(vista, vista.yo));
+  return `+${total}: ${partes}${salida > 0 ? ` · primer turno, +${salida}` : ''}.`;
 }

@@ -2,7 +2,7 @@ import type { Resultado, VistaPartida } from '@fronteras/shared';
 import { EtiquetaBot, jugadorDe, Simbolo } from '../jugadores';
 import { Mapamundi } from '../mapa/Mapamundi';
 import { navegar } from '../ruta';
-import { MOTIVO_FINAL } from '../textos';
+import { motivoFinal } from '../textos';
 import { Lamina, Titulo } from './Lamina';
 
 export function Final({ vista, resultado }: { vista: VistaPartida; resultado: Resultado }) {
@@ -18,7 +18,9 @@ export function Final({ vista, resultado }: { vista: VistaPartida; resultado: Re
           </span>
         </span>
       </Titulo>
-      <p className="mt-4 text-xl leading-7 text-niebla">{MOTIVO_FINAL[resultado.motivo]}</p>
+      <p className="mt-4 text-xl leading-7 text-niebla">
+        {motivoFinal(resultado.motivo, vista.jugadores.length)}
+      </p>
 
       <table className="mt-8 w-full text-lg">
         <caption className="sr-only">Clasificación</caption>

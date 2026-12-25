@@ -20,18 +20,20 @@ describe('situación', () => {
     mostrar(ESCENARIOS.miTurno);
     expect(screen.getByText('Tu turno')).toBeTruthy();
     expect(screen.getByRole('timer').textContent).toMatch(/^0:5\d$/);
-    for (const dato of ['Ronda', 'Tropas nuevas']) expect(screen.getByText(dato)).toBeTruthy();
+    expect(screen.getByText('Ronda')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Ganas \+11 por turno/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^11 tropas para reforzar/ })).toBeTruthy();
     const jugadores = within(screen.getByRole('list', { name: 'Jugadores' }));
     expect(jugadores.getByRole('button', { name: /^triángulo: Tú, 9 territorios/ })).toBeTruthy();
     expect(
-      jugadores.getByRole('button', { name: /^cruz: Bruno, Bot, 4 territorios/ }),
+      jugadores.getByRole('button', { name: /^cruz: Bruno, Bot, 8 territorios/ }),
     ).toBeTruthy();
   });
 
   it('en el turno de un bot cuenta lo que hace', () => {
     mostrar(ESCENARIOS.bot);
     expect(screen.getByText('Turno de Bruno')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /^Bruno ha conquistado Magreb/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Bruno te ha quitado Egipto y Libia/ })).toBeTruthy();
     expect(screen.getByText('Juega Bruno')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Terminar/ })).toBeNull();
   });
@@ -63,7 +65,7 @@ describe('territorios', () => {
   it('en el turno ajeno se miran, sin poder ordenar nada', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.turnoAjeno);
     await usuario.click(territorio('Europa Central'));
-    expect(screen.getByText(/^· 6 tropas/)).toBeTruthy();
+    expect(screen.getByText(/^· 10 tropas/)).toBeTruthy();
     // Lejos del primer toque: en el mismo sitio y tan seguido sería el final de un doble clic.
     const target = screen.getByRole('button', { name: 'Reforzar' });
     await usuario.pointer({ keys: '[MouseLeft]', target, coords: { clientX: 60, clientY: 40 } });

@@ -1,5 +1,5 @@
-import { BALANCE } from '@fronteras/shared';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { territoriosParaGanar } from '@fronteras/shared';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ESCENARIOS } from '../src/demo/escenarios';
 import { Inicio } from '../src/pantallas/Inicio';
@@ -31,9 +31,9 @@ describe('aviso de la primera partida', () => {
   it('dice también cómo se gana', () => {
     conTiempo('miTurno');
     expect(
-      screen.getByText('Ganas con 15 territorios o si tienes más que nadie tras 10 rondas.'),
+      screen.getByText('Ganas con 18 territorios o si tienes más que nadie tras 10 rondas.'),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^triángulo: Tú/ }).textContent).toContain('9 de 15');
+    expect(screen.getByRole('button', { name: /^triángulo: Tú/ }).textContent).toContain('9 de 18');
   });
 
   it('no sale a quien ya lo ha visto', () => {
@@ -48,6 +48,18 @@ describe('aviso de la primera partida', () => {
     expect(boton('Entendido')).not.toBe(document.activeElement);
     await usuario.keyboard('{Escape}');
     expect(screen.queryByText(AVISO)).toBeNull();
+  });
+
+  it('en la primera ronda dice que aún no se ataca, y el de atacar sale en la segunda', async () => {
+    const { usuario } = conTiempo('cuatro');
+    expect(screen.queryByText(AVISO)).toBeNull();
+    expect(screen.getByText('Prepara tus fronteras')).toBeTruthy();
+    await usuario.click(boton('Entendido'));
+    expect(screen.queryByText('Prepara tus fronteras')).toBeNull();
+    expect(localStorage.getItem('fronteras:avisos')).toBe('preparar');
+    cleanup();
+    conTiempo('miTurno');
+    expect(screen.getByText(AVISO)).toBeTruthy();
   });
 
   it('sin almacenamiento sale igual, y una sola vez', async () => {
@@ -71,7 +83,7 @@ describe('aviso de la primera partida', () => {
 });
 
 describe('«Cómo se juega»', () => {
-  const REGLA = 'cuesta las tropas que haya allí más 1';
+  const REGLA = 'cuesta las tropas que haya allí más 3';
 
   it('se abre en la partida sin tapar el reloj y deja repetir el aviso', async () => {
     localStorage.setItem('fronteras:avisos', 'ordenes');
@@ -79,7 +91,7 @@ describe('«Cómo se juega»', () => {
     await usuario.click(boton('Cómo se juega'));
     const panel = within(screen.getByRole('complementary', { name: 'Cómo se juega' }));
     expect(panel.getByText(REGLA)).toBeTruthy();
-    expect(panel.getByText(`${BALANCE.partida.territoriosParaGanar} territorios`)).toBeTruthy();
+    expect(panel.getByText(`${territoriosParaGanar(4)} territorios`)).toBeTruthy();
     expect(screen.getByRole('timer')).toBeTruthy();
     await usuario.click(panel.getByRole('button', { name: 'Repetir el aviso del primer turno' }));
     expect(screen.queryByRole('complementary')).toBeNull();

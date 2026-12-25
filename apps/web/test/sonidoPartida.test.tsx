@@ -35,7 +35,7 @@ describe('el sonido durante la partida', () => {
     jugadorId: 'j1',
     ronda: 1,
     tropas: 3,
-    porTerreno: 3,
+    porTerritorios: 3,
     continentes: [],
   };
   const enPartida = estadoDe('miTurno');

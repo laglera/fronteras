@@ -56,7 +56,7 @@ export function resultadoDe(
   const casi = despues.find((e) => e.tipo === 'continenteCasi' && e.jugadorId === jugadorId);
   const extra =
     completo?.tipo === 'continenteCompleto'
-      ? ` ¡${CONTINENTES[completo.continente].nombre} es tuya! +${BALANCE.continentes[completo.continente]} en cada turno.`
+      ? ` ¡${CONTINENTES[completo.continente].nombre} es tuya! +${BALANCE.continentes[completo.continente]} por turno.`
       : casi?.tipo === 'continenteCasi'
         ? ` Te falta ${MAPA[casi.falta].nombre} para tener ${CONTINENTES[casi.continente].nombre} entera.`
         : '';
@@ -120,7 +120,7 @@ function avisoContinentes(eventos: readonly Evento[], vista: VistaPartida): stri
       return [
         {
           peso: premio + 10,
-          texto: `${rival.apodo} tiene ${nombre} entera: +${premio} en cada turno.`,
+          texto: `${rival.apodo} tiene ${nombre} entera: +${premio} por turno.`,
         },
       ];
     const falta = casi.find((c) => c.jugadorId === rival.id && c.continente === e.continente);

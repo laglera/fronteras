@@ -22,7 +22,7 @@ const FORMAS = [
   'M5.4 1.2h5.2v4.2h4.2v5.2h-4.2v4.2H5.4v-4.2H1.2V5.4h4.2Z',
 ] as const;
 
-export const colorDe = (asiento: number) => COLORES[asiento] ?? 'var(--color-neutral)';
+export const colorDe = (asiento: number) => COLORES[asiento]!;
 export const sobreColorDe = (asiento: number) => SOBRE_COLOR[asiento] ?? '#fff';
 export const nombreColor = (asiento: number) => NOMBRES_COLOR[asiento] ?? '';
 export const nombreSimbolo = (asiento: number) => NOMBRES_SIMBOLO[asiento] ?? '';

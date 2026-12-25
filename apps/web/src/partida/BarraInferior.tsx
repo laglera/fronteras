@@ -7,6 +7,8 @@ interface Props {
   pasos?: ReactNode;
   titulo: ReactNode;
   detalle?: ReactNode;
+  /** Las tropas por poner o, fuera del turno propio, las que se ganan. Siempre en el mismo sitio. */
+  recuadro?: ReactNode;
   principal?: ReactNode;
   secundario?: ReactNode;
   alianzas: ReactNode;
@@ -41,6 +43,7 @@ export function BarraInferior({ ref, ...p }: Props) {
           </div>
         )}
       </div>
+      <div className="grid [grid-area:recuadro]">{p.recuadro}</div>
       <div className="grid [grid-area:principal]">{p.principal}</div>
       <div className="grid [grid-area:alianzas]">{p.alianzas}</div>
       <div className="grid [grid-area:secundario]">{p.secundario}</div>

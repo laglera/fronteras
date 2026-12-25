@@ -12,7 +12,7 @@ const pacto = (a: string, b: string): Pacto => ({
   ...ESCENARIOS.pactos.partida.pactos[0]!,
   jugadores: [a, b],
 });
-const conquista = (jugadorId: string, defensor: string | null): Evento => ({
+const conquista = (jugadorId: string, defensor: string): Evento => ({
   tipo: 'conquista',
   jugadorId,
   defensor,
@@ -30,7 +30,7 @@ const turno = (jugadorId: string): Evento => ({
   jugadorId,
   ronda: 2,
   tropas: 3,
-  porTerreno: 3,
+  porTerritorios: 3,
   continentes: [],
 });
 const fin = (ganador: string | null): Evento => ({
@@ -83,7 +83,6 @@ describe('qué suena con cada suceso', () => {
     ['otro refuerza', refuerzo('j2')],
     ['mis tropas sin usar se reparten solas', refuerzo(YO, true)],
     ['otros se atacan entre ellos', conquista('j2', 'j3')],
-    ['otro conquista un neutral', conquista('j2', null)],
     ['otro completa un continente', continente('j2')],
     ['propongo una alianza', propuesta(YO, 'j2')],
     ['se alían otros', { tipo: 'pactoFirmado', pacto: pacto('j2', 'j3') }],
@@ -101,7 +100,7 @@ describe('qué suena con cada suceso', () => {
     const alianza: Evento = { tipo: 'pactoFirmado', pacto: pacto(YO, 'j3') };
     const deMenosAMas = [
       refuerzo(YO),
-      conquista(YO, null),
+      conquista(YO, 'j2'),
       alianza,
       continente(YO),
       traicion,
@@ -135,9 +134,9 @@ describe('la tensión', () => {
     jugadores: partida.jugadores.map((j, i) => (i === 2 ? { ...j, numTerritorios } : j)),
   });
   it('sube cuando faltan 2 rondas o a alguien le faltan 2 territorios', () => {
-    expect(hayTension(con(7, 12))).toBe(false);
-    expect(hayTension(con(8, 12))).toBe(true);
-    expect(hayTension(con(7, 13))).toBe(true);
+    expect(hayTension(con(7, 15))).toBe(false);
+    expect(hayTension(con(8, 15))).toBe(true);
+    expect(hayTension(con(7, 16))).toBe(true);
   });
 });
 

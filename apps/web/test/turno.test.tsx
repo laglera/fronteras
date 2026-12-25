@@ -14,6 +14,8 @@ const opciones = () =>
   [...document.querySelectorAll('.sector')].map(
     (o) => `${o.textContent.trim()}${o.ariaDisabled === 'true' ? ' (apagado)' : ''}`,
   );
+/** Lo que dice el recuadro de las tropas por poner. */
+const recuadro = () => document.querySelector('.recuadro')!.getAttribute('aria-label');
 const cantidad = () => screen.getByRole('spinbutton').getAttribute('aria-valuenow');
 const escribir = (n: number) =>
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: String(n) } });
@@ -38,23 +40,28 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('sin nada elegido', () => {
-  it('dice cuántas tropas nuevas hay, de dónde salen y qué se puede conquistar', async () => {
+  it('dice de dónde salen las tropas y qué se puede conquistar', async () => {
     mostrar(ESCENARIOS.miTurno);
-    await frase('Tropas nuevas: 4');
-    expect(screen.getByText(/^\+4: 4 por tus \d+ puntos de terreno \(1 cada 4\)\. Ya puedes conquistar los 4 que brillan/)).toBeTruthy();
+    await frase('Refuerza y conquista.');
+    expect(
+      screen.getByText(
+        /^\+11: 2 grandes, \+4 · 7 pequeños, \+7\. Ya puedes conquistar los 4 que brillan/,
+      ),
+    ).toBeTruthy();
+    expect(recuadro()).toContain('11 tropas para reforzar');
     for (const nombre of ['Canadá Este', 'Magreb', 'China', 'Islas Británicas'])
       expect(etiqueta(nombre)).toContain('puedes conquistarlo');
     // Un solo número por territorio: sus tropas.
-    expect(territorio('Canadá Este').textContent).toBe('2CanadáEste');
+    expect(territorio('Canadá Este').textContent).toBe('3CanadáEste');
     expect(etiqueta('Japón y Corea')).toBe('Japón y Corea, de Marta, 5 tropas');
     sinRueda();
   });
 
   it('dice qué continente está casi completo', async () => {
     mostrar({ ...ESCENARIOS.miTurno, eventos: [] });
-    await frase('Tropas nuevas: 4');
+    await frase('Refuerza y conquista.');
     expect(
-      screen.getByText(/^Te falta Islas Británicas para tener Europa entera: \+5 en cada turno\./),
+      screen.getByText(/^Te falta Islas Británicas para tener Europa entera: \+2 por turno\./),
     ).toBeTruthy();
   });
 
@@ -68,14 +75,25 @@ describe('sin nada elegido', () => {
     const { usuario } = mostrar(ESCENARIOS.acabado);
     await usuario.click(territorio('Europa Central'));
     await usuario.click(boton('Reforzar'));
-    await usuario.click(boton('Reforzar 4'));
+    await usuario.click(boton('Reforzar 11'));
     await frase('Ya no puedes conquistar nada más.');
     expect(screen.getByText(/^Puedes mover tropas entre tus territorios/)).toBeTruthy();
   });
 
-  it('con dos jugadores también se puede atacar en la primera ronda', () => {
-    mostrar(ESCENARIOS.dos);
-    expect(document.querySelectorAll('[aria-label*="puedes conquistarlo"]').length).toBeGreaterThan(0);
+  it.each(['cuatro', 'dos'] as const)('en la primera ronda no se ataca, y lo dice: %s', async (cual) => {
+    const { usuario } = mostrar(ESCENARIOS[cual]);
+    expect(document.querySelectorAll('[aria-label*="puedes conquistarlo"]')).toHaveLength(0);
+    await frase('Ronda 1: sin ataques.');
+    expect(screen.getByText('sin ataques')).toBeTruthy();
+    const [mio] = document.querySelectorAll<HTMLElement>('.rotulo[data-mio]');
+    await usuario.click(mio!);
+    await usuario.click(boton(/^Atacar/));
+    const motivo = 'En la primera ronda no se puede atacar. Prepara tus fronteras.';
+    expect(screen.getByText(motivo, { selector: '.nota' })).toBeTruthy();
+    const ajeno = document.querySelector<HTMLElement>('button.rotulo:not([data-mio])')!;
+    await usuario.click(ajeno);
+    await usuario.click(boton(/^Conquistar/));
+    expect(screen.getByText(motivo, { selector: '.nota' })).toBeTruthy();
   });
 });
 
@@ -83,23 +101,26 @@ describe('la rueda de un territorio propio', () => {
   it('tiene Atacar, Mover y Reforzar, y propone reforzar con todas', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('España y Francia'));
-    expect(opciones()).toEqual(['Atacar', 'Mover', 'Reforzar']);
-    expect(screen.getByText(/^terreno pequeño/)).toBeTruthy();
-    expect(screen.getByText(/^Europa \(\+5\)/)).toBeTruthy();
+    expect(opciones()).toEqual(['Atacar 5 libres', 'Mover 5 libres', 'Reforzar']);
+    expect(screen.getByText('Da +1 por turno')).toBeTruthy();
+    expect(screen.getByText(/^· Europa entera, \+2/)).toBeTruthy();
+    expect(
+      screen.getByText('En cada territorio se quedan siempre 3 tropas. De aquí pueden salir 5.'),
+    ).toBeTruthy();
     await usuario.click(boton('Reforzar'));
-    expect(cantidad()).toBe('4');
+    expect(cantidad()).toBe('11');
     escribir(50);
-    expect(cantidad()).toBe('4');
+    expect(cantidad()).toBe('11');
     escribir(3);
     await usuario.click(boton('Reforzar 3'));
     expect(acciones.mock.calls).toEqual([[{ tipo: 'reforzar', territorio: 'espana-y-francia', tropas: 3 }]]);
-    await waitFor(() => expect(etiqueta('España y Francia')).toContain('7 tropas'));
+    await waitFor(() => expect(etiqueta('España y Francia')).toContain('11 tropas'));
     // Cumplida la orden, la rueda deja ver el mapa.
     sinRueda();
-    await frase('Tropas nuevas: 1');
+    expect(recuadro()).toContain('8 tropas para reforzar');
     await usuario.click(territorio('España y Francia'));
     await usuario.click(boton('Reforzar'));
-    await usuario.click(boton('Reforzar 1'));
+    await usuario.click(boton('Reforzar 8'));
     await waitFor(sinRueda);
     await usuario.click(territorio('España y Francia'));
     expect(opciones()[2]).toBe('Reforzar (apagado)');
@@ -109,10 +130,10 @@ describe('la rueda de un territorio propio', () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.acabado);
     await usuario.click(territorio('Groenlandia'));
     expect(opciones()).toContain('Mover (apagado)');
-    await usuario.click(boton('Mover'));
+    await usuario.click(boton(/^Mover/));
     expect(screen.getByText(/descansan? hasta tu próximo turno/, { selector: '.nota' })).toBeTruthy();
     await usuario.click(territorio('Europa Central'));
-    await usuario.click(boton('Atacar'));
+    await usuario.click(boton(/^Atacar/));
     expect(
       screen.getByText('Todo lo que hay al lado es tuyo.', { selector: '.nota' }),
     ).toBeTruthy();
@@ -122,7 +143,7 @@ describe('la rueda de un territorio propio', () => {
   it('«Atacar» deja elegir a quién, y también vale tocarlo directamente', async () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('España y Francia'));
-    await usuario.click(boton('Atacar'));
+    await usuario.click(boton(/^Atacar/));
     await frase('Toca qué quieres conquistar desde España y Francia.');
     sinRueda();
     expect(etiqueta('Islas Británicas')).toContain('puedes conquistarlo');
@@ -138,7 +159,7 @@ describe('la rueda de un territorio propio', () => {
 
   it('no enseña como objetivo a un aliado', async () => {
     const { usuario } = mostrar(ESCENARIOS.socio);
-    expect(etiqueta('Canadá Este')).toBe('Canadá Este, de Leo, 2 tropas');
+    expect(etiqueta('Canadá Este')).toBe('Canadá Este, de Leo, 3 tropas');
     await usuario.click(territorio('España y Francia'));
     expect(etiqueta('Islas Británicas')).not.toContain('puedes');
     expect(etiqueta('Magreb')).toContain('puedes conquistarlo');
@@ -149,12 +170,12 @@ describe('la rueda de un territorio ajeno', () => {
   it('son dos toques: el objetivo y «Conquistar»', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Canadá Este'));
-    expect(opciones()).toEqual(['Conquistar 3 tropas', 'Proponer alianza']);
+    expect(opciones()).toEqual(['Conquistar cuesta 6, hay 6 libres', 'Proponer alianza']);
     await frase('Canadá Este');
-    expect(screen.getByText('Desde Groenlandia: pierdes 2 tropas y queda 1 allí.')).toBeTruthy();
-    await usuario.click(boton('Conquistar 3 tropas'));
+    expect(screen.getByText('Desde Groenlandia: pierdes 3 tropas y quedan 3 allí. Ganas +2 por turno.')).toBeTruthy();
+    await usuario.click(boton(/^Conquistar/));
     expect(acciones.mock.calls).toEqual([
-      [{ tipo: 'atacar', origen: 'groenlandia', destino: 'canada-este', tropas: 3 }],
+      [{ tipo: 'atacar', origen: 'groenlandia', destino: 'canada-este', tropas: 6 }],
     ]);
     // El resultado sale junto al territorio y no hay que cerrarlo para seguir.
     expect(await screen.findByText('Has conquistado Canadá Este')).toBeTruthy();
@@ -165,10 +186,15 @@ describe('la rueda de un territorio ajeno', () => {
     expect(rueda('Islas Británicas')).toBeTruthy();
   });
 
-  it('un neutral solo se puede conquistar', async () => {
-    const { usuario } = mostrar(ESCENARIOS.miTurno);
-    await usuario.click(territorio('Magreb'));
-    expect(opciones()).toEqual(['Reforzar 3 y conquistar']);
+  it('entre dos no hay alianzas: solo se puede conquistar', async () => {
+    const { usuario } = mostrar(
+      con(ESCENARIOS.dos, (p) => {
+        p.ronda = 2;
+        for (const t of Object.values(p.territorios)) if (t.dueno === 'j1') t.tropas = 20;
+      }),
+    );
+    await usuario.click(document.querySelector<HTMLElement>('.rotulo[data-activo]')!);
+    expect(opciones()).toEqual(['Conquistar cuesta 8, hay 17 libres']);
   });
 
   it('avisa de que se completa un continente, antes y después', async () => {
@@ -176,40 +202,40 @@ describe('la rueda de un territorio ajeno', () => {
     await usuario.click(territorio('Islas Británicas'));
     expect(
       screen.getByText(
-        'Desde España y Francia: pierdes 3 tropas y queda 1 allí. Europa será tuya: +5 en cada turno.',
+        'Desde España y Francia: pierdes 4 tropas y quedan 3 allí. Ganas +1 por turno, y +2 más por tener Europa entera.',
       ),
     ).toBeTruthy();
     // Si faltan tropas y llegan con las nuevas, basta un botón.
-    await usuario.click(boton('Reforzar 1 y conquistar'));
+    await usuario.click(boton('Reforzar 2 y conquistar por 7'));
     await screen.findByText('Has conquistado Islas Británicas');
     expect(acciones.mock.calls).toEqual([
-      [{ tipo: 'reforzar', territorio: 'espana-y-francia', tropas: 1 }],
-      [{ tipo: 'atacar', origen: 'espana-y-francia', destino: 'islas-britanicas', tropas: 4 }],
+      [{ tipo: 'reforzar', territorio: 'espana-y-francia', tropas: 2 }],
+      [{ tipo: 'atacar', origen: 'espana-y-francia', destino: 'islas-britanicas', tropas: 7 }],
     ]);
     expect(
-      screen.getByText('Pierdes 3 tropas. Queda 1 allí. ¡Europa es tuya! +5 en cada turno.'),
+      screen.getByText('Pierdes 4 tropas. Quedan 3 allí. ¡Europa es tuya! +2 por turno.'),
     ).toBeTruthy();
-    await frase('Tropas nuevas: 3');
+    expect(recuadro()).toContain('9 tropas para reforzar');
   });
 
   it('deja enviar más de lo que cuesta, pero no menos', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Canadá Este'));
     await usuario.click(boton('Enviar más'));
-    expect(cantidad()).toBe('3');
+    expect(cantidad()).toBe('6');
     expect(opciones()).toEqual(['Una menos (apagado)', 'Una más', 'Conquistar']);
     // Mientras se escribe, un número que no llega no cambia la orden.
     escribir(1);
     expect(boton('Conquistar')).toBeTruthy();
-    escribir(5);
-    expect(screen.getByText('Desde Groenlandia: pierdes 2 tropas y quedan 3 allí.')).toBeTruthy();
-    await usuario.click(boton('Reforzar 2 y conquistar'));
+    escribir(8);
+    expect(screen.getByText(/^Desde Groenlandia: pierdes 3 tropas y quedan 5 allí\./)).toBeTruthy();
+    await usuario.click(boton('Reforzar 2 y conquistar por 8'));
     await screen.findByText('Has conquistado Canadá Este');
     expect(acciones).toHaveBeenLastCalledWith({
       tipo: 'atacar',
       origen: 'groenlandia',
       destino: 'canada-este',
-      tropas: 5,
+      tropas: 8,
     });
   });
 
@@ -218,10 +244,10 @@ describe('la rueda de un territorio ajeno', () => {
     // El servidor la rechaza: no quedan tantas.
     acciones.mockImplementationOnce(() => enviar({ tipo: 'reforzar', territorio: 'siberia', tropas: 99 }));
     await usuario.click(territorio('China'));
-    await usuario.click(boton('Reforzar 1 y conquistar'));
+    await usuario.click(boton('Reforzar 2 y conquistar por 7'));
     expect(
       await screen.findByText(
-        'No se ha podido reforzar Siberia con 1 tropa, así que no se ha atacado.',
+        'No se ha podido reforzar Siberia con 2 tropas, así que no se ha atacado.',
       ),
     ).toBeTruthy();
     expect(acciones).toHaveBeenCalledTimes(1);
@@ -230,13 +256,13 @@ describe('la rueda de un territorio ajeno', () => {
 
   it('si no se llega, dice cuántas faltan y no deja atacar', async () => {
     const { usuario, acciones } = mostrar(
-      con(ESCENARIOS.miTurno, (p) => (p.territorios['islas-britanicas'].tropas = 9)),
+      con(ESCENARIOS.miTurno, (p) => (p.territorios['islas-britanicas'].tropas = 16)),
     );
     await usuario.click(territorio('Islas Británicas'));
-    expect(opciones()[0]).toBe('Conquistar 10 tropas (apagado)');
-    await usuario.click(boton('Conquistar 10 tropas'));
+    expect(opciones()[0]).toBe('Conquistar cuesta 19 (apagado)');
+    await usuario.click(boton('Conquistar cuesta 19'));
     expect(
-      screen.getByText('Te faltan 3 tropas: cuesta 10 y desde España y Francia puedes enviar 7.'),
+      screen.getByText('Te faltan 3 tropas: cuesta 19 y desde España y Francia puedes enviar 16.'),
     ).toBeTruthy();
     expect(acciones).not.toHaveBeenCalled();
   });
@@ -247,21 +273,21 @@ describe('la rueda de un territorio ajeno', () => {
     const desde = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Desde' });
     expect(desde.value).toBe('egipto-y-libia');
     await usuario.selectOptions(desde, 'espana-y-francia');
-    await usuario.click(boton('Reforzar 3 y conquistar'));
+    await usuario.click(boton('Reforzar 4 y conquistar por 9'));
     await screen.findByText('Has conquistado Magreb');
     expect(acciones).toHaveBeenLastCalledWith({
       tipo: 'atacar',
       origen: 'espana-y-francia',
       destino: 'magreb',
-      tropas: 6,
+      tropas: 9,
     });
   });
 
   it('a un aliado no se le puede atacar, pero sí traicionar, y antes se pregunta', async () => {
     const { usuario, diplomacia } = mostrar(ESCENARIOS.socio);
     await usuario.click(territorio('Canadá Este'));
-    expect(opciones()).toEqual(['Conquistar 3 tropas (apagado)', 'Traicionar']);
-    await usuario.click(boton('Conquistar 3 tropas'));
+    expect(opciones()).toEqual(['Conquistar cuesta 6 (apagado)', 'Traicionar']);
+    await usuario.click(boton(/^Conquistar/));
     expect(screen.getByText('Tienes una alianza con Leo: no podéis atacaros.')).toBeTruthy();
     await usuario.click(boton('Traicionar'));
     const dialogo = within(screen.getByRole('dialog', { name: '¿Traicionar a Leo?' }));
@@ -286,7 +312,7 @@ describe('la rueda de un territorio ajeno', () => {
   it('dice por qué no se puede atacar algo lejano', async () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Australia'));
-    await usuario.click(boton('Conquistar 9 tropas'));
+    await usuario.click(boton('Conquistar cuesta 8'));
     expect(screen.getByText('No tienes ningún territorio al lado.')).toBeTruthy();
   });
 
@@ -308,28 +334,28 @@ describe('mover', () => {
   it('se elige en el mapa adónde y propone todas las que pueden salir', async () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Rusia'));
-    await usuario.click(boton('Mover'));
+    await usuario.click(boton(/^Mover/));
     await frase('Toca adónde van las tropas de Rusia.');
     expect(etiqueta('Ucrania y Balcanes')).toContain('puedes mover tropas aquí');
     expect(etiqueta('España y Francia')).not.toContain('puedes');
     await usuario.click(territorio('Ucrania y Balcanes'));
     expect(screen.getByText(/^Al llegar descansan/)).toBeTruthy();
-    expect(cantidad()).toBe('4');
+    expect(cantidad()).toBe('6');
     await usuario.click(boton('Una menos'));
-    await usuario.click(boton('Mover 3'));
+    await usuario.click(boton('Mover 5'));
     expect(acciones.mock.calls).toEqual([
-      [{ tipo: 'mover', origen: 'rusia', destino: 'ucrania-y-balcanes', tropas: 3 }],
+      [{ tipo: 'mover', origen: 'rusia', destino: 'ucrania-y-balcanes', tropas: 5 }],
     ]);
     await waitFor(sinRueda);
-    expect(etiqueta('Ucrania y Balcanes')).toContain('7 tropas, 3 descansan');
+    expect(etiqueta('Ucrania y Balcanes')).toContain('13 tropas, 5 descansan');
   });
 
   it('tocar otra cosa mientras se elige deja de mover', async () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Rusia'));
-    await usuario.click(boton('Mover'));
+    await usuario.click(boton(/^Mover/));
     await usuario.click(territorio('Canadá Este'));
-    expect(rueda('Canadá Este').getByRole('button', { name: 'Conquistar 3 tropas' })).toBeTruthy();
+    expect(rueda('Canadá Este').getByRole('button', { name: 'Conquistar cuesta 6, hay 6 libres' })).toBeTruthy();
   });
 });
 
@@ -366,7 +392,7 @@ describe('terminar y cerrar', () => {
   it('el centro es el territorio: tocarlo también la cierra', async () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Canadá Este'));
-    await usuario.click(boton('Cerrar: 2 tropas en Canadá Este'));
+    await usuario.click(boton('Cerrar: 3 tropas en Canadá Este'));
     sinRueda();
   });
 
@@ -376,10 +402,10 @@ describe('terminar y cerrar', () => {
     const parado = Date.now();
     vi.mocked(Date.now).mockImplementation(() => parado);
     await usuario.click(boton('Reforzar'));
-    await usuario.click(boton('Reforzar 4'));
+    await usuario.click(boton('Reforzar 11'));
     expect(acciones).not.toHaveBeenCalled();
     vi.mocked(Date.now).mockImplementation(() => parado + 600);
-    await usuario.click(boton('Reforzar 4'));
+    await usuario.click(boton('Reforzar 11'));
     expect(acciones).toHaveBeenCalledTimes(1);
   });
 
@@ -389,13 +415,13 @@ describe('terminar y cerrar', () => {
     await usuario.click(boton('Enviar más'));
     await usuario.click(boton('Una más'));
     await usuario.keyboard('{Escape}');
-    expect(opciones()).toEqual(['Conquistar 3 tropas', 'Proponer alianza']);
+    expect(opciones()).toEqual(['Conquistar cuesta 6, hay 6 libres', 'Proponer alianza']);
   });
 
   it('Escape y «Volver» retroceden de uno en uno', async () => {
     const { usuario } = mostrar(ESCENARIOS.miTurno);
     await usuario.click(territorio('Rusia'));
-    await usuario.click(boton('Mover'));
+    await usuario.click(boton(/^Mover/));
     await usuario.click(territorio('Ucrania y Balcanes'));
     await usuario.keyboard('{Escape}');
     await frase('Toca adónde van las tropas de Rusia.');
@@ -409,14 +435,14 @@ describe('terminar y cerrar', () => {
     const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
     act(() => territorio('Rusia').focus());
     await usuario.keyboard('{Enter}');
-    expect(document.activeElement).toBe(boton('Atacar'));
+    expect(document.activeElement).toBe(boton(/^Atacar/));
     // Las flechas van de una orden a otra y no mueven el mapa.
     await usuario.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
-    expect(document.activeElement).toBe(boton('Atacar'));
+    expect(document.activeElement).toBe(boton(/^Atacar/));
     await usuario.keyboard('{ArrowLeft}');
     expect(document.activeElement).toBe(boton('Reforzar'));
     await usuario.keyboard('{Enter}');
-    expect(document.activeElement).toBe(boton('Reforzar 4'));
+    expect(document.activeElement).toBe(boton('Reforzar 11'));
     await usuario.keyboard('{Escape}{Escape}');
     sinRueda();
     expect(document.activeElement).toBe(territorio('Rusia'));
@@ -440,8 +466,86 @@ it('en el turno de otra persona la rueda se abre, pero solo se puede negociar', 
   const { usuario } = mostrar(ESCENARIOS.turnoAjeno);
   await usuario.click(territorio('Rusia'));
   expect(opciones()).toEqual(['Atacar (apagado)', 'Mover (apagado)', 'Reforzar (apagado)']);
-  await usuario.click(boton('Mover'));
+  await usuario.click(boton(/^Mover/));
   expect(screen.getByText('No es tu turno.')).toBeTruthy();
   await usuario.click(territorio('Japón y Corea'));
-  expect(opciones()).toEqual(['Conquistar 6 tropas (apagado)', 'Proponer alianza']);
+  expect(opciones()).toEqual(['Conquistar cuesta 8 (apagado)', 'Proponer alianza']);
+});
+
+describe('las tropas para reforzar', () => {
+  it('al tocar el recuadro se encienden los territorios propios y basta tocar uno', async () => {
+    const { usuario, acciones } = mostrar(ESCENARIOS.miTurno);
+    await usuario.click(boton(/^11 tropas para reforzar/));
+    await frase('Toca dónde quieres poner las tropas.');
+    const activos = [...document.querySelectorAll('.rotulo[data-activo]')];
+    expect(activos).toHaveLength(9);
+    expect(activos.every((e) => e.matches('[data-mio]'))).toBe(true);
+    expect(etiqueta('Rusia')).toContain('puedes reforzarlo');
+    await usuario.click(territorio('Rusia'));
+    escribir(10);
+    await usuario.click(boton('Reforzar 10'));
+    expect(acciones.mock.calls).toEqual([[{ tipo: 'reforzar', territorio: 'rusia', tropas: 10 }]]);
+    await waitFor(() => expect(recuadro()).toContain('1 tropa para reforzar'));
+    await usuario.click(boton(/^1 tropa para/));
+    await usuario.keyboard('{Escape}');
+    expect(etiqueta('Rusia')).not.toContain('puedes');
+  });
+
+  it('cuando no queda ninguna, el recuadro se apaga', () => {
+    mostrar(sinReforzar(0));
+    expect(document.querySelector('.recuadro')!.textContent).toContain('Todas colocadas');
+    expect(screen.queryByRole('button', { name: /para reforzar/ })).toBeNull();
+  });
+
+  it('al querer terminar con tropas por poner, se señala', async () => {
+    const { usuario } = mostrar(ESCENARIOS.miTurno);
+    expect(document.querySelector('[data-senalado]')).toBeNull();
+    await usuario.click(boton('Terminar turno'));
+    await frase('Te quedan 11 tropas para reforzar.');
+    expect(document.querySelector('[data-senalado] .recuadro')).toBeTruthy();
+  });
+
+  it('se anuncia cuántas quedan sin decir los pasos intermedios', () => {
+    vi.useFakeTimers();
+    const { cliente } = mostrar(ESCENARIOS.miTurno);
+    const voz = () => document.querySelector('.recuadro + [role="status"]')!.textContent;
+    act(() => void vi.advanceTimersByTime(800));
+    expect(voz()).toBe('Te quedan 11 tropas para reforzar.');
+    act(() => void cliente.accion({ tipo: 'reforzar', territorio: 'rusia', tropas: 2 }));
+    act(() => void vi.advanceTimersByTime(300));
+    expect(recuadro()).toContain('9 tropas');
+    expect(voz()).toBe('Te quedan 11 tropas para reforzar.');
+    act(() => void vi.advanceTimersByTime(800));
+    expect(voz()).toBe('Te quedan 9 tropas para reforzar.');
+    vi.useRealTimers();
+  });
+});
+
+describe('lo que se gana por turno', () => {
+  it('está siempre a la vista, cambia al conquistar y dice de dónde sale', async () => {
+    const { usuario } = mostrar(ESCENARIOS.miTurno);
+    await usuario.click(territorio('Canadá Este'));
+    await usuario.click(boton(/^Conquistar/));
+    await screen.findByText('Has conquistado Canadá Este');
+    expect(document.querySelector('.variacion')!.textContent).toBe('+2');
+    await usuario.click(boton(/^Ganas \+13 por turno/));
+    const panel = within(screen.getByRole('complementary', { name: 'Lo que ganas por turno' }));
+    const filas = panel.getAllByRole('row').map((f) => f.querySelector('td')!.textContent);
+    expect(filas).toEqual(['+6', '+7', '+13']);
+    expect(panel.getByText('3 grandes')).toBeTruthy();
+  });
+
+  it('en el turno de los demás ocupa el sitio del recuadro', () => {
+    mostrar(ESCENARIOS.turnoAjeno);
+    expect(document.querySelector('.recuadro')!.textContent).toBe('Ganas+11por turno');
+    expect(screen.getAllByRole('button', { name: /^Ganas/ })).toHaveLength(1);
+  });
+
+  it('en el marcador se ve lo que gana cada uno y, en la primera ronda, quién recibe de más', async () => {
+    const { usuario } = mostrar(ESCENARIOS.cuatro);
+    await usuario.click(boton(/^círculo: Leo/));
+    const marcador = within(screen.getByRole('complementary', { name: 'Marcador' }));
+    expect(marcador.getByText('Gana por turno')).toBeTruthy();
+    expect(marcador.getAllByText(/por jugar en 2\.º lugar/)).toHaveLength(1);
+  });
 });

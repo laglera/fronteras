@@ -36,7 +36,7 @@ export function Presentacion({ vista }: { vista: VistaPartida }) {
     >
       <Simbolo asiento={yo.asiento} tamano={26} plano />
       <span>
-        <b>Juegas con el {nombreColor(yo.asiento)}.</b> Estos son tus territorios.
+        <b>Juegas con el {nombreColor(yo.asiento)}.</b> Esta es tu zona.
       </span>
     </p>
   );

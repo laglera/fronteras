@@ -1,4 +1,9 @@
-import { BALANCE, type JugadorVista, type VistaPartida } from '@fronteras/shared';
+import {
+  BALANCE,
+  territoriosParaGanar,
+  type JugadorVista,
+  type VistaPartida,
+} from '@fronteras/shared';
 import type { Ref } from 'react';
 import { useSegundos } from '../ganchos';
 import {
@@ -11,8 +16,9 @@ import {
   sobreColorDe,
 } from '../jugadores';
 import type { Sala } from '../red/tipos';
-import { plural, reloj } from '../textos';
+import { plural, reloj, sinAtaques } from '../textos';
 import { IconoAlianza } from './Iconos';
+import { Ganas } from './Recuadro';
 
 interface Props {
   ref: Ref<HTMLElement>;
@@ -21,11 +27,14 @@ interface Props {
   finTurnoMs: number | null;
   desfaseMs: number;
   alAbrirMarcador: () => void;
+  /** «Ganas +9 por turno», mientras el recuadro de abajo enseña otra cosa. */
+  ganas: { abierto: boolean; alAbrir: () => void } | null;
 }
 
 const APURO_S = 10;
 
-export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrirMarcador }: Props) {
+export function BarraSuperior(props: Props) {
+  const { ref, vista, sala, finTurnoMs, desfaseMs, alAbrirMarcador, ganas } = props;
   const segundos = useSegundos(finTurnoMs, desfaseMs);
   const yo = jugadorDe(vista, vista.yo);
   const activo = jugadorDe(vista, vista.turno.jugadorId);
@@ -65,36 +74,22 @@ export function BarraSuperior({ ref, vista, sala, finTurnoMs, desfaseMs, alAbrir
         ))}
       </ul>
 
-      <dl className="flex items-baseline gap-5.5 text-lg estrecha:gap-3 estrecha:text-base">
-        <Dato nombre="Ronda" valor={vista.ronda} nota={`de ${BALANCE.partida.rondas}`} />
-        {yo &&
-          !yo.eliminado &&
-          (mio ? (
-            <Dato nombre="Tropas nuevas" valor={yo.tropasNuevas} destacado={yo.tropasNuevas > 0} />
-          ) : (
-            <Dato nombre="Recibirás" valor={yo.tropasPorTurno} />
-          ))}
-      </dl>
+      <div className="flex items-center gap-4 text-lg estrecha:gap-3 estrecha:text-base">
+        {sinAtaques(vista) ? (
+          <p className="ronda" data-aviso>
+            <span>Ronda {vista.ronda}:</span> <b>sin ataques</b>
+          </p>
+        ) : (
+          <p className="ronda">
+            <span>Ronda</span>{' '}
+            <span>
+              <b>{vista.ronda}</b> de {BALANCE.partida.rondas}
+            </span>
+          </p>
+        )}
+        {ganas && yo && !yo.eliminado && <Ganas jugador={yo} {...ganas} />}
+      </div>
     </header>
-  );
-}
-
-function Dato(p: {
-  nombre: string;
-  valor: number;
-  nota?: string;
-  destacado?: boolean;
-}) {
-  return (
-    <div className="flex items-baseline gap-1.5 estrecha:flex-col estrecha:gap-0">
-      <dt className="estrecha:text-[13px] estrecha:leading-none estrecha:text-niebla">
-        {p.nombre}
-      </dt>
-      <dd className="whitespace-nowrap">
-        <b className={p.destacado ? 'rounded-[4px] bg-brasa px-1.5 text-noche' : ''}>{p.valor}</b>
-        {p.nota ? ` ${p.nota}` : <span className="sr-only"> tropas</span>}
-      </dd>
-    </div>
   );
 }
 
@@ -111,6 +106,7 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
   const aliado = vista.pactos.some(
     (p) => j.id !== vista.yo && p.jugadores.includes(vista.yo) && p.jugadores.includes(j.id),
   );
+  const meta = territoriosParaGanar(vista.jugadores.length);
   const situacion = j.eliminado
     ? 'Eliminado'
     : presencia?.sustituidoPorBot
@@ -123,7 +119,7 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
     `${nombreSimbolo(j.asiento)}: ${soyYo ? 'Tú' : j.apodo}`,
     j.esBot && 'Bot',
     plural(j.numTerritorios, 'territorio', 'territorios') +
-      (soyYo ? ` de los ${BALANCE.partida.territoriosParaGanar} que dan la victoria` : ''),
+      (soyYo ? ` de los ${meta} que dan la victoria` : ''),
     situacion,
     aliado && 'Alianza contigo',
   ];
@@ -148,7 +144,7 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
         <span className="flex min-w-0 items-center gap-1.5 text-[15px] estrecha:w-full estrecha:gap-1 estrecha:text-[13px] baja:w-auto">
           <b className="shrink-0 text-lg estrecha:text-[15px] estrecha:leading-5">
             {j.numTerritorios}
-            {soyYo && ` de ${BALANCE.partida.territoriosParaGanar}`}
+            {soyYo && ` de ${meta}`}
           </b>
           {j.esBot && <EtiquetaBot claro={turno} />}
           {/* Con el nombre tachado y 0 territorios ya se entiende si falta sitio. */}

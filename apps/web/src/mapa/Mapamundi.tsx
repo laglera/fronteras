@@ -48,6 +48,7 @@ import {
   Zonas,
   type Enfoque,
 } from './Capas';
+import { ORILLAS_DE_CRUCE, sinCruzar, sitioDeOrilla, type Orilla } from './cruces';
 import {
   cargarPaises,
   etiquetaDe,
@@ -58,6 +59,7 @@ import {
   type Punto,
 } from './datos';
 import { useFondo } from './fondos';
+import { Recogida } from './Recogida';
 import {
   cajaDe,
   colocarAviso,
@@ -104,11 +106,21 @@ export interface Notas {
 
 const SIN_NOTAS: Notas = {};
 const NINGUNO: ReadonlySet<TerritorioId> = new Set();
-const AVISO = { ancho: 284, alto: 116 };
-/** Lo que crece el aviso que dice también cómo se gana. */
-const ALTO_OBJETIVO = 40;
-/** En un móvil en horizontal, con el botón al lado. */
-const AVISO_BAJO = { ancho: 376, alto: 66 };
+/** El aviso de la primera vez. En un móvil en horizontal, con el botón al lado. */
+const AVISO = { ancho: 284, texto: 260, botones: 78 };
+const AVISO_BAJO = { ancho: 390, texto: 236, botones: 28 };
+function cajaDeAviso(aviso: NonNullable<Notas['aviso']>, bajo: boolean) {
+  const { ancho, texto, botones } = bajo ? AVISO_BAJO : AVISO;
+  const filas = (frase: string, letra: number) => Math.ceil((frase.length * letra) / texto);
+  return {
+    ancho,
+    alto:
+      botones +
+      18 * filas(aviso.objetivo ?? '', 7.4) +
+      20 * filas(aviso.titulo, 8.6) +
+      18 * filas(aviso.texto, 7.4),
+  };
+}
 const ANCHO_RESULTADO = 250;
 const lineas = (texto: string, letra: number) =>
   Math.ceil((texto.length * letra) / (ANCHO_RESULTADO - 24));
@@ -126,6 +138,8 @@ interface Props {
   notas?: Notas;
   resultado?: ResultadoMapa | null;
   jugada?: Jugada | null;
+  /** Enseña un momento lo que da cada territorio propio. */
+  recogiendo?: boolean;
   /** Lo que se puede hacer con un territorio, en una rueda sobre él. */
   rueda?: RuedaMapa | null;
   /** Se ha tocado el mapa fuera de la rueda y de los territorios. */
@@ -147,7 +161,7 @@ const encuadrePropio = (ids: readonly TerritorioId[], margen: Margen) => (zona: 
 /** En un móvil, franja de botones que flotan sobre la barra de abajo, con su aire. */
 const FRANJA = 56;
 /** En un móvil en vertical, el aviso va encima de esa franja, a todo lo ancho. */
-const ALTO_AVISO_MOVIL = 112;
+const ALTO_AVISO_MOVIL = 134;
 /** Lo que más puede flotar sobre el mapa de un móvil: el resumen, una propuesta y el aviso. */
 const AIRE_VERTICAL = { arriba: 132, abajo: FRANJA + ALTO_AVISO_MOVIL };
 const AIRE_HORIZONTAL = { arriba: 0, abajo: FRANJA };
@@ -157,7 +171,7 @@ const AIRE_ROTULO = { x: 56, arriba: 48, abajo: 46 };
 export function Mapamundi(props: Props) {
   const { vista, alElegir, seleccion = null, enfoque = SIN_ENFOQUE, jugada = null } = props;
   const { arriba = 0, abajo = 0, sobre = 0, notas = SIN_NOTAS, resultado = null } = props;
-  const { rueda = null, alTocarFuera, conPropuesta = false } = props;
+  const { rueda = null, alTocarFuera, conPropuesta = false, recogiendo = false } = props;
   const centroRueda = rueda?.id ?? null;
   // Solo cuenta lo que miden sus piezas, no que se hayan vuelto a pintar.
   const piezas = rueda ? JSON.stringify(rueda.piezas) : '';
@@ -191,7 +205,13 @@ export function Mapamundi(props: Props) {
   const encuadreInicial = useMemo(
     () =>
       estrecha && alElegir && propios
-        ? encuadrePropio([...(propios.split(',') as TerritorioId[]), ...enfoque.activos], margen)
+        ? encuadrePropio(
+            [
+              ...(propios.split(',') as TerritorioId[]),
+              ...sinCruzar(enfoque.activos, propios.split(',') as TerritorioId[]),
+            ],
+            margen,
+          )
         : verMundo,
     // Solo cuenta lo que se tiene al abrir la partida: ganar terreno no mueve el mapa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -308,11 +328,11 @@ export function Mapamundi(props: Props) {
       tapados: new Set(nombres.filter(([, n]) => chocan(caja, n)).map(([otro]) => otro)),
     };
   }, [resultado, enfoque, escena, enPantalla, esMio]);
-  const conObjetivo = notas.aviso?.objetivo !== undefined;
-  const cajaAviso = useMemo(() => {
-    const { ancho, alto } = zona.alto <= 500 ? AVISO_BAJO : AVISO;
-    return { ancho, alto: alto + (conObjetivo ? ALTO_OBJETIVO : 16) };
-  }, [zona.alto, conObjetivo]);
+  const { aviso } = notas;
+  const cajaAviso = useMemo(
+    () => (aviso ? cajaDeAviso(aviso, zona.alto <= 500) : { ancho: 0, alto: 0 }),
+    [aviso, zona.alto],
+  );
   const sitioAviso = useMemo(() => {
     const mios = propios.split(',') as TerritorioId[];
     // Sin nada que conquistar, se señala uno propio.
@@ -397,7 +417,7 @@ export function Mapamundi(props: Props) {
         data-nivel={nivel}
         onKeyDown={alPulsarTecla}
         onClick={(e) => {
-          if (!(e.target as Element).closest('[data-territorio], .rueda, .boton')) alTocarFuera?.();
+          if (!(e.target as Element).closest('[data-territorio], .rueda, .boton, .vuelta')) alTocarFuera?.();
         }}
         {...gestos}
       >
@@ -495,6 +515,21 @@ export function Mapamundi(props: Props) {
             </span>
           );
         })}
+        {ORILLAS_DE_CRUCE.map((orilla) => (
+          <Vuelta
+            key={orilla.territorio}
+            orilla={orilla}
+            sitio={sitioDeOrilla(orilla, nivel)}
+            activa={
+              activos.has(orilla.adonde) &&
+              (origen ? origen === orilla.territorio : esMio(orilla.territorio))
+            }
+            alCruzar={
+              alElegir &&
+              (() => control.centrar([etiquetaDe(orilla.adonde, nivel), entradaDe(orilla)]))
+            }
+          />
+        ))}
         {TERRITORIO_IDS.map((id) => (
           <Rotulo
             key={id}
@@ -515,6 +550,7 @@ export function Mapamundi(props: Props) {
             alEnfocar={() => control.asegurar([etiquetaDe(id, nivel)])}
           />
         ))}
+        {recogiendo && <Recogida vista={vista} nivel={nivel} />}
         {rueda && sitioRueda && (
           <div
             className="sitio-rueda"
@@ -589,6 +625,45 @@ export function Mapamundi(props: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/** El borde por el que se entra al otro lado. */
+const entradaDe = ({ territorio, adonde }: Orilla) =>
+  ORILLAS_DE_CRUCE.find((o) => o.territorio === adonde && o.adonde === territorio)!.borde;
+
+/** Adónde lleva una ruta que sale por el borde del mapa. Al tocarla se va allí. */
+function Vuelta(p: { orilla: Orilla; sitio: Punto; activa: boolean; alCruzar?: () => void }) {
+  const { lado, texto, territorio } = p.orilla;
+  const contenido = (
+    <span>
+      {lado === 'izquierda' && <i>◂</i>}
+      {texto}
+      {lado === 'derecha' && <i>▸</i>}
+    </span>
+  );
+  const comun = {
+    className: 'vuelta',
+    'data-lado': lado,
+    'data-activa': p.activa || undefined,
+    style: posicion(p.sitio),
+  };
+  if (!p.alCruzar)
+    return (
+      <span {...comun} aria-hidden="true">
+        {contenido}
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      {...comun}
+      tabIndex={-1}
+      aria-label={`Desde ${MAPA[territorio].nombre} se pasa por mar ${texto}. Ver el otro lado`}
+      onClick={p.alCruzar}
+    >
+      {contenido}
+    </button>
   );
 }
 
@@ -743,9 +818,10 @@ function Rotulo(p: PropsRotulo) {
   const t = vista.territorios[id];
   const dueno = jugadorDe(vista, t.dueno);
   const { nombre } = MAPA[id];
-  const color: CSSProperties = dueno
-    ? { background: colorDe(dueno.asiento), color: sobreColorDe(dueno.asiento) }
-    : {};
+  const color = dueno && {
+    background: colorDe(dueno.asiento),
+    color: sobreColorDe(dueno.asiento),
+  };
   const caja = resultado && cajaResultado(resultado);
   const contenido = (
     <>
@@ -790,7 +866,7 @@ function Rotulo(p: PropsRotulo) {
     );
   const descripcion = [
     nombre,
-    !dueno ? 'neutral' : dueno.id === vista.yo ? 'tuyo' : `de ${dueno.apodo}`,
+    dueno?.id === vista.yo ? 'tuyo' : `de ${dueno?.apodo}`,
     tropas(t.tropas),
     t.agotadas > 0 && plural(t.agotadas, 'descansa', 'descansan'),
     p.activo && p.notas.activo,

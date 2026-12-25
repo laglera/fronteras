@@ -1,20 +1,31 @@
-import { BALANCE } from '@fronteras/shared';
+import { BALANCE, territoriosParaGanar } from '@fronteras/shared';
 import { useSyncExternalStore } from 'react';
 import { guardarAvisos, leerAvisos } from '../red/almacen';
+import { SIN_ATAQUES } from '../textos';
 
 /*
- * Aviso de la primera partida. Está hasta que se hace lo que dice o se cierra.
+ * Avisos de la primera partida: uno para la ronda sin ataques y otro para la primera conquista. Cada
+ * uno está hasta que se hace lo que dice o se cierra.
  */
 
-const { territoriosParaGanar, rondas } = BALANCE.partida;
+/** Se guarda el último visto: quien ha visto el de atacar no necesita el otro. */
+export type AvisoInicial = 'preparar' | 'atacar';
+const GUARDADO: Record<AvisoInicial, string> = { preparar: 'preparar', atacar: 'ordenes' };
 
-export const AVISO = {
-  objetivo: `Ganas con ${territoriosParaGanar} territorios o si tienes más que nadie tras ${rondas} rondas.`,
-  titulo: 'Toca un territorio que brille',
-  texto: 'Conquistarlo cuesta sus tropas más\u00a01.',
-} as const;
-
-const VISTO = 'ordenes';
+export function textoAviso(cual: AvisoInicial, jugadores: number) {
+  const objetivo = `Ganas con ${territoriosParaGanar(jugadores)} territorios o si tienes más que nadie tras ${BALANCE.partida.rondas} rondas.`;
+  return cual === 'preparar'
+    ? {
+        objetivo,
+        titulo: 'Prepara tus fronteras',
+        texto: `${SIN_ATAQUES} Toca un territorio tuyo para reforzarlo.`,
+      }
+    : {
+        objetivo,
+        titulo: 'Toca un territorio que brille',
+        texto: 'Verás lo que cuesta conquistarlo y cuántas tropas puedes enviar.',
+      };
+}
 
 const oyentes = new Set<() => void>();
 function suscribir(alCambiar: () => void) {
@@ -26,7 +37,10 @@ function guardar(vistos: string) {
   for (const avisar of oyentes) avisar();
 }
 
-export const darPorVisto = () => guardar(VISTO);
+export const darPorVisto = (cual: AvisoInicial) => guardar(GUARDADO[cual]);
 export const repetirAviso = () => guardar('');
 
-export const useAvisoVisto = () => useSyncExternalStore(suscribir, leerAvisos) === VISTO;
+export function useAvisoVisto(cual: AvisoInicial): boolean {
+  const visto = useSyncExternalStore(suscribir, leerAvisos);
+  return visto === GUARDADO.atacar || visto === GUARDADO[cual];
+}

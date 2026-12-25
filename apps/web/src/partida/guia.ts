@@ -1,13 +1,12 @@
 import {
-  BALANCE,
-  CONTINENTES,
   MAPA,
   type TerritorioId,
   type VistaPartida,
 } from '@fronteras/shared';
 import type { Enfoque } from '../mapa/Capas';
-import { plural, tropas } from '../textos';
+import { GUARNICION, plural, sinAtaques, tropas } from '../textos';
 import { pistaPropia } from './continentes';
+import { loQueSeGana } from './ganancia';
 import { alcanza, planesDesde } from './ordenes';
 import type { Orden, Turno } from './useTurno';
 
@@ -15,12 +14,17 @@ import type { Orden, Turno } from './useTurno';
  * Lo que se dice y se destaca en cada momento del turno propio.
  */
 
-type Situacion = Pick<Turno, 'mio' | 'orden' | 'elegido' | 'opciones' | 'alcanzables'>;
+type Situacion = Pick<
+  Turno,
+  'mio' | 'orden' | 'elegido' | 'opciones' | 'alcanzables' | 'poniendo'
+>;
 
 const NADIE: ReadonlySet<TerritorioId> = new Set();
 
-export function enfoqueDe({ mio, orden, elegido, opciones, alcanzables }: Situacion): Enfoque {
+export function enfoqueDe(situacion: Situacion): Enfoque {
+  const { mio, orden, elegido, opciones, alcanzables, poniendo } = situacion;
   const comun = { atenuar: true, origen: null, destino: null, mirado: null, activos: NADIE };
+  if (poniendo) return { ...comun, activos: new Set(opciones.keys()) };
   switch (orden?.tipo) {
     case 'propio': {
       const objetivos = mio ? planesDesde(opciones, orden.id).filter(alcanza) : [];
@@ -46,8 +50,12 @@ export function enfoqueDe({ mio, orden, elegido, opciones, alcanzables }: Situac
 }
 
 /** Qué significa el brillo, para quien usa un lector de pantalla. */
-export const significado = (orden: Turno['orden']): string =>
-  orden?.tipo === 'mover' ? 'puedes mover tropas aquí' : 'puedes conquistarlo';
+export const significado = ({ orden, poniendo }: Pick<Turno, 'orden' | 'poniendo'>): string =>
+  poniendo
+    ? 'puedes reforzarlo'
+    : orden?.tipo === 'mover'
+      ? 'puedes mover tropas aquí'
+      : 'puedes conquistarlo';
 
 /** Una frase sobre el territorio que se ha tocado, debajo de su ficha. */
 export function consecuencia(
@@ -55,17 +63,15 @@ export function consecuencia(
   orden: Orden,
   cantidad: number,
   mio: boolean,
+  /** Las que pueden salir de un territorio propio. */
+  libres = 0,
 ): string | null {
   switch (orden.tipo) {
     case 'atacar': {
       if (!alcanza(orden.plan)) return null;
       const { tropas: defienden } = vista.territorios[orden.id];
       const quedan = cantidad - defienden;
-      const continente = CONTINENTES[MAPA[orden.id].continente];
-      const completa = continente.territorios.every(
-        (t) => t === orden.id || vista.territorios[t].dueno === vista.yo,
-      );
-      return `Desde ${MAPA[orden.plan.origen].nombre}: pierdes ${tropas(defienden)} y ${quedan === 1 ? 'queda' : 'quedan'} ${quedan} allí.${completa ? ` ${continente.nombre} será tuya: +${BALANCE.continentes[continente.id]} en cada turno.` : ''}`;
+      return `Desde ${MAPA[orden.plan.origen].nombre}: pierdes ${tropas(defienden)} y quedan ${quedan} allí. ${loQueSeGana(vista, orden.id)}`;
     }
     case 'mover':
       return 'Al llegar descansan: no atacan ni se mueven hasta tu próximo turno.';
@@ -73,7 +79,8 @@ export function consecuencia(
       const { agotadas } = vista.territorios[orden.id];
       if (agotadas)
         return `${agotadas === 1 ? '1 tropa descansa: no ataca ni se mueve' : `${agotadas} tropas descansan: no atacan ni se mueven`} hasta tu próximo turno.`;
-      return mio ? 'Aquí debe quedarse siempre al menos 1 tropa.' : null;
+      if (!mio) return null;
+      return `${GUARNICION} ${libres ? `De aquí ${libres === 1 ? 'puede salir 1' : `pueden salir ${libres}`}.` : 'De aquí no puede salir ninguna.'}`;
     }
     default:
       return null;
@@ -92,8 +99,13 @@ export function fraseDe(turno: Turno, vista: VistaPartida, procedencia: string |
   const { orden, alcanzables, opciones, tropasNuevas, nota, dudando } = turno;
   if (dudando)
     return {
-      titulo: `Te ${tropasNuevas === 1 ? 'queda 1 tropa nueva' : `quedan ${tropasNuevas} tropas nuevas`}.`,
+      titulo: `Te ${tropasNuevas === 1 ? 'queda 1 tropa' : `quedan ${tropasNuevas} tropas`} para reforzar.`,
       detalle: `Si terminas ahora, ${tropasNuevas === 1 ? 'irá sola' : 'irán solas'} a tu frontera.`,
+    };
+  if (turno.poniendo)
+    return {
+      titulo: 'Toca dónde quieres poner las tropas.',
+      detalle: 'Brillan todos tus territorios. Refuerza sobre todo los que tienen rivales al lado.',
     };
   if (orden?.tipo === 'mover')
     return {
@@ -112,23 +124,29 @@ export function fraseDe(turno: Turno, vista: VistaPartida, procedencia: string |
   const conquista = n
     ? `Ya puedes conquistar ${n === 1 ? 'el que brilla: tócalo' : `los ${n} que brillan: toca uno`}, o`
     : 'No llegan para conquistar nada. Toca';
-  const { titulo, detalle } = tropasNuevas
+  const unir = (...partes: (string | null)[]) => partes.filter(Boolean).join(' ');
+  const { titulo, detalle } = sinAtaques(vista)
     ? {
-        titulo: `Tropas nuevas: ${tropasNuevas}`,
-        detalle: [procedencia ?? pista, `${conquista} uno tuyo para reforzarlo.`]
-          .filter(Boolean)
-          .join(' '),
+        titulo: 'Ronda 1: sin ataques.',
+        detalle: tropasNuevas
+          ? unir(procedencia, 'Prepara tus fronteras: toca un territorio tuyo para reforzarlo.')
+          : `${puedeMover ? 'Puedes mover tropas hacia tus fronteras o terminar el turno.' : 'Termina el turno.'} En la ronda 2 ya se ataca.`,
       }
-    : n
+    : tropasNuevas
       ? {
-          titulo: `Aún puedes conquistar ${plural(n, 'territorio', 'territorios')}.`,
-          detalle: [`${conquista} termina el turno.`, pista].filter(Boolean).join(' '),
+          titulo: 'Refuerza y conquista.',
+          detalle: unir(procedencia ?? pista, `${conquista} uno tuyo para reforzarlo.`),
         }
-      : {
-          titulo: 'Ya no puedes conquistar nada más.',
-          detalle: puedeMover
-            ? 'Puedes mover tropas entre tus territorios o terminar el turno.'
-            : 'Termina el turno.',
-        };
+      : n
+        ? {
+            titulo: `Aún puedes conquistar ${plural(n, 'territorio', 'territorios')}.`,
+            detalle: unir(`${conquista} termina el turno.`, pista),
+          }
+        : {
+            titulo: 'Ya no puedes conquistar nada más.',
+            detalle: puedeMover
+              ? 'Puedes mover tropas entre tus territorios o terminar el turno.'
+              : 'Termina el turno.',
+          };
   return { titulo, detalle: nota ?? detalle, grave: nota !== null };
 }

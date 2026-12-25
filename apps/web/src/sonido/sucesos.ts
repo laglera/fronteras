@@ -1,4 +1,10 @@
-import { BALANCE, type Evento, type JugadorId, type VistaPartida } from '@fronteras/shared';
+import {
+  BALANCE,
+  territoriosParaGanar,
+  type Evento,
+  type JugadorId,
+  type VistaPartida,
+} from '@fronteras/shared';
 import { importancia, type Efecto } from './catalogo';
 
 /*
@@ -54,9 +60,9 @@ const CERCA_DE_GANAR = 2;
 
 /** Queda poco: se acaban las rondas o a alguien le falta muy poco para ganar. */
 export function hayTension({ ronda, jugadores }: VistaPartida): boolean {
-  const { rondas, territoriosParaGanar } = BALANCE.partida;
+  const meta = territoriosParaGanar(jugadores.length);
   return (
-    rondas - ronda <= RONDAS_FINALES ||
-    jugadores.some((j) => territoriosParaGanar - j.numTerritorios <= CERCA_DE_GANAR)
+    BALANCE.partida.rondas - ronda <= RONDAS_FINALES ||
+    jugadores.some((j) => meta - j.numTerritorios <= CERCA_DE_GANAR)
   );
 }

@@ -83,7 +83,7 @@ export const ORILLAS = Object.fromEntries(
   Object.entries(territorios).map(([id, t]) => [id, orillaDe(t)]),
 ) as Record<TerritorioId, Orilla>;
 
-/** Conexiones por mar: van de `puntos[0]` a `puntos[1]`. */
+/** Conexiones por mar: van de `puntos[0]` a `puntos[1]`. Las que dan la vuelta, en `cruces.ts`. */
 export const RUTAS = rutas;
 /** Líneas entre territorios que se tocan, dentro de un continente y entre dos. */
 export const LINDES = { territorios: fronteras, continentes } as const;
