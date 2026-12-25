@@ -105,12 +105,12 @@ export const botonConquistar = ({ libres }: Opcion, enviadas: number, contando =
 /** Lo que se lee antes de confirmar. */
 export function consecuenciaEsperada(
   vista: VistaPartida,
-  { origen, destino }: Opcion,
+  { origen, destino, libres }: Opcion,
   enviadas: number,
 ) {
   const mueren = vista.territorios[destino].tropas;
-  const quedan = enviadas - mueren;
-  return `Desde ${MAPA[origen].nombre}: pierdes ${tropas(mueren)} y quedan ${quedan} allí. Ganas +${MAPA[destino].tamano === 'grande' ? 2 : 1} por turno`;
+  const enOrigen = vista.territorios[origen].tropas - Math.min(enviadas, libres);
+  return `Pierdes ${tropas(mueren)}. Quedan ${enviadas - mueren} en ${MAPA[destino].nombre} y ${enOrigen} en ${MAPA[origen].nombre}. Ganas +${MAPA[destino].tamano === 'grande' ? 2 : 1} por turno`;
 }
 
 /** Por qué no se puede conquistar algo que cuesta demasiado. */

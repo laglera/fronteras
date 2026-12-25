@@ -1,7 +1,9 @@
+import { motor } from '@fronteras/engine';
 import type { EstadoPartida } from '@fronteras/shared';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ESCENARIOS, type Escenario } from '../src/demo/escenarios';
+import { Ganas } from '../src/partida/Recuadro';
 import { mostrar as mostrarEscenario, territorio } from './mostrar';
 
 const boton = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -103,7 +105,7 @@ describe('la rueda de un territorio propio', () => {
     await usuario.click(territorio('España y Francia'));
     expect(opciones()).toEqual(['Atacar 5 libres', 'Mover 5 libres', 'Reforzar']);
     expect(screen.getByText('Da +1 por turno')).toBeTruthy();
-    expect(screen.getByText(/^· Europa entera, \+2/)).toBeTruthy();
+    expect(screen.getByText(/^· Con Europa entera, \+2 más/)).toBeTruthy();
     expect(
       screen.getByText('En cada territorio se quedan siempre 3 tropas. De aquí pueden salir 5.'),
     ).toBeTruthy();
@@ -172,7 +174,7 @@ describe('la rueda de un territorio ajeno', () => {
     await usuario.click(territorio('Canadá Este'));
     expect(opciones()).toEqual(['Conquistar cuesta 6, hay 6 libres', 'Proponer alianza']);
     await frase('Canadá Este');
-    expect(screen.getByText('Desde Groenlandia: pierdes 3 tropas y quedan 3 allí. Ganas +2 por turno.')).toBeTruthy();
+    expect(screen.getByText('Pierdes 3 tropas. Quedan 3 en Canadá Este y 3 en Groenlandia. Ganas +2 por turno.')).toBeTruthy();
     await usuario.click(boton(/^Conquistar/));
     expect(acciones.mock.calls).toEqual([
       [{ tipo: 'atacar', origen: 'groenlandia', destino: 'canada-este', tropas: 6 }],
@@ -202,7 +204,7 @@ describe('la rueda de un territorio ajeno', () => {
     await usuario.click(territorio('Islas Británicas'));
     expect(
       screen.getByText(
-        'Desde España y Francia: pierdes 4 tropas y quedan 3 allí. Ganas +1 por turno, y +2 más por tener Europa entera.',
+        'Pierdes 4 tropas. Quedan 3 en Islas Británicas y 3 en España y Francia. Ganas +1 por turno, y +2 más por tener Europa entera.',
       ),
     ).toBeTruthy();
     // Si faltan tropas y llegan con las nuevas, basta un botón.
@@ -228,7 +230,7 @@ describe('la rueda de un territorio ajeno', () => {
     escribir(1);
     expect(boton('Conquistar')).toBeTruthy();
     escribir(8);
-    expect(screen.getByText(/^Desde Groenlandia: pierdes 3 tropas y quedan 5 allí\./)).toBeTruthy();
+    expect(screen.getByText(/^Pierdes 3 tropas\. Quedan 5 en Canadá Este y 3 en Groenlandia\./)).toBeTruthy();
     await usuario.click(boton('Reforzar 2 y conquistar por 8'));
     await screen.findByText('Has conquistado Canadá Este');
     expect(acciones).toHaveBeenLastCalledWith({
@@ -535,6 +537,20 @@ describe('lo que se gana por turno', () => {
     expect(panel.getByText('3 grandes')).toBeTruthy();
   });
 
+  it('lo que cambia seguido se suma', () => {
+    const [jugador] = motor.vistaPara(ESCENARIOS.miTurno.partida, 'j1').jugadores;
+    const con = (tropasPorTurno: number) => (
+      <Ganas jugador={{ ...jugador!, tropasPorTurno }} abierto={false} alAbrir={() => {}} />
+    );
+    const { rerender } = render(con(11));
+    rerender(con(9));
+    expect(document.querySelector('.variacion')!.textContent).toBe('−2');
+    rerender(con(8));
+    expect(document.querySelector('.variacion')!.textContent).toBe('−3');
+    rerender(con(11));
+    expect(document.querySelector('.variacion')).toBeNull();
+  });
+
   it('en el turno de los demás ocupa el sitio del recuadro', () => {
     mostrar(ESCENARIOS.turnoAjeno);
     expect(document.querySelector('.recuadro')!.textContent).toBe('Ganas+11por turno');
@@ -546,6 +562,6 @@ describe('lo que se gana por turno', () => {
     await usuario.click(boton(/^círculo: Leo/));
     const marcador = within(screen.getByRole('complementary', { name: 'Marcador' }));
     expect(marcador.getByText('Gana por turno')).toBeTruthy();
-    expect(marcador.getAllByText(/por jugar en 2\.º lugar/)).toHaveLength(1);
+    expect(marcador.getAllByText(/por jugar 2\.º/)).toHaveLength(1);
   });
 });

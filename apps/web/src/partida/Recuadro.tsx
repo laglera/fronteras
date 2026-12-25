@@ -72,13 +72,14 @@ export function RecuadroTropas({ asiento, tropas: n, senalado, pulsado, alPulsar
 
 const VARIACION_MS = 2_200;
 
-/** Lo que acaba de cambiar un número, un momento: «+2» o «−2». */
+/** Lo que acaba de cambiar un número, un momento: «+2» o «−2». Los cambios seguidos se suman. */
 function useVariacion(valor: number) {
   const [previo, setPrevio] = useState(valor);
   const [variacion, setVariacion] = useState<{ cuanto: number; vez: number } | null>(null);
   if (previo !== valor) {
     setPrevio(valor);
-    setVariacion({ cuanto: valor - previo, vez: (variacion?.vez ?? 0) + 1 });
+    const cuanto = (variacion?.cuanto ?? 0) + valor - previo;
+    setVariacion(cuanto ? { cuanto, vez: (variacion?.vez ?? 0) + 1 } : null);
   }
   const vez = variacion?.vez;
   useEffect(() => {

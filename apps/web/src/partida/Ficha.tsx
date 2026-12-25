@@ -33,7 +33,7 @@ export function Ficha({ vista, id, children }: Props) {
         <span className="whitespace-nowrap">· {tropas(t.tropas)} ·</span>
         <b className="whitespace-nowrap text-white">Da +{tropasQueDa(id)} por turno</b>
         <span className="whitespace-nowrap">
-          · {CONTINENTES[continente].nombre} entera, +{BALANCE.continentes[continente]}
+          · Con {CONTINENTES[continente].nombre} entera, +{BALANCE.continentes[continente]} más
         </span>
       </p>
       {children && <p className="mt-0.5 text-white">{children}</p>}

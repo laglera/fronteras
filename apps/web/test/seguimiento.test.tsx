@@ -184,8 +184,12 @@ describe('la crónica', () => {
     expect(procedencia(vista, { tropas: 11, porTerritorios: 11, continentes: [] })).toBe(
       '+11: 2 grandes, +4 · 7 pequeños, +7.',
     );
-    expect(procedencia(vista, { tropas: 15, porTerritorios: 11, continentes: [] })).toBe(
-      '+15: 2 grandes, +4 · 7 pequeños, +7 · primer turno, +4.',
+    const primera = {
+      ...vista,
+      jugadores: vista.jugadores.map((j) => ({ ...j, asiento: 1 as const, salida: { turno: 4, zona: 3 } })),
+    };
+    expect(procedencia(primera, { tropas: 18, porTerritorios: 11, continentes: [] })).toBe(
+      '+18: 2 grandes, +4 · 7 pequeños, +7 · solo este turno, +4 por jugar 2.º y +3 por zona difícil.',
     );
   });
 

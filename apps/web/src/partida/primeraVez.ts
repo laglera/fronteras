@@ -1,4 +1,4 @@
-import { BALANCE, territoriosParaGanar } from '@fronteras/shared';
+import { BALANCE, segunJugadores, territoriosParaGanar } from '@fronteras/shared';
 import { useSyncExternalStore } from 'react';
 import { guardarAvisos, leerAvisos } from '../red/almacen';
 import { SIN_ATAQUES } from '../textos';
@@ -14,11 +14,12 @@ const GUARDADO: Record<AvisoInicial, string> = { preparar: 'preparar', atacar: '
 
 export function textoAviso(cual: AvisoInicial, jugadores: number) {
   const objetivo = `Ganas con ${territoriosParaGanar(jugadores)} territorios o si tienes más que nadie tras ${BALANCE.partida.rondas} rondas.`;
+  const alEmpezar = BALANCE.inicio.tropas[segunJugadores(jugadores)];
   return cual === 'preparar'
     ? {
         objetivo,
         titulo: 'Prepara tus fronteras',
-        texto: `${SIN_ATAQUES} Toca un territorio tuyo para reforzarlo.`,
+        texto: `${SIN_ATAQUES} Refuerza los que tienen rivales al lado: con ${alEmpezar} tropas, un territorio cae con ${alEmpezar + BALANCE.partida.guarnicion}.`,
       }
     : {
         objetivo,

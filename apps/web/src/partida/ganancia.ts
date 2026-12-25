@@ -93,8 +93,8 @@ const ORDINALES = ['1.º', '2.º', '3.º', '4.º'] as const;
 /** Las tropas de más que alguien recibe en su primer turno, con el motivo de cada una. */
 export function salidaDe({ asiento, salida }: Pick<Jugador, 'asiento' | 'salida'>) {
   const motivos = [
-    ...(salida.turno ? [{ tropas: salida.turno, motivo: `por jugar en ${ORDINALES[asiento]} lugar` }] : []),
-    ...(salida.zona ? [{ tropas: salida.zona, motivo: 'por su zona' }] : []),
+    ...(salida.turno ? [{ tropas: salida.turno, motivo: `por jugar ${ORDINALES[asiento]}` }] : []),
+    ...(salida.zona ? [{ tropas: salida.zona, motivo: 'por zona difícil' }] : []),
   ];
   return { total: salida.turno + salida.zona, motivos };
 }

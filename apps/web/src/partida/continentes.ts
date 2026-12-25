@@ -9,7 +9,8 @@ import {
   type VistaPartida,
 } from '@fronteras/shared';
 import { jugadorDe } from '../jugadores';
-import { desglose, enUnaLinea } from './ganancia';
+import { enumerar } from '../textos';
+import { desglose, enUnaLinea, salidaDe } from './ganancia';
 
 /*
  * Quién tiene cada continente y a quién le falta poco. Todo sale de lo que se ve en el mapa.
@@ -67,5 +68,8 @@ export function procedencia(
   const { tropas: total, porTerritorios, continentes } = evento;
   const salida = continentes.reduce((n, c) => n - BALANCE.continentes[c], total - porTerritorios);
   const partes = enUnaLinea(desglose(vista, vista.yo));
-  return `+${total}: ${partes}${salida > 0 ? ` · primer turno, +${salida}` : ''}.`;
+  if (salida <= 0) return `+${total}: ${partes}.`;
+  const { motivos } = salidaDe(jugadorDe(vista, vista.yo)!);
+  const porque = enumerar(motivos.map(({ tropas, motivo }) => `+${tropas} ${motivo}`));
+  return `+${total}: ${partes} · solo este turno, ${porque}.`;
 }

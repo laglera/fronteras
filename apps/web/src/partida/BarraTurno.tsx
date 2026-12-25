@@ -25,6 +25,7 @@ export function BarraTurno({ vista, turno, ...p }: Props) {
   const { titulo, detalle, grave } = fraseDe(turno, vista, p.procedencia);
   const id = orden && centroDe(orden);
   const yo = jugadorDe(vista, vista.yo);
+  const suyas = id ? turno.opciones.get(id) : undefined;
   const acabado = !alcanzables.size && !tropasNuevas;
   return (
     <BarraInferior
@@ -40,7 +41,8 @@ export function BarraTurno({ vista, turno, ...p }: Props) {
       detalle={
         id ? (
           <Ficha vista={vista} id={id}>
-            {nota ?? consecuencia(vista, orden, cantidad, true, turno.opciones.get(id)?.mover.maximo || turno.opciones.get(id)?.atacar.maximo)}
+            {nota ??
+              consecuencia(vista, orden, cantidad, true, suyas?.mover.maximo || suyas?.atacar.maximo)}
           </Ficha>
         ) : (
           <span className={grave ? 'text-ocaso' : ''}>{detalle}</span>

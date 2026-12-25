@@ -69,9 +69,11 @@ export function consecuencia(
   switch (orden.tipo) {
     case 'atacar': {
       if (!alcanza(orden.plan)) return null;
+      const { origen, libres: listas } = orden.plan;
       const { tropas: defienden } = vista.territorios[orden.id];
-      const quedan = cantidad - defienden;
-      return `Desde ${MAPA[orden.plan.origen].nombre}: pierdes ${tropas(defienden)} y quedan ${quedan} allí. ${loQueSeGana(vista, orden.id)}`;
+      // Si no bastan las que hay, antes se refuerza con las que faltan.
+      const enOrigen = vista.territorios[origen].tropas - Math.min(cantidad, listas);
+      return `Pierdes ${tropas(defienden)}. Quedan ${cantidad - defienden} en ${MAPA[orden.id].nombre} y ${enOrigen} en ${MAPA[origen].nombre}. ${loQueSeGana(vista, orden.id)}`;
     }
     case 'mover':
       return 'Al llegar descansan: no atacan ni se mueven hasta tu próximo turno.';
