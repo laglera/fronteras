@@ -4,7 +4,9 @@
 
 Juego de estrategia por turnos para el navegador, de 2 a 4 jugadores.
 
-El número de cada territorio son sus tropas, y conquistarlo cuesta esas tropas más una. Se pasa de un territorio a otro si se tocan o si los une una ruta marítima. En cada turno llegan tropas nuevas según el terreno que se tenga, y algunas más por cada continente entero. Gana quien llega a 15 territorios o tiene más que nadie al acabar la ronda 10. Los jugadores pueden aliarse, y traicionarse.
+Todo el mapa está repartido desde el principio, y cada partida empieza con un reparto distinto. El número de cada territorio son sus tropas. Se pasa de uno a otro si se tocan o si los une una ruta marítima, y conquistarlo cuesta las tropas que tenga más tres, que son las que se quedan siempre en cada territorio. En la primera ronda no se ataca.
+
+En cada turno llegan tropas nuevas: dos por cada territorio grande, una por cada pequeño y algunas más por cada continente entero. Gana quien llega a 18 territorios (24 si juegan dos) o tiene más que nadie al acabar la ronda 10. Los jugadores pueden aliarse, y traicionarse.
 
 - Partidas privadas con amigos mediante un enlace
 - Partidas aleatorias
