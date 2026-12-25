@@ -354,6 +354,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     const resultado = this.motor.crearPartida({
       semilla: nuevaSemilla(),
       participantes: jugadores.map(({ id, apodo, esBot }) => ({ id, apodo, esBot })),
+      repartoAnterior: sala.estado?.reparto,
     });
     this.cambiarPartida(sala, resultado, { subeVersion: true });
   }

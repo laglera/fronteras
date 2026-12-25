@@ -14,7 +14,7 @@ import {
  * propósito. Los bots solo terminan su turno.
  */
 
-const SIN_TROPAS = { tropas: 0, porTerreno: 0, continentes: [] };
+const SIN_TROPAS = { tropas: 0, porTerritorios: 0, continentes: [] };
 
 /** Reforzar aquí siempre se rechaza. */
 export const AJENO: TerritorioId = 'egipto-y-libia';
@@ -44,6 +44,7 @@ export const motorFalso: Motor = {
       jugadores: participantes.map((p, asiento) => ({
         ...p,
         asiento,
+        salida: { turno: 0, zona: 0 },
         tropasNuevas: 10,
         eliminado: false,
         turnosTerminados: 0,
@@ -51,13 +52,14 @@ export const motorFalso: Motor = {
       })),
       territorios: porTerritorio((id) => ({
         id,
-        dueno: null,
+        dueno: primero,
         tropas: 1,
         agotadas: 0,
       })),
       pactos: [],
       resultado: null,
       semilla,
+      reparto: 0,
       propuestas: [],
       siguienteId: 1,
     };
@@ -147,7 +149,7 @@ export const motorFalso: Motor = {
     }
   },
 
-  vistaPara({ semilla: _semilla, siguienteId: _id, ...publico }, yo) {
+  vistaPara({ semilla: _semilla, reparto: _reparto, siguienteId: _id, ...publico }, yo) {
     return {
       ...publico,
       yo,

@@ -1,6 +1,6 @@
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { motor } from '@fronteras/engine';
-import { BALANCE } from '@fronteras/shared';
+import { BALANCE, TERRITORIO_IDS, type VistaPartida } from '@fronteras/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   avanzarHastaAlarma,
@@ -77,6 +77,20 @@ describe('partida entera con las reglas reales', () => {
 
     await runDurableObjectAlarm(objeto(codigo));
     expect(await ana.hastaAhora()).toEqual([]);
+  });
+
+  it('volver a entrar no cambia el reparto ni las tropas de salida', async () => {
+    const { codigo, clientes, vista: inicial } = await partidaEmpezada(2);
+    const ana = clientes[0]!;
+    const reparto = (v: VistaPartida) => ({
+      duenos: TERRITORIO_IDS.map((t) => v.territorios[t].dueno),
+      salidas: v.jugadores.map((j) => j.salida),
+    });
+    ana.cerrar();
+    await ana.cierre;
+    const otraVez = await Cliente.unir(codigo, 'Persona 1', ana.token);
+    const vuelta = await otraVez.recibir('vista');
+    expect(reparto(vuelta.vista)).toEqual(reparto(inicial.vista));
   });
 
   it('si se van todas las personas, la partida acaba igualmente', async () => {
