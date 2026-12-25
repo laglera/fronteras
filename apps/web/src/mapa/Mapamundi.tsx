@@ -98,6 +98,8 @@ export interface ResultadoMapa {
 
 /** Detalles de los territorios que dependen del momento del turno. */
 export interface Notas {
+  /** Va a salir un aviso, aunque aún no esté: el mapa se encuadra dejándole sitio. */
+  sitioParaAviso?: boolean;
   /** Explicación junto a lo que hay que tocar. */
   aviso?: { objetivo?: string; titulo: string; texto: string; alCerrar: () => void };
   /** Qué significa que un territorio esté activo, para quien no ve el brillo. */
@@ -184,6 +186,7 @@ export function Mapamundi(props: Props) {
   const propios = TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo).join();
   const esMio = useCallback((id: TerritorioId) => propios.split(',').includes(id), [propios]);
   const avisando = notas.aviso !== undefined && !resultado;
+  const conSitio = avisando || (notas.sitioParaAviso === true && !resultado);
   /** El aviso ocupa el pie del mapa en vez de ponerse junto a un territorio. */
   const avisoAbajo = estrecha && !baja;
   const margen = useMemo<Margen>(
@@ -197,10 +200,10 @@ export function Mapamundi(props: Props) {
               FRANJA +
               // En un móvil en horizontal no hay alto para dejar libre también el nombre.
               (baja ? 18 : AIRE_ROTULO.abajo) +
-              (avisoAbajo && avisando ? ALTO_AVISO_MOVIL : 0),
+              (avisoAbajo && conSitio ? ALTO_AVISO_MOVIL : 0),
           }
         : { x: 56, arriba: 56, abajo: 56 },
-    [estrecha, baja, sobre, avisoAbajo, avisando],
+    [estrecha, baja, sobre, avisoAbajo, conSitio],
   );
   const encuadreInicial = useMemo(
     () =>

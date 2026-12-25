@@ -126,7 +126,11 @@ export function encuadrar(
     Math.max(40, altoUtil(z) - arriba - abajo) / Math.max(1, r.y2 - r.y1),
     maximo,
   );
-  const c = centrar(s, (r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2, z);
+  // Si con esa escala cabe el mundo entero en lo que queda libre, se centra el mundo.
+  const libre = altoUtil(z) - arriba - abajo;
+  const cabeElMundo = Math.max(s, escalaMundo(z)) * MUNDO_ALTO <= libre;
+  const y = cabeElMundo ? (MUNDO.y1 + MUNDO.y2) / 2 : (r.y1 + r.y2) / 2;
+  const c = centrar(Math.max(s, escalaMundo(z)), (r.x1 + r.x2) / 2, y, z);
   return limitar({ ...c, y: c.y + (arriba - abajo) / 2 }, z);
 }
 

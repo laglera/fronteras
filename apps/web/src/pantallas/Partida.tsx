@@ -141,17 +141,19 @@ export function Partida({ cliente, estado, vista }: Props) {
     // Al acabar el turno ya puede ser otra ronda: el visto es el que había.
     else if (previo.avisado && !mio) darPorVisto(previo.cualAviso);
   }, [mio, avisado, elegido, cualAviso]);
-  const conAviso =
-    avisado && !elegido && !poniendo && panel === null && !presentando && !recogiendo;
+  const tocaAviso = avisado && !elegido && !poniendo && panel === null;
+  const conAviso = tocaAviso && !presentando && !recogiendo;
   const cuantos = vista.jugadores.length;
   const notas = useMemo<Notas>(
     () => ({
       aviso: conAviso
         ? { ...textoAviso(cualAviso, cuantos), alCerrar: () => darPorVisto(cualAviso) }
         : undefined,
+      // Desde que empieza el turno, para no mover el mapa cuando salga.
+      sitioParaAviso: tocaAviso,
       activo: significado({ orden, poniendo }),
     }),
-    [orden, poniendo, conAviso, cualAviso, cuantos],
+    [orden, poniendo, conAviso, tocaAviso, cualAviso, cuantos],
   );
   // ---------- Resultado de mi última conquista ----------
 

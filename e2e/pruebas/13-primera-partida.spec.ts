@@ -27,20 +27,19 @@ for (const [aparato, opciones] of [
       await expect(aviso).toBeVisible();
       await expect(aviso).toContainText(titulo);
       expect(porTocar.length).toBeGreaterThan(0);
-      for (const id of porTocar) {
-        // El mapa tarda un momento en encuadrar los territorios propios.
-        await expect
-          .poll(() => ana.puntoDe(id), { message: `se puede tocar ${id} con el aviso puesto` })
-          .not.toBeNull();
-      }
+      // El mapa tarda un momento en encuadrar los territorios propios.
+      for (const id of porTocar) await ana.puntoDe(id);
       await ana.foto(`aviso-ronda-${ana.vista.ronda}-${ana.movil ? 'movil' : 'escritorio'}`);
       const cuadro = (await aviso.boundingBox())!;
       const barra = (await ana.barra.boundingBox())!;
+      const cabecera = (await ana.page.locator('main > header').boundingBox())!;
       expect(cuadro.x).toBeGreaterThanOrEqual(0);
       expect(cuadro.x + cuadro.width).toBeLessThanOrEqual(ana.page.viewportSize()!.width);
       expect(cuadro.y + cuadro.height).toBeLessThanOrEqual(barra.y);
       for (const id of porTocar) {
         const t = (await ana.territorio(id).locator('.pastilla').boundingBox())!;
+        expect(t.y, `${id} está a la vista`).toBeGreaterThan(cabecera.y + cabecera.height);
+        expect(t.y + t.height, `${id} está a la vista`).toBeLessThan(barra.y);
         const tapado =
           t.x < cuadro.x + cuadro.width &&
           cuadro.x < t.x + t.width &&

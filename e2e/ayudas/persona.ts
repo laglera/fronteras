@@ -438,7 +438,7 @@ export class Persona extends Buzon {
   /** Llega hasta el botón que mueve las tropas, sin pulsarlo. */
   async prepararMovimiento({ origen, destino, tropas }: AccionDe<'mover'>): Promise<void> {
     await this.elegir(origen);
-    await this.pulsarOrden('Mover');
+    await this.pulsarOrden(/^Mover \d+ libres?$/);
     await this.tocarTerritorio(destino);
     await this.poner(tropas);
     await expect(this.boton(`Mover ${tropas}`)).toBeEnabled();

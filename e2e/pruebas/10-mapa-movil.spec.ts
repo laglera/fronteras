@@ -48,7 +48,7 @@ async function enCadaMomento(leo: Persona, mirar: (momento: string) => Promise<v
   await mirar('cuántas reforzar');
   await leo.cerrarRueda();
   await leo.elegir(origen);
-  await leo.pulsarOrden('Mover');
+  await leo.pulsarOrden(/^Mover \d+ libres?$/);
   await mirar('adónde mover');
   await leo.tocarTerritorio(destino);
   await mirar('cuántas mover');
