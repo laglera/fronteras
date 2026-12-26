@@ -8,6 +8,8 @@ export interface Sala {
   codigo: string;
   tipo: TipoSala;
   fase: FaseSala;
+  /** Cuántas partidas se han empezado en la sala, contando la revancha. */
+  partida: number;
   version: number;
   finTurnoMs: number | null;
   /** Cuándo hace el bot su siguiente acción. null si no es el turno de un bot. */
@@ -31,7 +33,12 @@ export interface JugadorSala {
   ultimoTurnoActivo: number;
   /** Está ausente y juega un bot en su lugar. */
   sustituido: boolean;
+  /** Al terminar la partida: null mientras no conteste. */
+  revancha: Respuesta | null;
 }
+
+/** «no»: ha dejado la sala. */
+export type Respuesta = 'si' | 'no';
 
 export type JugadorNuevo = Pick<JugadorSala, 'id' | 'apodo' | 'esBot' | 'token'>;
 
@@ -54,10 +61,12 @@ export class Almacen {
           codigo TEXT NOT NULL,
           tipo TEXT NOT NULL,
           fase TEXT NOT NULL,
+          partida INTEGER NOT NULL,
           version INTEGER NOT NULL,
           fin_turno_ms INTEGER,
           paso_bot_ms INTEGER,
           caduca_ms INTEGER,
+          limite_revancha_ms INTEGER,
           estado TEXT
         );
         CREATE TABLE jugadores (
@@ -69,7 +78,8 @@ export class Almacen {
           desconectado_ms INTEGER,
           turnos_sin_actuar INTEGER NOT NULL DEFAULT 0,
           ultimo_turno_activo INTEGER NOT NULL DEFAULT 0,
-          sustituido INTEGER NOT NULL DEFAULT 0
+          sustituido INTEGER NOT NULL DEFAULT 0,
+          revancha TEXT
         );
         CREATE TABLE acciones (
           jugador TEXT NOT NULL,
@@ -78,8 +88,8 @@ export class Almacen {
         ) WITHOUT ROWID;
       `);
       this.storage.sql.exec(
-        `INSERT INTO sala (unica, codigo, tipo, fase, version, caduca_ms)
-         VALUES (1, ?, ?, 'esperando', 0, ?)`,
+        `INSERT INTO sala (unica, codigo, tipo, fase, partida, version, caduca_ms)
+         VALUES (1, ?, ?, 'esperando', 0, 0, ?)`,
         codigo,
         tipo,
         caducaMs,
@@ -103,6 +113,7 @@ export class Almacen {
         codigo: string;
         tipo: string;
         fase: string;
+        partida: number;
         version: number;
         fin_turno_ms: number | null;
         paso_bot_ms: number | null;
@@ -114,6 +125,7 @@ export class Almacen {
       codigo: fila.codigo,
       tipo: fila.tipo as TipoSala,
       fase: fila.fase as FaseSala,
+      partida: fila.partida,
       version: fila.version,
       finTurnoMs: fila.fin_turno_ms,
       pasoBotMs: fila.paso_bot_ms,
@@ -147,9 +159,10 @@ export class Almacen {
   ): void {
     this.storage.transactionSync(() => {
       this.storage.sql.exec(
-        `UPDATE sala SET fase = ?, version = ?, fin_turno_ms = ?, paso_bot_ms = ?, caduca_ms = ?,
-         estado = ?`,
+        `UPDATE sala SET fase = ?, partida = ?, version = ?, fin_turno_ms = ?, paso_bot_ms = ?,
+         caduca_ms = ?, limite_revancha_ms = NULL, estado = ?`,
         partida.fase,
+        partida.partida,
         partida.version,
         partida.finTurnoMs,
         partida.pasoBotMs,
@@ -186,6 +199,7 @@ export class Almacen {
         turnos_sin_actuar: number;
         ultimo_turno_activo: number;
         sustituido: number;
+        revancha: string | null;
       }>('SELECT * FROM jugadores ORDER BY orden')
       .toArray()
       .map((f) => ({
@@ -197,6 +211,7 @@ export class Almacen {
         turnosSinActuar: f.turnos_sin_actuar,
         ultimoTurnoActivo: f.ultimo_turno_activo,
         sustituido: f.sustituido === 1,
+        revancha: f.revancha as Respuesta | null,
       }));
   }
 
@@ -244,6 +259,29 @@ export class Almacen {
         horas.pasoBotMs,
       );
     });
+  }
+
+  /** Hasta cuándo se espera a que contesten los demás, o null si nadie ha pedido la revancha. */
+  limiteRevancha(): number | null {
+    return this.storage.sql
+      .exec<{ limite_revancha_ms: number | null }>('SELECT limite_revancha_ms FROM sala')
+      .one().limite_revancha_ms;
+  }
+
+  ponerLimiteRevancha(limiteMs: number | null): void {
+    this.storage.sql.exec('UPDATE sala SET limite_revancha_ms = ?', limiteMs);
+  }
+
+  responderRevancha(id: JugadorId, respuesta: Respuesta | null): void {
+    this.storage.sql.exec('UPDATE jugadores SET revancha = ? WHERE id = ?', respuesta, id);
+  }
+
+  /** Nadie ha faltado ni contestado: queda como antes de la primera partida. */
+  reiniciarJugadores(): void {
+    this.storage.sql.exec(
+      `UPDATE jugadores SET turnos_sin_actuar = 0, ultimo_turno_activo = 0, sustituido = 0,
+       revancha = NULL`,
+    );
   }
 
   marcarDesconexion(id: JugadorId, desdeMs: number | null): void {

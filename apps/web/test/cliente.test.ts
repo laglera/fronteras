@@ -1,4 +1,4 @@
-import { esquemaMensajeCliente, type MensajeServidor } from '@fronteras/shared';
+import { CIERRE_AL_SALIR, esquemaMensajeCliente, type MensajeServidor } from '@fronteras/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { motor } from '@fronteras/engine';
 import { ESCENARIOS } from '../src/demo/escenarios';
@@ -9,6 +9,7 @@ import { CODIGO, SocketFalso, TOKEN } from './ayudas';
 const vista = motor.vistaPara(ESCENARIOS.miTurno.partida, 'j1');
 const mensajeVista = (version: number, idAccion?: string): MensajeServidor => ({
   t: 'vista',
+  partida: 1,
   version,
   vista,
   finTurnoMs: Date.now() + 60_000,
@@ -294,11 +295,109 @@ describe('órdenes', () => {
   it('corrige la diferencia con el reloj del servidor', () => {
     SocketFalso.ultimo.recibir({
       t: 'vista',
+      partida: 1,
       version: 6,
       vista,
       finTurnoMs: Date.now() + 100_000,
       ahoraMs: Date.now() + 70_000,
     });
     expect(cliente.estado().desfaseMs).toBe(70_000);
+  });
+});
+
+describe('revancha', () => {
+  const de = (partida: number, version: number, cambios: Partial<typeof vista> = {}) => {
+    const mensaje = mensajeVista(version) as Extract<MensajeServidor, { t: 'vista' }>;
+    return { ...mensaje, partida, vista: { ...vista, ...cambios } };
+  };
+  const mensajes = () => SocketFalso.ultimo.enviados.map((m) => m.t);
+  const empezada: MensajeServidor = {
+    t: 'error',
+    codigo: 'partidaEmpezada',
+    mensaje: 'La partida ya ha empezado.',
+  };
+
+  beforeEach(() => {
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.recibir(de(1, 5));
+    SocketFalso.ultimo.recibir({
+      t: 'eventos',
+      partida: 1,
+      version: 5,
+      eventos: [{ tipo: 'turnoTerminado', jugadorId: 'j2' }],
+    });
+  });
+
+  it('se pide una vez aunque se haga doble clic', () => {
+    expect(cliente.revancha()).toBe(true);
+    expect(cliente.revancha()).toBe(false);
+    expect(SocketFalso.ultimo.enviados.at(-1)).toEqual({ t: 'revancha', partida: 1 });
+  });
+
+  it('empieza sin nada de la anterior', () => {
+    SocketFalso.ultimo.recibir({
+      t: 'eventos',
+      partida: 2,
+      version: 9,
+      eventos: [{ tipo: 'partidaIniciada', orden: ['j1', 'j2'] }],
+    });
+    SocketFalso.ultimo.recibir(de(2, 9));
+    expect(cliente.estado().cronica.map((e) => e.evento.tipo)).toEqual(['partidaIniciada']);
+    expect(cliente.estado()).toMatchObject({ partida: 2, version: 9 });
+  });
+
+  it('una orden que quedaba en camino no se repite en la nueva, aunque el turno coincida', () => {
+    cliente.accion(terminar);
+    const id = idEnviado();
+    SocketFalso.ultimo.recibir(de(2, 9));
+    expect(cliente.estado().pendiente.accion).toBeNull();
+    SocketFalso.ultimo.recibir({
+      t: 'error',
+      idAccion: id,
+      codigo: 'versionAntigua',
+      mensaje: 'Versión antigua.',
+    });
+    expect(mensajes()).toEqual(['unirse', 'accion']);
+    expect(cliente.estado().aviso).toBeNull();
+  });
+
+  it('tampoco si la partida cambió mientras no había conexión', () => {
+    cliente.accion(terminar);
+    SocketFalso.ultimo.caer();
+    vi.advanceTimersByTime(TIEMPOS.esperaMaximaMs);
+    SocketFalso.ultimo.entrar();
+    SocketFalso.ultimo.recibir(de(2, 9));
+    SocketFalso.ultimo.recibir({
+      t: 'error',
+      idAccion: idEnviado(),
+      codigo: 'versionAntigua',
+      mensaje: 'Versión antigua.',
+    });
+    // Al entrar se pregunta por ella con su versión de entonces, que el servidor rechaza.
+    expect(mensajes()).toEqual(['unirse', 'accion']);
+    expect(SocketFalso.ultimo.enviados.at(-1)).toMatchObject({ versionEstado: 5 });
+    expect(cliente.estado()).toMatchObject({ aviso: null, pendiente: { accion: null } });
+    expect(cliente.estado().cronica).toEqual([]);
+  });
+
+  it('quien se queda fuera sigue viendo el final y no vuelve a intentarlo', () => {
+    SocketFalso.ultimo.recibir(de(1, 6, { fase: 'terminada' }));
+    SocketFalso.ultimo.recibir(empezada);
+    vi.advanceTimersByTime(TIEMPOS.esperaMaximaMs);
+    expect(SocketFalso.todos).toHaveLength(1);
+    expect(cliente.estado()).toMatchObject({
+      vista: { fase: 'terminada' },
+      rechazo: { codigo: 'partidaEmpezada' },
+    });
+  });
+
+  it('dice que se va al salir, pero no al perder la conexión', () => {
+    const cerrar = vi.spyOn(SocketFalso.prototype, 'close');
+    window.dispatchEvent(new Event('offline'));
+    expect(cerrar).toHaveBeenLastCalledWith(undefined);
+    window.dispatchEvent(new Event('online'));
+    SocketFalso.ultimo.entrar();
+    cliente.detener();
+    expect(cerrar).toHaveBeenLastCalledWith(CIERRE_AL_SALIR);
   });
 });

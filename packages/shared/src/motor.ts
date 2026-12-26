@@ -13,6 +13,8 @@ export interface ParticipanteInicial {
   id: JugadorId;
   apodo: string;
   esBot: boolean;
+  /** El que ya tenía en la sala. Los que no lo traen reciben los libres, por orden de turno. */
+  color?: number | undefined;
 }
 
 export interface OpcionesPartida {

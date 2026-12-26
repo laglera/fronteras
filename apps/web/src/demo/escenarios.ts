@@ -1,6 +1,7 @@
 import { motor } from '@fronteras/engine';
 import {
   BALANCE,
+  LIMITES,
   type ContinenteId,
   type EstadoPartida,
   type Evento,
@@ -128,6 +129,7 @@ function crearSala(n: number, fase: Sala['fase'] = 'enCurso', apodos = APODOS): 
       conectado: true,
       sustituidoPorBot: false,
     })),
+    revancha: null,
   };
 }
 
@@ -362,6 +364,12 @@ export const ESCENARIOS = {
     sala: crearSala(4, 'enCurso', APODOS_LARGOS),
   }),
   final: enPartida('Final', terminada, { sala: crearSala(4, 'terminada') }),
+  revancha: enPartida('Final, con la revancha pedida', terminada, {
+    sala: {
+      ...crearSala(4, 'terminada'),
+      revancha: { aceptan: ['j2'], limiteMs: Date.now() + LIMITES.esperaRevanchaMs },
+    },
+  }),
   sala: {
     nombre: 'Sala de espera',
     sala: crearSala(1, 'esperando'),
@@ -380,11 +388,11 @@ export const ESCENARIOS = {
 
 export type NombreEscenario = keyof typeof ESCENARIOS;
 
-/** El mismo escenario, con quien mira jugando con el color de otro asiento. */
-export function conAsiento(escenario: Escenario, asiento: number): Escenario {
+/** El mismo escenario, con quien mira jugando con otro color. */
+export function conColor(escenario: Escenario, color: number): Escenario {
   if (!escenario.partida) return escenario;
   const jugadores = escenario.partida.jugadores.map((j) =>
-    j.id === 'j1' ? { ...j, asiento } : j.asiento === asiento ? { ...j, asiento: 0 } : j,
+    j.id === 'j1' ? { ...j, color } : j.color === color ? { ...j, color: 0 } : j,
   );
   return { ...escenario, partida: { ...escenario.partida, jugadores } };
 }

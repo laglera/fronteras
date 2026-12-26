@@ -33,7 +33,7 @@ export function BarraTurno({ vista, turno, ...p }: Props) {
       textoRef={p.textoRef}
       pasos={
         <p className="flex min-h-9 items-center gap-2 text-[17px] estrecha:min-h-11">
-          {yo && <Simbolo asiento={yo.asiento} tamano={18} />}
+          {yo && <Simbolo color={yo.color} tamano={18} />}
           Es tu turno
         </p>
       }
@@ -52,7 +52,7 @@ export function BarraTurno({ vista, turno, ...p }: Props) {
       recuadro={
         yo && (
           <RecuadroTropas
-            asiento={yo.asiento}
+            color={yo.color}
             tropas={tropasNuevas}
             senalado={dudando}
             pulsado={turno.poniendo}

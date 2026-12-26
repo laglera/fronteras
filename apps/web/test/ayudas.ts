@@ -99,12 +99,14 @@ export class ServidorFalso {
         ...participante(j.id, j.apodo),
         sustituidoPorBot: j.id === 'j1' && this.relevado,
       })),
+      revancha: null,
     });
   }
 
   enviarVista(idAccion?: string) {
     SocketFalso.ultimo.recibir({
       t: 'vista',
+      partida: 1,
       version: this.#version,
       vista: motor.vistaPara(this.partida, 'j1'),
       finTurnoMs: this.finTurnoMs,

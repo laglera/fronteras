@@ -482,7 +482,7 @@ export function Partida({ cliente, estado, vista }: Props) {
           }
           pasos={
             <p className="flex min-h-9 items-center gap-2 text-[17px] estrecha:min-h-11">
-              {activo && <Simbolo asiento={activo.asiento} tamano={18} />}
+              {activo && <Simbolo color={activo.color} tamano={18} />}
               <span className="truncate">
                 {relevado ? 'Juega un bot por ti' : `Juega ${activo?.apodo}`}
               </span>

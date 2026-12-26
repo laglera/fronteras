@@ -9,7 +9,7 @@ describe('escenarios de la demostración', () => {
   it.each(Object.entries<Escenario>(ESCENARIOS))('%s cumple los contratos y se dibuja', (_, e) => {
     if (e.partida) esquemaVista.parse(motor.vistaPara(e.partida, 'j1'));
     esquemaMensajeServidor.parse({ t: 'sala', ...e.sala });
-    esquemaMensajeServidor.parse({ t: 'eventos', version: 1, eventos: e.eventos });
+    esquemaMensajeServidor.parse({ t: 'eventos', partida: 1, version: 1, eventos: e.eventos });
     mostrar(e);
     expect(screen.getByRole('main')).toBeTruthy();
   });

@@ -101,8 +101,9 @@ abstract class Conexion<M extends { t: string }> {
     this.ws.send(texto);
   }
 
-  cerrar(): void {
-    this.ws.close(1000);
+  /** Por defecto, como al cerrar la pestaña o recargar. */
+  cerrar(codigo = 1000): void {
+    this.ws.close(codigo);
   }
 }
 
@@ -111,6 +112,7 @@ export class Cliente extends Conexion<MensajeServidor> {
   jugadorId: JugadorId = '';
   token = '';
   version = -1;
+  partida = 0;
 
   static async conectar(codigo: string): Promise<Cliente> {
     return new Cliente(await abrirSocket(RUTAS.socketPartida(codigo)));
@@ -127,7 +129,7 @@ export class Cliente extends Conexion<MensajeServidor> {
 
   protected override leer(json: unknown): MensajeServidor {
     const mensaje = esquemaMensajeServidor.parse(json);
-    if (mensaje.t === 'vista') this.version = mensaje.version;
+    if (mensaje.t === 'vista') ({ version: this.version, partida: this.partida } = mensaje);
     return mensaje;
   }
 
@@ -152,8 +154,8 @@ export class Cliente extends Conexion<MensajeServidor> {
     }
   }
 
-  negociar(operacion: OperacionDiplomatica, idAccion = nuevoId()): string {
-    this.enviar({ t: 'diplomacia', idAccion, operacion });
+  negociar(operacion: OperacionDiplomatica, idAccion = nuevoId(), partida = this.partida): string {
+    this.enviar({ t: 'diplomacia', partida, idAccion, operacion });
     return idAccion;
   }
 }

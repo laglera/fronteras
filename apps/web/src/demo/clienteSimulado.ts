@@ -42,6 +42,7 @@ export class ClienteSimulado implements ClientePartida {
       jugadorId: YO,
       sala: escenario.sala,
       vista: this.#partida && motor.vistaPara(this.#partida, YO),
+      partida: 1,
       version: 1,
       finTurnoMs:
         this.#partida?.fase === 'enCurso' ? Date.now() + escenario.segundos * 1000 : null,
@@ -100,6 +101,16 @@ export class ClienteSimulado implements ClientePartida {
     this.#cambiarSala((participantes) =>
       participantes.map((p) => (p.id === YO ? { ...p, sustituidoPorBot: false } : p)),
     );
+
+  /** Solo enseña quién la quiere: no llega a empezar otra partida. */
+  revancha = (): boolean => {
+    const { sala } = this.#estado;
+    if (!sala) return false;
+    const limiteMs = sala.revancha?.limiteMs ?? Date.now() + LIMITES.esperaRevanchaMs;
+    const aceptan = [...(sala.revancha?.aceptan ?? []), YO];
+    this.#cambiar({ sala: { ...sala, revancha: { aceptan, limiteMs } } });
+    return true;
+  };
 
   empezar = (): boolean => {
     this.avisar('En la demostración, elige otro escenario para ver la partida.');

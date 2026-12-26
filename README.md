@@ -12,6 +12,7 @@ En cada turno llegan tropas nuevas: dos por cada territorio grande, una por cada
 
 - Partidas privadas con amigos mediante un enlace
 - Partidas aleatorias
+- Revancha en la misma sala, con otro reparto
 - 32 territorios, 6 continentes y 10 rondas
 
 ![Una partida en el ordenador y en el móvil: el mapa del mundo repartido entre cuatro jugadores y, sobre el territorio elegido, una rueda con lo que se puede hacer con él](docs/imagenes/readme-partida.png)

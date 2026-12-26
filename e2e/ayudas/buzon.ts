@@ -33,6 +33,11 @@ export class Buzon {
     return this.vistaActual?.version ?? -1;
   }
 
+  /** Cuántas partidas lleva la sala. */
+  get partida(): number {
+    return this.vistaActual?.partida ?? 0;
+  }
+
   /** Es su turno y la partida sigue. */
   get leToca(): boolean {
     const v = this.vistaActual?.vista;

@@ -2,6 +2,7 @@ import { motor } from '@fronteras/engine';
 import { VECINOS, type JugadorId, type TerritorioId, type VistaPartida } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import { comprobarPrivacidad } from './buzon';
+import { Conexion } from './conexion';
 import type { Persona } from './persona';
 
 /** Reúne a varias personas en una sala privada, con el enlace, y empieza la partida. */
@@ -103,6 +104,28 @@ export async function jugarHastaElFinal(
     const s = Math.round((Date.now() - inicio) / 1000);
     console.log(`  ronda ${ronda}: ha jugado ${leToca.nombre} (${s} s)`);
   }
+}
+
+/**
+ * Llega al final en unos segundos, pasando todos los turnos. Lo hace otra conexión de cada persona,
+ * como si tuviera otra pestaña: su página solo mira.
+ */
+export async function acabarPronto(personas: readonly Persona[]): Promise<void> {
+  const codigo = personas[0]!.sala!.codigo;
+  const dobles = await Promise.all(
+    personas.map((p) => Conexion.entrar(p.nombre, codigo, [...p.tokens].at(-1))),
+  );
+  for (const d of dobles) await d.esperar('la partida', () => d.vistaActual !== null);
+  while (!dobles.some((d) => d.terminada)) {
+    await Promise.any(dobles.map((d) => d.esperar('su turno', () => d.leToca || d.terminada)));
+    const d = dobles.find((d) => d.leToca);
+    if (!d) continue;
+    const { version } = d;
+    d.accion({ tipo: 'terminarTurno' });
+    await d.esperar('el turno siguiente', () => d.version > version);
+  }
+  for (const p of personas) await p.esperar('el final', () => p.terminada);
+  for (const d of dobles) d.cerrar();
 }
 
 /** Espera a que le toque a alguien o a que acabe la partida para todos. */

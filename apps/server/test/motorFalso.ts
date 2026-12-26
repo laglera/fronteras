@@ -44,6 +44,7 @@ export const motorFalso: Motor = {
       jugadores: participantes.map((p, asiento) => ({
         ...p,
         asiento,
+        color: p.color ?? asiento,
         salida: { turno: 0, zona: 0 },
         tropasNuevas: 10,
         eliminado: false,

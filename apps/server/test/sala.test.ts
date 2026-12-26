@@ -89,7 +89,7 @@ describe('entrar en la sala', () => {
     expect((await rechazado(codigo)).error.codigo).toBe('partidaEmpezada');
     const cliente = await Cliente.conectar(codigo);
     cliente.enviar({ t: 'unirse', apodo: 'Ana', token: nuevoToken() });
-    expect((await cliente.recibir('error')).codigo).toBe('tokenInvalido');
+    expect((await cliente.recibir('error')).codigo).toBe('partidaEmpezada');
   });
 
   it('una conexión no puede ocupar dos sitios ni dar órdenes sin unirse', async () => {

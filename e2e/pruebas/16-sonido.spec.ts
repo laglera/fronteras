@@ -1,75 +1,17 @@
 import { expect } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { misTerritorios } from '../ayudas/conquistas';
+import { conSonido, NOMBRES, sonidosDe } from '../ayudas/oido';
 import { comprobarLimpieza, empezarPartida } from '../ayudas/partida';
 import { ESCRITORIO, Persona } from '../ayudas/persona';
 import { test } from '../ayudas/prueba';
 
 const VUELTA_S = (48 * 4 * 60) / 74;
 
-const carpeta = fileURLToPath(new URL('../../apps/web/src/sonido/archivos', import.meta.url));
-/** Cada archivo se reconoce por la suma de sus bytes: hay varios que pesan lo mismo. */
-const NOMBRES = new Map(
-  readdirSync(carpeta).map((a) => [
-    readFileSync(`${carpeta}/${a}`).reduce((suma, byte) => suma + byte, 0),
-    a.replace('.mp3', ''),
-  ]),
-);
-
-interface Oido {
-  contextos: number;
-  sonidos: { suma: number; dura: number; hora: number; desde: number }[];
-}
-declare global {
-  interface Window {
-    oido: Oido;
-  }
-}
-
-/** Apunta lo que la página hace sonar, sin cambiarlo. */
-function espiar(): void {
-  const oido: Oido = { contextos: 0, sonidos: [] };
-  window.oido = oido;
-  const sumas = new WeakMap<AudioBuffer, number>();
-  window.AudioContext = class extends AudioContext {
-    constructor() {
-      super();
-      oido.contextos++;
-    }
-    override async decodeAudioData(datos: ArrayBuffer): Promise<AudioBuffer> {
-      const suma = new Uint8Array(datos).reduce((total, byte) => total + byte, 0);
-      const sonido = await super.decodeAudioData(datos);
-      sumas.set(sonido, suma);
-      return sonido;
-    }
-  };
-  const empezar = AudioBufferSourceNode.prototype.start;
-  AudioBufferSourceNode.prototype.start = function (hora = 0, desde = 0) {
-    const { buffer } = this;
-    if (buffer) {
-      oido.sonidos.push({ suma: sumas.get(buffer)!, dura: buffer.duration, hora, desde });
-    }
-    empezar.call(this, hora, desde);
-  };
-}
-
 test('la música y los efectos suenan cuando toca, y se recuerda lo elegido', async ({
   browser,
 }) => {
   const contexto = await browser.newContext(ESCRITORIO);
-  await contexto.addInitScript(espiar);
-  await contexto.addInitScript(() => {
-    try {
-      const volumenes = { musica: 0.22, efectos: 0.5 };
-      localStorage['fronteras:sonido'] ??= JSON.stringify({
-        musica: { encendido: true, volumen: volumenes.musica },
-        efectos: { encendido: true, volumen: volumenes.efectos },
-      });
-    } catch {
-      // Las páginas en blanco no tienen almacenamiento.
-    }
-  });
+  await conSonido(contexto);
   const ana = await Persona.enContexto(contexto, 'Ana');
   const { page } = ana;
   let pedidos: string[] = [];
@@ -80,10 +22,7 @@ test('la música y los efectos suenan cuando toca, y se recuerda lo elegido', as
       pedidos.push(pathname.split('/').at(-1)!.replace('.mp3', ''));
     }
   });
-  const sonidos = async () => {
-    const { sonidos } = await page.evaluate(() => window.oido);
-    return sonidos.map((s) => ({ ...s, nombre: NOMBRES.get(s.suma)! }));
-  };
+  const sonidos = () => sonidosDe(page);
   const de = async (nombre: string) => (await sonidos()).filter((s) => s.nombre === nombre);
   const boton = (nombre: string) => page.getByRole('button', { name: nombre, exact: true });
   const interruptor = (nombre: string) => ana.panel('Sonido').getByRole('switch', { name: nombre });

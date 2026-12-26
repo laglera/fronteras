@@ -126,6 +126,37 @@ describe('preparación', () => {
     expect(primeros.size).toBe(4);
   });
 
+  it('en la primera partida el color va por orden de turno; en la revancha se conserva', () => {
+    for (const cuantos of [2, 4] as const) {
+      const antes = nueva(cuantos, 5);
+      expect(antes.jugadores.map((j) => j.color)).toEqual([...Array(cuantos).keys()]);
+      const color = new Map(antes.jugadores.map((j) => [j.id, j.color]));
+      const primeros = new Set<string>();
+      for (let semilla = 0; semilla < 40; semilla++) {
+        const { estado } = motor.crearPartida({
+          semilla,
+          participantes: participantes(cuantos).map((p) => ({ ...p, color: color.get(p.id) })),
+          repartoAnterior: antes.reparto,
+        });
+        expect(new Map(estado.jugadores.map((j) => [j.id, j.color]))).toEqual(color);
+        expect(estado.reparto).not.toBe(antes.reparto);
+        primeros.add(estado.jugadores[0]!.id);
+      }
+      expect(primeros.size).toBe(cuantos);
+    }
+  });
+
+  it('quien no trae color recibe uno libre', () => {
+    const [a, b, c, d] = participantes(4);
+    const { estado } = motor.crearPartida({
+      semilla: 7,
+      participantes: [{ ...a!, color: 3 }, b!, { ...c!, color: 0 }, d!],
+    });
+    const deId = (id: string) => estado.jugadores.find((j) => j.id === id)!.color;
+    expect([deId(a!.id), deId(c!.id)]).toEqual([3, 0]);
+    expect([deId(b!.id), deId(d!.id)].sort()).toEqual([1, 2]);
+  });
+
   it('rechaza un número de participantes imposible o identificadores repetidos', () => {
     expect(() => motor.crearPartida({ semilla: 1, participantes: participantes(1) })).toThrow();
     expect(() => motor.crearPartida({ semilla: 1, participantes: participantes(5) })).toThrow();

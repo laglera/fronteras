@@ -1,12 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   BALANCE,
+  CIERRE_AL_SALIR,
   esquemaAccion,
   esquemaIdAccion,
   esquemaMensajeCliente,
   LATIDO,
   LIMITES,
   plazasNecesarias,
+  segunJugadores,
   type Accion,
   type EstadoPartida,
   type Evento,
@@ -59,6 +61,12 @@ const HORA_MS = 3_600_000;
 
 /** Tiempo sin nadie conectado tras el que se borra. Una partida en curso no caduca: termina. */
 export const CADUCIDAD_MS = { esperando: 2 * HORA_MS, terminada: 24 * HORA_MS } as const;
+
+/**
+ * Al acabar una partida, lo que se espera a quien se desconecta sin decir que se va: puede estar
+ * recargando la página. Mientras, no empieza la revancha.
+ */
+export const RECARGA_MS = 5_000;
 
 /** Tiempo que le queda como mínimo a quien recupera el control en mitad de su turno. */
 export const MINIMO_AL_VOLVER_MS = 20_000;
@@ -156,8 +164,8 @@ export abstract class PartidaBase extends DurableObject<Env> {
     }
   }
 
-  override webSocketClose(ws: WebSocket): void {
-    this.desconectar(ws);
+  override webSocketClose(ws: WebSocket, codigo: number): void {
+    this.desconectar(ws, codigo === CIERRE_AL_SALIR);
     // Completa el cierre; si no, la otra parte se queda esperándolo.
     ws.close();
   }
@@ -166,7 +174,8 @@ export abstract class PartidaBase extends DurableObject<Env> {
     this.desconectar(ws);
   }
 
-  private desconectar(ws: WebSocket): void {
+  /** `seVa`: ha salido por su cuenta, no es un corte. */
+  private desconectar(ws: WebSocket, seVa = false): void {
     const conexion = this.conexion(ws);
     const { jugadorId } = conexion;
     if (!jugadorId) return;
@@ -174,8 +183,10 @@ export abstract class PartidaBase extends DurableObject<Env> {
     const conectados = this.conectados();
     if (conectados.has(jugadorId)) return;
     this.almacen.marcarDesconexion(jugadorId, Date.now());
+    if (seVa) this.renunciarRevancha(jugadorId);
     if (conectados.size === 0) this.aplazarCaducidad(this.almacen.sala()!);
     this.difundirSala();
+    this.revisarRevancha();
   }
 
   private conexion(ws: WebSocket): Conexion {
@@ -225,6 +236,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
       case 'accion':
         return this.accion(ws, this.anotarActividad(empezada(sala), jugadorId), jugadorId, mensaje);
       case 'diplomacia':
+        exigirPartida(sala, mensaje.partida);
         return this.diplomacia(
           ws,
           this.anotarActividad(empezada(sala), jugadorId),
@@ -232,7 +244,10 @@ export abstract class PartidaBase extends DurableObject<Env> {
           mensaje,
         );
       case 'mensajeRapido':
+        exigirPartida(sala, mensaje.partida);
         return this.mensajeRapido(empezada(sala), jugadorId, mensaje);
+      case 'revancha':
+        return this.revancha(sala, jugadorId, mensaje);
     }
   }
 
@@ -244,10 +259,16 @@ export abstract class PartidaBase extends DurableObject<Env> {
       ? this.almacen.jugadores().find((j) => j.token === token)
       : this.ocuparSitio(sala, apodo);
     if (!jugador?.token) {
+      // Puede haberse quedado fuera de la revancha: ese sitio ya no vuelve.
+      if (sala.fase !== 'esperando') throw partidaEmpezada();
       throw new Rechazo('tokenInvalido', 'Ya no tienes un sitio guardado en esta partida.');
     }
 
     this.almacen.marcarDesconexion(jugador.id, null);
+    // Si se había ido, ha vuelto a tiempo de pensárselo.
+    if ('revancha' in jugador && jugador.revancha === 'no') {
+      this.almacen.responderRevancha(jugador.id, null);
+    }
     this.guardarConexion(ws, { ...conexion, jugadorId: jugador.id });
     enviar(ws, { t: 'bienvenida', jugadorId: jugador.id, token: jugador.token });
     if (!sala.estado) return this.difundirSala();
@@ -255,12 +276,11 @@ export abstract class PartidaBase extends DurableObject<Env> {
     this.difundirSala();
     if (actual.finTurnoMs === sala.finTurnoMs) this.enviarVista(ws, actual, jugador.id);
     else this.difundirVista(actual);
+    this.revisarRevancha();
   }
 
   private ocuparSitio(sala: Sala, apodo: string): JugadorNuevo {
-    if (sala.fase !== 'esperando') {
-      throw new Rechazo('partidaEmpezada', 'La partida ya ha empezado.', true);
-    }
+    if (sala.fase !== 'esperando') throw partidaEmpezada();
     if (this.almacen.jugadores().length >= BALANCE.partida.maxJugadores) {
       const ausente = this.sitiosSinReserva()[0];
       if (!ausente) throw new Rechazo('salaLlena', 'La sala está llena.', true);
@@ -344,19 +364,32 @@ export abstract class PartidaBase extends DurableObject<Env> {
   }
 
   /** Completa los puestos que falten con bots y deja empezado el primer turno. */
-  private comenzar(sala: Sala, reunidos: readonly JugadorNuevo[]): void {
+  private comenzar(
+    sala: Sala,
+    reunidos: readonly JugadorNuevo[],
+    plazas = plazasNecesarias(reunidos.length),
+  ): void {
     const jugadores = [...reunidos];
-    while (jugadores.length < plazasNecesarias(reunidos.length)) {
+    while (jugadores.length < plazas) {
       const bot = nuevoBot(jugadores);
       this.almacen.anadirJugador(bot);
       jugadores.push(bot);
     }
+    const anterior = sala.estado;
     const resultado = this.motor.crearPartida({
       semilla: nuevaSemilla(),
-      participantes: jugadores.map(({ id, apodo, esBot }) => ({ id, apodo, esBot })),
-      repartoAnterior: sala.estado?.reparto,
+      participantes: jugadores.map(({ id, apodo, esBot }) => ({
+        id,
+        apodo,
+        esBot,
+        color: anterior?.jugadores.find((j) => j.id === id)?.color,
+      })),
+      repartoAnterior: anterior?.reparto,
     });
-    this.cambiarPartida(sala, resultado, { subeVersion: true });
+    // La versión sigue subiendo: una acción de la partida anterior siempre llega con una antigua.
+    this.cambiarPartida({ ...sala, partida: sala.partida + 1, estado: null }, resultado, {
+      subeVersion: true,
+    });
   }
 
   private accion(
@@ -411,8 +444,85 @@ export abstract class PartidaBase extends DurableObject<Env> {
     }
     const evento: Evento = { tipo: 'mensajeRapido', de, mensaje: tipo, destino: destino ?? null };
     for (const { ws } of this.unidos()) {
-      enviar(ws, { t: 'eventos', version: sala.version, eventos: [evento] });
+      enviar(ws, {
+        t: 'eventos',
+        partida: sala.partida,
+        version: sala.version,
+        eventos: [evento],
+      });
     }
+  }
+
+  // ---------- Revancha ----------
+
+  private revancha(sala: Sala, jugadorId: JugadorId, { partida }: MensajeDe<'revancha'>): void {
+    // El segundo toque de un doble clic, que llega cuando ya se está jugando la siguiente.
+    if (sala.fase !== 'terminada' || partida !== sala.partida) return;
+    this.almacen.responderRevancha(jugadorId, 'si');
+    if (this.almacen.limiteRevancha() === null) {
+      this.almacen.ponerLimiteRevancha(Date.now() + LIMITES.esperaRevanchaMs);
+    }
+    this.difundirSala();
+    this.revisarRevancha();
+  }
+
+  /** Ha dejado la sala: no hay que esperar su respuesta y, si había aceptado, ya no cuenta. */
+  private renunciarRevancha(id: JugadorId): void {
+    if (this.almacen.sala()!.fase !== 'terminada') return;
+    this.almacen.responderRevancha(id, 'no');
+    if (this.almacen.jugadores().every((j) => j.revancha !== 'si')) {
+      this.almacen.ponerLimiteRevancha(null);
+    }
+  }
+
+  /** Cuándo empieza la revancha si no contesta nadie más, o null si nadie la ha pedido. */
+  private horaRevancha(): number | null {
+    const limiteMs = this.almacen.limiteRevancha();
+    if (limiteMs === null) return null;
+    const conectados = this.conectados();
+    const ausentes = this.ausentes();
+    const personas = this.almacen.jugadores().filter((j) => !j.esBot);
+    const falta = personas.some((j) => j.revancha === null && conectados.has(j.id));
+    const hayAlguien = personas.some((j) => j.revancha === 'si' && conectados.has(j.id));
+    if (falta || !hayAlguien) return limiteMs;
+    const vueltas = ausentes
+      .filter((j) => j.revancha === null)
+      .map((j) => j.desconectadoMs! + RECARGA_MS);
+    return Math.min(limiteMs, Math.max(0, ...vueltas));
+  }
+
+  /** Empieza la revancha si ya es su hora; si no, deja puesto el temporizador. */
+  private revisarRevancha(): void {
+    const hora = this.horaRevancha();
+    if (hora !== null && Date.now() >= hora) this.empezarRevancha(this.almacen.sala()!);
+    this.programarAlarma();
+  }
+
+  /**
+   * Otra partida en la misma sala, con los mismos puestos. Quien ha aceptado conserva el suyo, y
+   * los demás los ocupan bots.
+   */
+  private empezarRevancha(sala: Sala): void {
+    const conectados = this.conectados();
+    const jugadores = this.almacen.jugadores();
+    const siguen = jugadores.filter((j) => j.esBot || j.revancha === 'si');
+    if (!siguen.some((j) => conectados.has(j.id))) {
+      // La han pedido, pero ya no queda nadie para jugarla.
+      for (const j of jugadores) this.almacen.responderRevancha(j.id, null);
+      this.almacen.ponerLimiteRevancha(null);
+      return this.difundirSala();
+    }
+    const fuera = new Set(jugadores.filter((j) => !siguen.includes(j)).map((j) => j.id));
+    const { codigo, message } = partidaEmpezada();
+    for (const { ws, jugadorId } of this.unidos()) {
+      if (!fuera.has(jugadorId)) continue;
+      this.guardarConexion(ws, { ...this.conexion(ws), jugadorId: null });
+      enviar(ws, { t: 'error', codigo, mensaje: message });
+      ws.close(CIERRE_RECHAZO, codigo);
+    }
+    for (const id of fuera) this.almacen.quitarJugador(id);
+    this.almacen.reiniciarJugadores();
+    this.comenzar(sala, siguen, segunJugadores(jugadores.length));
   }
 
   // ---------- Partida ----------
@@ -455,7 +565,12 @@ export abstract class PartidaBase extends DurableObject<Env> {
       // A los demás no se les envía nada: hasta una vista igual delataría que hay una propuesta.
       if (!cambio.subeVersion && !esAutor && suyos.length === 0) continue;
       if (suyos.length > 0) {
-        enviar(ws, { t: 'eventos', version: nueva.version, eventos: suyos });
+        enviar(ws, {
+          t: 'eventos',
+          partida: nueva.partida,
+          version: nueva.version,
+          eventos: suyos,
+        });
       }
       this.enviarVista(ws, nueva, jugadorId, esAutor ? cambio.autor?.idAccion : undefined);
     }
@@ -581,7 +696,8 @@ export abstract class PartidaBase extends DurableObject<Env> {
    * el mismo guardado que la partida porque no hay ninguna espera entre los dos.
    */
   private programarAlarma(): void {
-    const cuando = this.almacen.proximaHora();
+    const horas = [this.almacen.proximaHora(), this.horaRevancha()].filter((h) => h !== null);
+    const cuando = horas.length > 0 ? Math.min(...horas) : null;
     if (cuando === this.alarmaMs) return;
     this.alarmaMs = cuando;
     this.ctx.waitUntil(
@@ -599,7 +715,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     if (!sala) return;
     if (this.haCaducado(sala)) return this.borrar();
     if (!this.vencerTurno(sala)) this.pasoBot(sala);
-    this.programarAlarma();
+    this.revisarRevancha();
   }
 
   // ---------- Caducidad ----------
@@ -656,6 +772,8 @@ export abstract class PartidaBase extends DurableObject<Env> {
     if (!sala || unidos.length === 0) return;
     const jugadores = this.almacen.jugadores();
     const conectados = this.conectados();
+    const limiteMs = this.almacen.limiteRevancha();
+    const aceptan = jugadores.filter((j) => j.revancha === 'si');
     const mensaje: MensajeServidor = {
       t: 'sala',
       codigo: sala.codigo,
@@ -669,6 +787,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
         conectado: esBot || conectados.has(id),
         sustituidoPorBot: sustituido && sala.fase === 'enCurso',
       })),
+      revancha: limiteMs === null ? null : { aceptan: aceptan.map((j) => j.id), limiteMs },
     };
     for (const { ws } of unidos) enviar(ws, mensaje);
   }
@@ -685,6 +804,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
   ): void {
     enviar(ws, {
       t: 'vista',
+      partida: sala.partida,
       version: sala.version,
       vista: this.motor.vistaPara(sala.estado, jugadorId),
       finTurnoMs: sala.finTurnoMs,
@@ -706,6 +826,15 @@ function nuevoBot(sentados: readonly JugadorNuevo[]): JugadorNuevo {
 /** Proponer y rechazar no cambian nada para quien está jugando su turno. */
 function esPrivada(operacion: OperacionDiplomatica): boolean {
   return operacion.tipo === 'proponer' || (operacion.tipo === 'responder' && !operacion.aceptar);
+}
+
+const partidaEmpezada = () => new Rechazo('partidaEmpezada', 'La partida ya ha empezado.', true);
+
+/** Rechaza lo que se decidió mirando la partida anterior de la sala. */
+function exigirPartida(sala: Sala, partida: number): void {
+  if (partida !== sala.partida) {
+    throw new Rechazo('versionAntigua', 'Esa orden era de la partida anterior.');
+  }
 }
 
 function empezada(sala: Sala): SalaEmpezada {

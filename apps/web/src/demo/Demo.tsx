@@ -4,7 +4,7 @@ import { Espera } from '../pantallas/Espera';
 import { Mesa } from '../pantallas/Mesa';
 import type { ClienteCola, EstadoCola } from '../red/cola';
 import { ClienteSimulado } from './clienteSimulado';
-import { conAsiento, ESCENARIOS, type NombreEscenario } from './escenarios';
+import { conColor, ESCENARIOS, type NombreEscenario } from './escenarios';
 
 const COLA = 'cola';
 type Nombre = NombreEscenario | typeof COLA;
@@ -40,7 +40,7 @@ function colaSimulada(): ClienteCola {
 const [pedido = '', color = '0'] = window.location.hash.slice(1).split('-');
 const inicial = (): Nombre => nombres.find((n) => n === pedido) ?? 'miTurno';
 
-/** /demo, /demo#escenario o /demo#escenario-asiento, de 0 a 3. Solo existe en desarrollo. */
+/** /demo, /demo#escenario o /demo#escenario-color, de 0 a 3. Solo existe en desarrollo. */
 export default function Demo() {
   const [nombre, setNombre] = useState(inicial);
   const [cliente, setCliente] = useState(() => crear(inicial()));
@@ -93,7 +93,7 @@ export default function Demo() {
 }
 
 const crear = (n: Nombre) =>
-  new ClienteSimulado(conAsiento(ESCENARIOS[n === COLA ? 'sala' : n], Number(color)), {
+  new ClienteSimulado(conColor(ESCENARIOS[n === COLA ? 'sala' : n], Number(color)), {
     autonomo: true,
   });
 

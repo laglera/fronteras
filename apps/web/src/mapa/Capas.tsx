@@ -97,7 +97,7 @@ export const Duenos = memo(function Duenos({ vista, escala }: { vista: VistaPart
           <use
             key={id}
             href={`#tierra-${id}`}
-            fill={dueno && colorDe(dueno.asiento)}
+            fill={dueno && colorDe(dueno.color)}
             fillOpacity={COLOR_SOBRE_IMAGEN}
           />
         );

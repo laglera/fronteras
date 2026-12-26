@@ -32,11 +32,11 @@ export function Presentacion({ vista }: { vista: VistaPartida }) {
   return (
     <p
       className="surgir flex items-center justify-center gap-3 rounded-[8px] px-5 py-3 text-xl leading-tight outline-3 outline-white estrecha:px-4 estrecha:text-lg"
-      style={{ background: colorDe(yo.asiento), color: sobreColorDe(yo.asiento) }}
+      style={{ background: colorDe(yo.color), color: sobreColorDe(yo.color) }}
     >
-      <Simbolo asiento={yo.asiento} tamano={26} plano />
+      <Simbolo color={yo.color} tamano={26} plano />
       <span>
-        <b>Juegas con el {nombreColor(yo.asiento)}.</b> Esta es tu zona.
+        <b>Juegas con el {nombreColor(yo.color)}.</b> Esta es tu zona.
       </span>
     </p>
   );

@@ -62,6 +62,8 @@ export const LIMITES = {
   apodoMax: 16,
   longitudCodigo: 6,
   esperaColaMs: 30_000,
+  /** Desde que alguien pide la revancha hasta que empieza con quienes la hayan aceptado. */
+  esperaRevanchaMs: 30_000,
   /** Pausa antes de cada acción de un bot, para que se pueda seguir lo que hace. */
   pausaBotMs: 1_200,
   bytesPorMensaje: 2_048,

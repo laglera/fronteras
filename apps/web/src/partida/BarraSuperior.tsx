@@ -116,7 +116,7 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
         : null;
   const soyYo = j.id === vista.yo;
   const descripcion = [
-    `${nombreSimbolo(j.asiento)}: ${soyYo ? 'Tú' : j.apodo}`,
+    `${nombreSimbolo(j.color)}: ${soyYo ? 'Tú' : j.apodo}`,
     j.esBot && 'Bot',
     plural(j.numTerritorios, 'territorio', 'territorios') +
       (soyYo ? ` de los ${meta} que dan la victoria` : ''),
@@ -131,10 +131,10 @@ function Ficha({ vista, jugador: j, sala, alAbrir }: PropsFicha) {
         aria-current={turno ? 'true' : undefined}
         onClick={alAbrir}
         // La propia va siempre de su color; en su turno, además, con borde.
-        style={soyYo ? { background: colorDe(j.asiento), color: sobreColorDe(j.asiento) } : undefined}
+        style={soyYo ? { background: colorDe(j.color), color: sobreColorDe(j.color) } : undefined}
         className="flex min-h-11 max-w-full items-center gap-2 rounded-[6px] px-3.5 text-lg max-xl:px-2 hover:bg-noche-2 aria-current:bg-white aria-current:text-noche aria-current:inset-ring-3 aria-current:inset-ring-white estrecha:aria-current:inset-ring-2 estrecha:w-full estrecha:flex-wrap estrecha:content-center estrecha:gap-x-1 estrecha:gap-y-0 estrecha:px-1.5 estrecha:text-[15px] baja:w-auto baja:flex-nowrap"
       >
-        <Simbolo asiento={j.asiento} plano={soyYo} />
+        <Simbolo color={j.color} plano={soyYo} />
         <span
           className={`${soyYo ? 'shrink-0' : 'max-w-44 max-xl:max-w-28'} truncate estrecha:min-w-0 estrecha:flex-1 estrecha:text-left baja:flex-auto baja:max-w-24 ${turno ? 'font-bold' : ''} ${j.eliminado ? 'line-through' : ''}`}
         >

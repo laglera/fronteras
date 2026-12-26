@@ -27,11 +27,13 @@ export function Mesa(props: Props) {
 }
 
 function Pantalla({ cliente, alRechazar, estado }: Props & { estado: EstadoCliente }) {
-  if (estado.rechazo && alRechazar) return alRechazar(estado);
+  const { vista, sala, partida } = estado;
+  // Quien se queda fuera de la revancha puede seguir mirando cómo acabó la partida.
+  if (estado.rechazo && alRechazar && !vista?.resultado) return alRechazar(estado);
 
-  const { vista, sala } = estado;
+  // La clave hace que la revancha empiece de cero, aunque no se haya pasado por el final.
   if (vista && !(vista.fase === 'terminada' && vista.resultado))
-    return <Partida cliente={cliente} estado={estado} vista={vista} />;
+    return <Partida key={partida} cliente={cliente} estado={estado} vista={vista} />;
   return (
     <>
       <div className="pointer-events-none fixed inset-x-0 top-0 z-30 mx-auto grid max-w-140 gap-2 p-3">
@@ -39,7 +41,7 @@ function Pantalla({ cliente, alRechazar, estado }: Props & { estado: EstadoClien
         <Aviso estado={estado} cliente={cliente} />
       </div>
       {vista?.resultado ? (
-        <Final vista={vista} resultado={vista.resultado} />
+        <Final key={partida} cliente={cliente} estado={estado} vista={vista} resultado={vista.resultado} />
       ) : sala ? (
         <Sala cliente={cliente} estado={estado} sala={sala} />
       ) : (

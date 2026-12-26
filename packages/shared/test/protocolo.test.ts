@@ -17,10 +17,14 @@ describe('mensajes del cliente', () => {
     expect(valido({ t: 'empezar' })).toBe(true);
     expect(valido({ t: 'quitarBot', jugadorId: 'j3' })).toBe(true);
     expect(valido({ t: 'volver' })).toBe(true);
-    expect(valido({ t: 'mensajeRapido', tipo: 'cuidado', destino: 'j2' })).toBe(true);
+    expect(valido({ t: 'mensajeRapido', partida: 1, tipo: 'cuidado', destino: 'j2' })).toBe(
+      true,
+    );
+    expect(valido({ t: 'revancha', partida: 1 })).toBe(true);
     expect(
       valido({
         t: 'diplomacia',
+        partida: 1,
         idAccion: 'accion-0002',
         operacion: { tipo: 'proponer', para: 'j3' },
       }),

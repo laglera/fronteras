@@ -625,13 +625,13 @@ function Eje(p: {
       style={{
         ...ejeDe(p.medidas),
         ...(jugador && {
-          background: colorDe(jugador.asiento),
-          color: sobreColorDe(jugador.asiento),
+          background: colorDe(jugador.color),
+          color: sobreColorDe(jugador.color),
         }),
       }}
       onClick={p.alPulsar}
     >
-      {jugador && <Simbolo asiento={jugador.asiento} tamano={14} plano />}
+      {jugador && <Simbolo color={jugador.color} tamano={14} plano />}
       {n}
     </button>
   );

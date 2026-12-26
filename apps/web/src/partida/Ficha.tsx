@@ -25,7 +25,7 @@ export function Ficha({ vista, id, children }: Props) {
   return (
     <>
       <p className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-        {dueno && <Simbolo asiento={dueno.asiento} tamano={17} />}
+        {dueno && <Simbolo color={dueno.color} tamano={17} />}
         <span className="max-w-40 truncate">
           {dueno && (dueno.id === vista.yo ? 'Tuyo' : nombreCorto(dueno))}
         </span>

@@ -45,7 +45,7 @@ export class Conexion extends Buzon {
   }
 
   diplomacia(operacion: OperacionDiplomatica, id = nuevoId()): string {
-    this.enviar({ t: 'diplomacia', idAccion: id, operacion });
+    this.enviar({ t: 'diplomacia', partida: this.partida, idAccion: id, operacion });
     return id;
   }
 

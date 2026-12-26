@@ -30,7 +30,7 @@ export function Cronica({
             className={`flex gap-2.5 py-1.5 leading-snug ${turno ? 'mb-2 border-b border-noche-3 pt-3 pb-2.5 font-bold' : ''} ${grave ? 'font-bold text-ocaso' : ''}`}
           >
             <span className="mt-px w-4.5 shrink-0">
-              {jugador && <Simbolo asiento={jugador.asiento} tamano={18} />}
+              {jugador && <Simbolo color={jugador.color} tamano={18} />}
             </span>
             <span className="min-w-0 [overflow-wrap:anywhere]">
               {evento.tipo === 'turnoIniciado' && `Ronda ${evento.ronda}. `}

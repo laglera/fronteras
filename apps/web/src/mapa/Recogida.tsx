@@ -17,7 +17,7 @@ export function Recogida({ vista, nivel }: { vista: VistaPartida; nivel: Nivel }
   }, []);
   const yo = jugadorDe(vista, vista.yo);
   if (!yo) return null;
-  const color = { background: colorDe(yo.asiento), color: sobreColorDe(yo.asiento) };
+  const color = { background: colorDe(yo.color), color: sobreColorDe(yo.color) };
   return (
     <div ref={capa} className="recogida" aria-hidden="true">
       {TERRITORIO_IDS.filter((id) => vista.territorios[id].dueno === vista.yo).map((id) => {

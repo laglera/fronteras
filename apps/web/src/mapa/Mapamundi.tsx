@@ -473,7 +473,7 @@ export function Mapamundi(props: Props) {
                       origen={jugada.origen}
                       destino={jugada.destino}
                       escala={fija.s}
-                      color={colorDe(autor.asiento)}
+                      color={colorDe(autor.color)}
                       esquiva
                     />
                   )}
@@ -513,7 +513,7 @@ export function Mapamundi(props: Props) {
               data-entero={dueno ? true : undefined}
               style={posicion(punto)}
             >
-              {dueno && <Simbolo asiento={dueno.asiento} tamano={14} />}
+              {dueno && <Simbolo color={dueno.color} tamano={14} />}
               {CONTINENTES[id].nombre}
             </span>
           );
@@ -823,15 +823,15 @@ function Rotulo(p: PropsRotulo) {
   const dueno = jugadorDe(vista, t.dueno);
   const { nombre } = MAPA[id];
   const color = dueno && {
-    background: colorDe(dueno.asiento),
-    color: sobreColorDe(dueno.asiento),
+    background: colorDe(dueno.color),
+    color: sobreColorDe(dueno.color),
   };
   const caja = resultado && cajaResultado(resultado);
   const contenido = (
     <>
       {sitio && caja && <Union sitio={sitio} {...caja} />}
       <span className="pastilla" style={color}>
-        {dueno && <Simbolo asiento={dueno.asiento} tamano={12} plano />}
+        {dueno && <Simbolo color={dueno.color} tamano={12} plano />}
         {t.tropas}
       </span>
       <span className="nombre">

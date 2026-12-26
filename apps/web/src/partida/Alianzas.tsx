@@ -124,7 +124,7 @@ function Rival(props: PropsRival) {
   return (
     <li className="border-t border-noche-3 py-3.5">
       <h3 className="flex items-center gap-2 text-xl font-bold">
-        <Simbolo asiento={rival.asiento} />
+        <Simbolo color={rival.color} />
         <span className="min-w-0 [overflow-wrap:anywhere]">{rival.apodo}</span>
         {rival.esBot && <EtiquetaBot />}
       </h3>

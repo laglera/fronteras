@@ -10,6 +10,8 @@ import { esquemaEvento, esquemaTipoMensajeRapido } from './eventos';
  * va dentro (acciones, eventos, mensajes rápidos).
  */
 
+const natural = z.number().int().nonnegative();
+
 /** Sin I, L, O, 0 ni 1, que se confunden al leerlos. */
 export const ALFABETO_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -46,6 +48,12 @@ export const RUTAS = {
 /** Latido: el cliente manda `ping` como texto suelto y el servidor responde `pong`. */
 export const LATIDO = { ping: 'ping', pong: 'pong' } as const;
 
+/**
+ * Código con el que el cliente cierra el WebSocket al salir de la pantalla de la partida. Con otro
+ * es un corte o una recarga, y puede volver enseguida.
+ */
+export const CIERRE_AL_SALIR = 4000;
+
 export const esquemaRespuestaCrear = z.strictObject({ codigo: esquemaCodigo });
 export type RespuestaCrear = z.infer<typeof esquemaRespuestaCrear>;
 
@@ -81,17 +89,24 @@ export const esquemaMensajeCliente = z.discriminatedUnion('t', [
     versionEstado: z.number().int().nonnegative(),
     accion: esquemaAccion,
   }),
-  /** Sin versión: puede llegar fuera del turno propio. */
+  /**
+   * Sin versión: puede llegar fuera del turno propio. `partida` es la de la vista en la que se
+   * decidió: si ya ha empezado la revancha, no se aplica.
+   */
   z.strictObject({
     t: z.literal('diplomacia'),
+    partida: natural,
     idAccion: esquemaIdAccion,
     operacion: esquemaOperacion,
   }),
   z.strictObject({
     t: z.literal('mensajeRapido'),
+    partida: natural,
     tipo: esquemaTipoMensajeRapido,
     destino: esquemaJugadorId.optional(),
   }),
+  /** Al terminar una partida, pide otra en la misma sala o acepta la que ya se ha pedido. */
+  z.strictObject({ t: z.literal('revancha'), partida: natural }),
 ]);
 export type MensajeCliente = z.infer<typeof esquemaMensajeCliente>;
 
@@ -121,6 +136,14 @@ export const esquemaMensajeServidor = z.discriminatedUnion('t', [
     fase: z.enum(['esperando', 'enCurso', 'terminada']),
     anfitrion: esquemaJugadorId,
     participantes: z.array(esquemaParticipante).max(4),
+    /** Desde que alguien la pide hasta que empieza. Los bots aceptan siempre: no se cuentan. */
+    revancha: z
+      .strictObject({
+        aceptan: z.array(esquemaJugadorId),
+        /** A esta hora empieza con quienes hayan aceptado (epoch, reloj del servidor). */
+        limiteMs: z.number(),
+      })
+      .nullable(),
   }),
   /**
    * Sustituye por completo a la vista anterior.
@@ -130,6 +153,8 @@ export const esquemaMensajeServidor = z.discriminatedUnion('t', [
    */
   z.strictObject({
     t: z.literal('vista'),
+    /** Cuántas partidas lleva la sala, con esta. Al cambiar, lo anterior ya no vale. */
+    partida: natural,
     version: z.number().int().nonnegative(),
     vista: esquemaVista,
     /** Hora límite del turno (epoch, reloj del servidor). null si la partida ha terminado. */
@@ -142,6 +167,7 @@ export const esquemaMensajeServidor = z.discriminatedUnion('t', [
   /** Llega siempre antes que la `vista` con la misma versión. */
   z.strictObject({
     t: z.literal('eventos'),
+    partida: natural,
     version: z.number().int().nonnegative(),
     eventos: z.array(esquemaEvento),
   }),

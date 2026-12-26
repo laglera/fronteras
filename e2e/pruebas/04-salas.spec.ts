@@ -50,15 +50,9 @@ test('una quinta persona no puede entrar', async ({ browser }) => {
   for (const o of otros) o.cerrar();
 });
 
-async function buscarAleatoria(p: Persona): Promise<void> {
-  await p.page.goto('/');
-  await p.page.getByLabel('Tu apodo').fill(p.nombre);
-  await p.pulsar(p.page.getByRole('button', { name: 'Partida aleatoria' }));
-}
-
 test('una sola persona acaba en una partida aleatoria con tres bots', async ({ browser }) => {
   const ana = await Persona.nueva(browser, 'Ana');
-  await buscarAleatoria(ana);
+  await ana.buscarAleatoria();
   await expect(ana.page.getByRole('timer')).toBeVisible();
   const inicio = Date.now();
   await expect(ana.page.getByText('1 persona reunida de 4')).toBeVisible();
@@ -82,7 +76,7 @@ test('cuatro personas que buscan partida empiezan al momento', async ({ browser 
     personas.push(await Persona.nueva(browser, nombre));
   }
   const inicio = Date.now();
-  for (const p of personas) await buscarAleatoria(p);
+  for (const p of personas) await p.buscarAleatoria();
   for (const p of personas) await p.barra.waitFor({ timeout: 15_000 });
   expect(Date.now() - inicio).toBeLessThan(20_000);
   expect(new Set(personas.map((p) => p.page.url())).size).toBe(1);

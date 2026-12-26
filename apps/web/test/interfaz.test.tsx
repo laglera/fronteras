@@ -77,6 +77,7 @@ describe('de la portada a la sala', () => {
       fase: 'esperando',
       anfitrion: 'j1',
       participantes: [ana],
+      revancha: null,
     } as const;
     act(() => {
       SocketFalso.ultimo.entrar();
@@ -112,6 +113,7 @@ describe('de la portada a la sala', () => {
           { id: 'j2', apodo: 'Ana', ...datos },
           { id: 'j1', apodo: 'Leo', ...datos },
         ],
+        revancha: null,
       });
     });
     expect(screen.queryByRole('button', { name: 'Empezar la partida' })).toBeNull();

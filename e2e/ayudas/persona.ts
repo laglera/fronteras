@@ -139,6 +139,13 @@ export class Persona extends Buzon {
     await this.pulsar(this.page.getByRole('button', { name: 'Entrar', exact: true }));
   }
 
+  async buscarAleatoria(): Promise<void> {
+    this.olvidarPartida();
+    await this.page.goto('/');
+    await this.page.getByLabel('Tu apodo').fill(this.nombre);
+    await this.pulsar(this.page.getByRole('button', { name: 'Partida aleatoria' }));
+  }
+
   // ---------- Piezas de la pantalla ----------
 
   get barra(): Locator {

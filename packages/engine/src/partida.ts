@@ -49,12 +49,15 @@ export function crearPartidaCon(
     participantes.map((_, i) => i),
     Math.floor(azarDeTexto(`${semilla}|zonas`) * 2 ** 32),
   );
+  const elegidos = participantes.map((p) => p.color);
+  const libres = participantes.map((_, i) => i).filter((i) => !elegidos.includes(i));
   const jugadores = barajar(participantes, semilla).map(
-    ({ id, apodo, esBot }, asiento): Jugador => ({
+    ({ id, apodo, esBot, color }, asiento): Jugador => ({
       id,
       apodo,
       esBot,
       asiento,
+      color: color ?? libres.shift() ?? asiento,
       salida: {
         turno: BALANCE.inicio.extraPrimerTurno[cuantos][asiento] ?? 0,
         zona: elegido.extra[zonas[asiento] ?? 0] ?? 0,

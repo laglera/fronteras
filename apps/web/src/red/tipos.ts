@@ -32,6 +32,8 @@ export interface EstadoCliente {
   jugadorId: JugadorId | null;
   sala: Sala | null;
   vista: VistaPartida | null;
+  /** Cuántas partidas lleva la sala, con esta. Sube con cada revancha. */
+  partida: number;
   version: number;
   finTurnoMs: number | null;
   /** Cuánto hay que sumar al reloj local para tener el del servidor. */
@@ -59,6 +61,8 @@ export interface ClientePartida {
   quitarBot(jugadorId: JugadorId): boolean;
   /** Recupera el control cuando juega un bot por esta persona. */
   volver(): boolean;
+  /** Pide otra partida al acabar esta, o acepta la que ya ha pedido alguien. */
+  revancha(): boolean;
   descartarAviso(): void;
 }
 
@@ -68,6 +72,7 @@ export const ESTADO_INICIAL: EstadoCliente = {
   jugadorId: null,
   sala: null,
   vista: null,
+  partida: 0,
   version: 0,
   finTurnoMs: null,
   desfaseMs: 0,

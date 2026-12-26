@@ -39,8 +39,10 @@ export const esquemaJugador = z.strictObject({
   apodo: z.string(),
   /** Bot desde el principio. Las sustituciones por ausencia van en el mensaje `sala`. */
   esBot: z.boolean(),
-  /** Orden de turno, desde 0. También decide color y símbolo. */
+  /** Orden de turno, desde 0. */
   asiento: natural.max(3),
+  /** Color y símbolo. En la revancha se conserva, aunque cambie el turno. */
+  color: natural.max(3),
   /** Tropas de más que recibe en su primer turno: por el puesto en el que juega y por su zona. */
   salida: z.strictObject({ turno: natural, zona: natural }),
   /** Tropas recibidas al empezar el turno que aún no ha usado para reforzar. */

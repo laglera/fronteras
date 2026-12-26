@@ -7,9 +7,9 @@ import { colorDe, sobreColorDe } from '../jugadores';
  * que se ganan por turno.
  */
 
-const colores = (asiento: number): CSSProperties => ({
-  background: colorDe(asiento),
-  color: sobreColorDe(asiento),
+const colores = (color: number): CSSProperties => ({
+  background: colorDe(color),
+  color: sobreColorDe(color),
 });
 
 /** Cuánto se espera a que el número se quede quieto para decirlo en voz alta. */
@@ -26,7 +26,7 @@ function useAsentado(valor: number): number | null {
 }
 
 interface PropsTropas {
-  asiento: number;
+  color: number;
   /** Las que quedan por poner. */
   tropas: number;
   /** Se quiere terminar el turno sin haberlas puesto. */
@@ -36,7 +36,7 @@ interface PropsTropas {
   alPulsar: () => void;
 }
 
-export function RecuadroTropas({ asiento, tropas: n, senalado, pulsado, alPulsar }: PropsTropas) {
+export function RecuadroTropas({ color, tropas: n, senalado, pulsado, alPulsar }: PropsTropas) {
   const dicho = useAsentado(n);
   const texto = n === 1 ? 'tropa para reforzar' : 'tropas para reforzar';
   return (
@@ -46,7 +46,7 @@ export function RecuadroTropas({ asiento, tropas: n, senalado, pulsado, alPulsar
           type="button"
           className="recuadro"
           data-contador
-          style={colores(asiento)}
+          style={colores(color)}
           aria-pressed={pulsado}
           aria-label={`${n} ${texto}. Enseñar dónde ponerlas`}
           onClick={alPulsar}

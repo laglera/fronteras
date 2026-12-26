@@ -312,14 +312,14 @@ describe('diplomacia y privacidad', () => {
   it('los mensajes rápidos llegan a todos y llevan el autor real', async () => {
     const { clientes } = await partidaEmpezada(3);
     const [ana, blas] = clientes as [Cliente, Cliente];
-    blas.enviar({ t: 'mensajeRapido', tipo: 'cuidado', destino: 'j3' });
+    blas.enviar({ t: 'mensajeRapido', partida: 1, tipo: 'cuidado', destino: 'j3' });
     expect((await ana.recibir('eventos')).eventos).toEqual([
       { tipo: 'mensajeRapido', de: 'j2', mensaje: 'cuidado', destino: 'j3' },
     ]);
-    blas.enviar({ t: 'mensajeRapido', tipo: 'cuidado' });
+    blas.enviar({ t: 'mensajeRapido', partida: 1, tipo: 'cuidado' });
     expect((await blas.recibir('error')).codigo).toBe('mensajeInvalido');
     const { clientes: dos } = await partidaEmpezada(2);
-    dos[0]!.enviar({ t: 'mensajeRapido', tipo: 'gracias', destino: 'j3' });
+    dos[0]!.enviar({ t: 'mensajeRapido', partida: 1, tipo: 'gracias', destino: 'j3' });
     expect((await dos[0]!.recibir('error')).codigo).toBe('jugadorDesconocido');
   });
 

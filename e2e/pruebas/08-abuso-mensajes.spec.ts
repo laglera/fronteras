@@ -180,7 +180,8 @@ test('las propuestas y las alianzas ajenas no se ven ni se tocan', async () => {
       eva.diplomacia({ tipo: 'responder', propuestaId: propuesta.id, aceptar: true }),
     ),
   ).toBe('propuestaDesconocida');
-  expect(eva.vista.propuestas).toEqual([]);
+  // Un bot puede haberle propuesto otra a ella.
+  expect(eva.vista.propuestas.map((p) => p.id)).not.toContain(propuesta.id);
   expect(JSON.stringify(eva.mensajes.slice(desdeEva))).not.toContain(propuesta.id);
   expect(eva.version).toBe(versionAntes);
   // Tampoco puede aceptarla quien la ha enviado.
@@ -203,14 +204,14 @@ test('las propuestas y las alianzas ajenas no se ven ni se tocan', async () => {
   expect(await intruso.rechazo(() => intruso.accion(terminar, { version: 1 }))).toBe(
     'noEstasEnLaSala',
   );
-  expect(
-    await intruso.rechazo(() =>
-      intruso.enviar({ t: 'unirse', apodo: 'Ana', token: 'a'.repeat(43) }),
-    ),
-  ).toBe('tokenInvalido');
-  expect(await intruso.rechazo(() => intruso.enviar({ t: 'unirse', apodo: 'Ana' }))).toBe(
-    'partidaEmpezada',
-  );
+  // Ni inventándose un token ni como alguien nuevo. Tras cada intento, la conexión se cierra.
+  for (const token of ['a'.repeat(43), undefined]) {
+    const otro = await Conexion.abrir('Intruso', codigo);
+    expect(await otro.rechazo(() => otro.enviar({ t: 'unirse', apodo: 'Ana', token }))).toBe(
+      'partidaEmpezada',
+    );
+    expect(otro.vistaActual).toBeNull();
+  }
   expect(intruso.vistaActual).toBeNull();
 
   comprobarPrivacidad([...jugadores, intruso]);

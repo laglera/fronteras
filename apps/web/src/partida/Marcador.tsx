@@ -44,7 +44,7 @@ export function Marcador({ vista }: { vista: VistaPartida }) {
             <tr key={j.id} className="border-t border-noche-3 text-right">
               <th scope="row" className="py-2.5 text-left">
                 <span className="flex flex-wrap items-center gap-x-2">
-                  <Simbolo asiento={j.asiento} />
+                  <Simbolo color={j.color} />
                   <span className={`[overflow-wrap:anywhere] ${j.eliminado ? 'line-through' : ''}`}>
                     {j.id === vista.yo ? 'Tú' : j.apodo}
                   </span>
@@ -67,7 +67,7 @@ export function Marcador({ vista }: { vista: VistaPartida }) {
           <ul className="mt-1.5">
             {conSalida.map((j) => (
               <li key={j.id} className="flex items-center gap-2 border-t border-noche-3 py-1.5">
-                <Simbolo asiento={j.asiento} />
+                <Simbolo color={j.color} />
                 <span className="min-w-0 flex-1">
                   <b className="[overflow-wrap:anywhere]">{j.id === vista.yo ? 'Tú' : j.apodo}</b>
                   <span className="block text-[15px] text-niebla">
@@ -96,7 +96,7 @@ export function Marcador({ vista }: { vista: VistaPartida }) {
                 <span className="min-w-0 flex-1">
                   <b>{CONTINENTES[id].nombre}</b>
                   <span className="flex items-center gap-1.5 text-[15px] text-niebla">
-                    {dueno && <Simbolo asiento={dueno.asiento} tamano={14} />}
+                    {dueno && <Simbolo color={dueno.color} tamano={14} />}
                     {situacionDe(vista, id)}
                   </span>
                 </span>

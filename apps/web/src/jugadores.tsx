@@ -1,6 +1,6 @@
 import type { Jugador, JugadorId, VistaPartida } from '@fronteras/shared';
 
-/** Cada asiento tiene siempre el mismo color y el mismo símbolo. */
+/** El `color` de cada jugador decide también su símbolo. */
 const COLORES = [
   'var(--color-j0)',
   'var(--color-j1)',
@@ -8,7 +8,7 @@ const COLORES = [
   'var(--color-j3)',
 ] as const;
 
-/** Color del texto que se lee sobre el de cada asiento. */
+/** Color del texto que se lee sobre el de cada jugador. */
 const SOBRE_COLOR = ['#fff', '#fff', 'var(--color-noche)', 'var(--color-noche)'] as const;
 
 const NOMBRES_COLOR = ['rojo', 'azul', 'verde', 'amarillo'] as const;
@@ -22,22 +22,22 @@ const FORMAS = [
   'M5.4 1.2h5.2v4.2h4.2v5.2h-4.2v4.2H5.4v-4.2H1.2V5.4h4.2Z',
 ] as const;
 
-export const colorDe = (asiento: number) => COLORES[asiento]!;
-export const sobreColorDe = (asiento: number) => SOBRE_COLOR[asiento] ?? '#fff';
-export const nombreColor = (asiento: number) => NOMBRES_COLOR[asiento] ?? '';
-export const nombreSimbolo = (asiento: number) => NOMBRES_SIMBOLO[asiento] ?? '';
+export const colorDe = (color: number) => COLORES[color]!;
+export const sobreColorDe = (color: number) => SOBRE_COLOR[color] ?? '#fff';
+export const nombreColor = (color: number) => NOMBRES_COLOR[color] ?? '';
+export const nombreSimbolo = (color: number) => NOMBRES_SIMBOLO[color] ?? '';
 
 /** Sin «Bot»: ya lo dice la etiqueta que va al lado. */
 export const nombreCorto = (j: Jugador) => (j.esBot ? j.apodo.replace(/^Bot /, '') : j.apodo);
 
 interface PropsSimbolo {
-  asiento: number;
+  color: number;
   tamano?: number;
   /** `plano`: del color del texto y sin borde, para ponerlo sobre el color del jugador. */
   plano?: boolean;
 }
 
-export function Simbolo({ asiento, tamano = 20, plano = false }: PropsSimbolo) {
+export function Simbolo({ color, tamano = 20, plano = false }: PropsSimbolo) {
   return (
     <svg
       viewBox="-1.5 -1.5 19 19"
@@ -47,8 +47,8 @@ export function Simbolo({ asiento, tamano = 20, plano = false }: PropsSimbolo) {
       className="inline-block shrink-0"
     >
       <path
-        d={FORMAS[asiento]}
-        fill={plano ? 'currentColor' : colorDe(asiento)}
+        d={FORMAS[color]}
+        fill={plano ? 'currentColor' : colorDe(color)}
         stroke={plano ? 'none' : '#fff'}
         strokeWidth="1.8"
         strokeLinejoin="round"

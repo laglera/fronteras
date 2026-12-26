@@ -1,7 +1,7 @@
 import { act, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { conAsiento, ESCENARIOS } from '../src/demo/escenarios';
+import { conColor, ESCENARIOS } from '../src/demo/escenarios';
 import { COLOR_SOBRE_IMAGEN } from '../src/mapa/Capas';
 import { mostrar, territorio } from './mostrar';
 
@@ -97,14 +97,14 @@ describe.each([
   [1, 'azul'],
   [2, 'verde'],
   [3, 'amarillo'],
-])('jugando con el asiento %i', (asiento, nombre) => {
+])('jugando con el color %i', (color, nombre) => {
   const marcados = (dato: string) =>
     [...document.querySelectorAll(`[data-${dato}]`)]
       .map((e) => e.getAttribute(`data-${dato}`))
       .sort();
 
   it('solo lo propio lleva el borde blanco continuo, y lo conquistable va a rayas', () => {
-    const { cliente } = mostrar(conAsiento(ESCENARIOS.cerco, asiento));
+    const { cliente } = mostrar(conColor(ESCENARIOS.cerco, color));
     const { territorios, yo } = cliente.estado().vista!;
     const mios = Object.values(territorios).filter((t) => t.dueno === yo);
     expect(marcados('propio')).toEqual(mios.map((t) => t.id).sort());
@@ -118,7 +118,7 @@ describe.each([
 
   it('al empezar se dice con qué color se juega, 3 segundos', () => {
     vi.useFakeTimers();
-    mostrar(conAsiento(ESCENARIOS.comienzo, asiento));
+    mostrar(conColor(ESCENARIOS.comienzo, color));
     expect(screen.getByText(`Juegas con el ${nombre}.`)).toBeTruthy();
     // Lo propio, encendido; lo demás, atenuado.
     expect(document.querySelectorAll('.rotulo[data-atenuado]')).toHaveLength(32 - 8);

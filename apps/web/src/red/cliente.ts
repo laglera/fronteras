@@ -1,4 +1,5 @@
 import {
+  CIERRE_AL_SALIR,
   esquemaMensajeServidor,
   LATIDO,
   RUTAS,
@@ -129,7 +130,7 @@ export class ClienteWebSocket implements ClientePartida {
     window.removeEventListener('offline', this.#alQuedarSinRed);
     document.removeEventListener('visibilitychange', this.#alVolver);
     clearTimeout(this.#reintento);
-    this.#soltarSocket();
+    this.#soltarSocket(CIERRE_AL_SALIR);
     this.#liberar('accion', 'diplomacia', 'sala');
     this.#cambiar({ conexion: 'cerrado' });
   }
@@ -173,13 +174,23 @@ export class ClienteWebSocket implements ClientePartida {
   diplomacia = (operacion: OperacionDiplomatica): boolean => {
     if (!this.#dentro || this.#estado.pendiente.diplomacia) return false;
     const idAccion = nuevoIdAccion();
-    return this.#enviarYEsperar('diplomacia', idAccion, { t: 'diplomacia', idAccion, operacion });
+    return this.#enviarYEsperar('diplomacia', idAccion, {
+      t: 'diplomacia',
+      partida: this.#estado.partida,
+      idAccion,
+      operacion,
+    });
   };
 
   mensajeRapido = (tipo: TipoMensajeRapido, destino?: JugadorId): boolean => {
     const ahora = Date.now();
     if (ahora - this.#ultimoMensajeRapido < TIEMPOS.pausaMensajesMs) return false;
-    const enviado = this.#enviar({ t: 'mensajeRapido', tipo, ...(destino && { destino }) });
+    const enviado = this.#enviar({
+      t: 'mensajeRapido',
+      partida: this.#estado.partida,
+      tipo,
+      ...(destino && { destino }),
+    });
     if (enviado) this.#ultimoMensajeRapido = ahora;
     return enviado;
   };
@@ -188,6 +199,9 @@ export class ClienteWebSocket implements ClientePartida {
   anadirBot = (): boolean => this.#ordenDeSala({ t: 'anadirBot' });
   quitarBot = (jugadorId: JugadorId): boolean => this.#ordenDeSala({ t: 'quitarBot', jugadorId });
   volver = (): boolean => this.#ordenDeSala({ t: 'volver' });
+
+  revancha = (): boolean =>
+    this.#ordenDeSala({ t: 'revancha', partida: this.#estado.partida });
 
   descartarAviso = () => this.#cambiar({ aviso: null });
 
@@ -264,7 +278,7 @@ export class ClienteWebSocket implements ClientePartida {
     };
   }
 
-  #soltarSocket(): void {
+  #soltarSocket(codigo?: number): void {
     clearTimeout(this.#latido);
     clearTimeout(this.#silencio);
     this.#dentro = false;
@@ -272,7 +286,7 @@ export class ClienteWebSocket implements ClientePartida {
     this.#socket = null;
     if (!socket) return;
     socket.onopen = socket.onmessage = socket.onclose = null;
-    socket.close();
+    socket.close(codigo);
   }
 
   #perderConexion(): void {
@@ -353,6 +367,7 @@ export class ClienteWebSocket implements ClientePartida {
       }
 
       case 'vista':
+        this.#cambiarDePartida(mensaje.partida);
         this.#cambiar({
           vista: mensaje.vista,
           version: mensaje.version,
@@ -368,6 +383,7 @@ export class ClienteWebSocket implements ClientePartida {
         return;
 
       case 'eventos': {
+        this.#cambiarDePartida(mensaje.partida);
         const nuevas = mensaje.eventos.map((evento) => ({ id: this.#siguienteId++, evento }));
         this.#cambiar({ cronica: [...this.#estado.cronica, ...nuevas].slice(-MAXIMO_CRONICA) });
         return;
@@ -379,14 +395,31 @@ export class ClienteWebSocket implements ClientePartida {
     }
   }
 
+  /** Ha empezado la revancha: lo que quedaba de la partida anterior ya no vale. */
+  #cambiarDePartida(partida: number): void {
+    if (partida === this.#estado.partida) return;
+    this.#liberar('accion', 'diplomacia');
+    this.#cambiar({ partida, cronica: [], aviso: null });
+  }
+
   #atenderError(error: Extract<MensajeServidor, { t: 'error' }>): void {
-    if (!this.#dentro && RECHAZOS.has(error.codigo)) {
+    // Se está mirando el final y la revancha ha empezado con los demás.
+    const sinMi = error.codigo === 'partidaEmpezada' && this.#estado.vista?.fase === 'terminada';
+    if ((!this.#dentro || sinMi) && RECHAZOS.has(error.codigo)) {
       if (error.codigo === 'tokenInvalido') olvidarToken(this.#opciones.codigo);
       const rechazo = { id: this.#siguienteId++, codigo: error.codigo, mensaje: error.mensaje };
       this.detener();
       this.#cambiar({ rechazo });
       return;
     }
+    const { pendiente } = this.#estado;
+    // Responde a una orden de la partida anterior, que ya se ha olvidado.
+    if (
+      error.codigo === 'versionAntigua' &&
+      error.idAccion !== pendiente.accion &&
+      error.idAccion !== pendiente.diplomacia
+    )
+      return;
     const orden = this.#orden;
     if (
       error.codigo === 'versionAntigua' &&
