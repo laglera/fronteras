@@ -1,4 +1,4 @@
-import { esquemaCodigo, LIMITES, NOMBRE_JUEGO, RUTAS } from '@fronteras/shared';
+import { esquemaCodigo, LEMA_JUEGO, LIMITES, NOMBRE_JUEGO, RUTAS } from '@fronteras/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { Creditos } from '../partida/Creditos';
 import { ComoSeJuega } from '../partida/ComoSeJuega';
@@ -95,7 +95,10 @@ export function Inicio({ alEntrar }: { alEntrar: (codigo: string, apodo: string)
       <h1 className="-ml-1 text-[92px] leading-none font-bold tracking-[-0.045em] max-[1100px]:text-[76px] estrecha:text-[64px]">
         {NOMBRE_JUEGO}
       </h1>
-      <p className="mt-4 text-[22px] leading-7 text-niebla ancha:mb-8 estrecha:text-xl">
+      <p className="mt-4 text-[27px] leading-8 font-bold tracking-[-0.015em] text-balance max-[1100px]:text-[23px] estrecha:mt-3 estrecha:leading-7">
+        {LEMA_JUEGO}
+      </p>
+      <p className="mt-1.5 text-[17px] leading-6 text-niebla ancha:mb-8">
         Estrategia por turnos sobre el mapa del mundo, de 2 a 4 jugadores.
       </p>
 

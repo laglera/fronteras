@@ -2,6 +2,8 @@
 
 # Fronteras
 
+**Alíate. Conquista. Traiciona.**
+
 Juego de estrategia por turnos para el navegador, de 2 a 4 jugadores.
 
 Todo el mapa está repartido desde el principio, y cada partida empieza con un reparto distinto. El número de cada territorio son sus tropas. Se pasa de uno a otro si se tocan o si los une una ruta marítima, y conquistarlo cuesta las tropas que tenga más tres, que son las que se quedan siempre en cada territorio. En la primera ronda no se ataca.
