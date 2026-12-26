@@ -1,15 +1,12 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "fronteras",
+  // Las partidas y la cola. No tiene dirección propia: solo se llega desde la web, por su función.
+  "name": "fronteras-partidas",
   "main": "./src/index.ts",
   "compatibility_date": "2026-12-01",
   "send_metrics": false,
-  "assets": {
-    "directory": "../web/dist",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
-  },
+  "workers_dev": false,
+  "preview_urls": false,
   "durable_objects": {
     "bindings": [
       { "name": "PARTIDAS", "class_name": "Partida" },

@@ -5,5 +5,8 @@ export const PUERTOS = {
   inspector: Number(process.env.PUERTO_INSPECTOR ?? 9330),
 } as const;
 
+/** Con el montaje de publicación, la web y las partidas comparten dirección. */
+export const PUBLICACION = process.env.MONTAJE === 'publicacion';
+
 export const URL_WEB = `http://localhost:${PUERTOS.web}`;
-export const URL_SOCKET = `ws://localhost:${PUERTOS.servidor}`;
+export const URL_SOCKET = `ws://localhost:${PUBLICACION ? PUERTOS.web : PUERTOS.servidor}`;

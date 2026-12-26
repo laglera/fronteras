@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { PUERTOS, URL_WEB } from './ayudas/entorno';
+import { PUBLICACION, PUERTOS, URL_WEB } from './ayudas/entorno';
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const estado = fileURLToPath(new URL('.estado', import.meta.url));
@@ -47,25 +47,37 @@ export default defineConfig({
       },
     },
   ],
-  webServer: [
-    {
-      // Con el estado vacío no reaparecen partidas de una ejecución anterior.
-      command: `rm -rf "${estado}" && npm run dev -w @fronteras/server -- --persist-to "${estado}"`,
-      cwd: raiz,
-      env,
-      port: PUERTOS.servidor,
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: 'npm run dev -w @fronteras/web',
-      cwd: raiz,
-      env,
-      port: PUERTOS.web,
-      // Cada pestaña que se cierra deja una traza del proxy que no indica ningún fallo.
-      stderr: 'ignore',
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-  ],
+  webServer: PUBLICACION
+    ? {
+        // Lo mismo que se publica: la web compilada, su función y el Worker de las partidas.
+        command:
+          `rm -rf "${estado}" && npm run build && cd apps/web && npx wrangler pages dev ` +
+          `-c wrangler.jsonc -c ../server/wrangler.jsonc --persist-to "${estado}" ` +
+          `--port ${PUERTOS.web} --inspector-port ${PUERTOS.inspector}`,
+        cwd: raiz,
+        port: PUERTOS.web,
+        reuseExistingServer: false,
+        timeout: 90_000,
+      }
+    : [
+        {
+          // Con el estado vacío no reaparecen partidas de una ejecución anterior.
+          command: `rm -rf "${estado}" && npm run dev -w @fronteras/server -- --persist-to "${estado}"`,
+          cwd: raiz,
+          env,
+          port: PUERTOS.servidor,
+          reuseExistingServer: false,
+          timeout: 60_000,
+        },
+        {
+          command: 'npm run dev -w @fronteras/web',
+          cwd: raiz,
+          env,
+          port: PUERTOS.web,
+          // Cada pestaña que se cierra deja una traza del proxy que no indica ningún fallo.
+          stderr: 'ignore',
+          reuseExistingServer: false,
+          timeout: 60_000,
+        },
+      ],
 });

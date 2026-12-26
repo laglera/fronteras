@@ -1,3 +1,5 @@
+// Tiene que ir lo primero.
+import './validacion';
 import { LEMA_JUEGO, NOMBRE_JUEGO } from '@fronteras/shared';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

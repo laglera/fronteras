@@ -1,0 +1,19 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // La web, en https://fronterasgame.pages.dev. Lo de /api lo reenvía `functions/` a las partidas.
+  "name": "fronterasgame",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  // En este ordenador.
+  "services": [{ "binding": "PARTIDAS", "service": "fronteras-partidas" }],
+  "env": {
+    "production": {
+      "services": [{ "binding": "PARTIDAS", "service": "fronteras-partidas" }],
+      // Cada publicación tiene además una dirección suya, que no debe llegar a las partidas.
+      "vars": { "ANFITRION": "fronterasgame.pages.dev" }
+    },
+    // Las vistas previas no llegan a las partidas de verdad.
+    "preview": { "services": [], "vars": {} }
+  }
+}

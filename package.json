@@ -14,7 +14,8 @@
     "check": "npm run tipos && npm run lint && npm run test",
     "sim": "npm run sim -w @fronteras/engine --",
     "e2e": "npm run e2e -w @fronteras/e2e --",
-    "e2e:navegadores": "npm run navegadores -w @fronteras/e2e --"
+    "e2e:navegadores": "npm run navegadores -w @fronteras/e2e --",
+    "e2e:publicacion": "npm run publicacion -w @fronteras/e2e --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

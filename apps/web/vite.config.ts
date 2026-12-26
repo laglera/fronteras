@@ -38,6 +38,8 @@ function imagenParaCompartir(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), imagenParaCompartir()],
+  // Los sonidos pequeños no van dentro del código: las cabeceras de seguridad no los dejarían pasar.
+  build: { assetsInlineLimit: 0 },
   server: {
     port: puertoWeb,
     strictPort: true,
