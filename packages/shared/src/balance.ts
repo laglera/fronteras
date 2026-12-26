@@ -69,6 +69,19 @@ export const LIMITES = {
   bytesPorMensaje: 2_048,
   mensajesPorVentana: 30,
   ventanaMensajesMs: 10_000,
+  /**
+   * Partidas que puede crear una misma conexión, contando las aleatorias que empieza. Son muchas
+   * porque quienes viven o estudian juntos comparten conexión.
+   */
+  partidasCreadas: { porConexion: 10, ventanaConexionMs: 600_000, porConexionAlDia: 40 },
+  /**
+   * Partidas que empiezan en un día en todo el juego. El plan gratuito permite guardar 100.000
+   * filas diarias, y una partida de cuatro personas gasta unas 750 y como mucho 870.
+   */
+  partidasAlDia: 100,
+  partidasALaVez: 30,
+  /** Salas abiertas que aún no han empezado. */
+  salasEnEspera: 50,
 } as const;
 
 /**

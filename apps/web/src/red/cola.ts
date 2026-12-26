@@ -1,11 +1,13 @@
 import {
   esquemaMensajeCola,
   LATIDO,
+  MENSAJE_SIN_PLAZAS_HOY,
   RUTAS,
   type MensajeCliente,
   type MensajeCola,
 } from '@fronteras/shared';
 import { guardarToken } from './almacen';
+import { planAgotado } from './api';
 import { TIEMPOS, urlSocket, type SocketMinimo } from './cliente';
 
 export type EstadoCola =
@@ -34,6 +36,7 @@ export class ColaWebSocket implements ClienteCola {
   readonly #opciones: Opciones;
   #socket: SocketMinimo | null = null;
   #fallos = 0;
+  #sinAbrir = 0;
   #reintento: ReturnType<typeof setTimeout> | undefined;
   #latido: ReturnType<typeof setTimeout> | undefined;
   #silencio: ReturnType<typeof setTimeout> | undefined;
@@ -51,6 +54,7 @@ export class ColaWebSocket implements ClienteCola {
   iniciar = () => {
     this.detener();
     this.#fallos = 0;
+    this.#sinAbrir = 0;
     this.#cambiar({ fase: 'conectando' });
     this.#conectar();
   };
@@ -71,7 +75,9 @@ export class ColaWebSocket implements ClienteCola {
     const crear = this.#opciones.crearSocket ?? ((url: string) => new WebSocket(url));
     const socket = crear(urlSocket(RUTAS.socketCola));
     this.#socket = socket;
+    this.#sinAbrir++;
     socket.onopen = () => {
+      this.#sinAbrir = 0;
       const unirse: MensajeCliente = { t: 'unirse', apodo: this.#opciones.apodo };
       socket.send(JSON.stringify(unirse));
       this.#programarLatido();
@@ -89,6 +95,13 @@ export class ColaWebSocket implements ClienteCola {
       TIEMPOS.esperaMinimaMs * 2 ** (this.#fallos - 1),
     );
     this.#reintento = setTimeout(() => this.#conectar(), espera);
+    if (this.#sinAbrir >= TIEMPOS.intentosSinAbrir) void this.#mirarPlan();
+  }
+
+  async #mirarPlan(): Promise<void> {
+    if (!(await planAgotado()) || this.#estado.fase !== 'reconectando') return;
+    this.detener();
+    this.#cambiar({ fase: 'fallo', mensaje: MENSAJE_SIN_PLAZAS_HOY });
   }
 
   #programarLatido(): void {

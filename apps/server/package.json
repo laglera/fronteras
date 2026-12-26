@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --port ${PUERTO_SERVIDOR:-8787} --inspector-port ${PUERTO_INSPECTOR:-9229}",
+    "dev": "wrangler dev --port ${PUERTO_SERVIDOR:-8787} --inspector-port ${PUERTO_INSPECTOR:-9229} --var SIN_LIMITES:si",
     "tipos": "wrangler types && tsc -p . && tsc -p test",
     "test": "vitest run"
   },

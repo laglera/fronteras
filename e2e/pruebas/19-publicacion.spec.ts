@@ -1,3 +1,4 @@
+import { LIMITES } from '@fronteras/shared';
 import { expect } from '@playwright/test';
 import { conSonido, NOMBRES } from '../ayudas/oido';
 import { misTerritorios } from '../ayudas/conquistas';
@@ -50,4 +51,28 @@ test('las cabeceras de seguridad no estorban al juego ni al sonido', async ({ br
   await expect.poll(preparados).toBe(NOMBRES.size);
   // Lo que bloquean las cabeceras sale en la consola como error.
   comprobarLimpieza([ana]);
+});
+
+test('quien crea demasiadas partidas seguidas lo lee en el inicio, y su vecino sigue creando', async ({
+  browser,
+  request,
+}) => {
+  const casa = { 'CF-Connecting-IP': '203.0.113.7' };
+  for (let i = 0; i < LIMITES.partidasCreadas.porConexion; i++) {
+    // Una cabecera inventada no cambia nada.
+    const headers = { ...casa, 'X-Conexion': `198.51.100.${i}` };
+    expect((await request.post('/api/partidas', { headers })).status()).toBe(201);
+  }
+  const crear = async (extraHTTPHeaders: Record<string, string>) => {
+    const pagina = await (await browser.newContext({ ...ESCRITORIO, extraHTTPHeaders })).newPage();
+    await pagina.goto('/');
+    await pagina.getByLabel('Tu apodo').fill('Ana');
+    await pagina.getByRole('button', { name: 'Jugar con amigos' }).click();
+    return pagina;
+  };
+  await expect((await crear(casa)).getByRole('alert')).toHaveText(
+    'Has creado muchas partidas seguidas. Espera unos minutos o únete a una con su código.',
+  );
+  const vecino = await crear({ 'CF-Connecting-IP': '203.0.113.8' });
+  await expect(vecino.getByRole('button', { name: 'Añadir un bot' })).toBeVisible();
 });

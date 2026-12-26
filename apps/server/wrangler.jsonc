@@ -10,11 +10,13 @@
   "durable_objects": {
     "bindings": [
       { "name": "PARTIDAS", "class_name": "Partida" },
-      { "name": "COLA", "class_name": "Cola" }
+      { "name": "COLA", "class_name": "Cola" },
+      { "name": "AFORO", "class_name": "Aforo" }
     ]
   },
   "exports": {
     "Partida": { "type": "durable-object", "storage": "sqlite" },
-    "Cola": { "type": "durable-object", "storage": "sqlite" }
+    "Cola": { "type": "durable-object", "storage": "sqlite" },
+    "Aforo": { "type": "durable-object", "storage": "sqlite" }
   }
 }

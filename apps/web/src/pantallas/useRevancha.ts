@@ -21,7 +21,7 @@ export function useRevancha(cliente: ClientePartida, estado: EstadoCliente) {
     aceptan: presentes.filter((p) => acepta(p.id)).length,
     acepto: acepta(jugadorId),
     /** Ha empezado con los demás. */
-    sinMi: rechazo !== null,
+    sinMi: rechazo?.codigo === 'partidaEmpezada',
     ocupado: conexion !== 'conectado' || pendiente.sala,
     pedir: () => void cliente.revancha(),
     /** Lo que ha contestado una persona, o null si aún nada. */

@@ -79,7 +79,33 @@ describe('salas sin empezar', () => {
 });
 
 describe('partidas empezadas', () => {
-  it('en curso no caducan; terminadas se borran cuando nadie las mira', async () => {
+  it('se cierran si faltan todos durante diez minutos, pero no si alguien vuelve antes', async () => {
+    const { codigo, clientes } = await partidaEmpezada(2);
+    const [ana, blas] = clientes as [Cliente, Cliente];
+    const seVan = async (...quienes: Cliente[]) => {
+      for (const c of quienes) {
+        c.cerrar();
+        await c.cierre;
+      }
+      return Date.now() + CADUCIDAD_MS.enCurso;
+    };
+    await seVan(ana, blas);
+    for (let i = 0; i < 4; i++) await avanzarHastaAlarma(codigo);
+    const vuelta = await Cliente.unir(codigo, 'Ana', ana.token);
+    await vuelta.recibir('vista');
+    vi.setSystemTime(Date.now() + CADUCIDAD_MS.enCurso);
+    await avanzarHastaAlarma(codigo);
+    expect((await vuelta.recibir('vista')).vista.fase).toBe('enCurso');
+
+    const cierre = await seVan(vuelta);
+    while ((await alarmaDe(codigo)) !== null) {
+      expect(await avanzarHastaAlarma(codigo)).toBeLessThanOrEqual(cierre);
+    }
+    expect(Date.now()).toBe(cierre);
+    await esperarBorrado(codigo);
+  });
+
+  it('con alguien dentro no caducan; terminadas se borran cuando nadie las mira', async () => {
     const { codigo, clientes } = await partidaEmpezada(2);
     const [ana, blas] = clientes as [Cliente, Cliente];
     blas.cerrar();

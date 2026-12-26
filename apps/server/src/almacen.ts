@@ -14,7 +14,7 @@ export interface Sala {
   finTurnoMs: number | null;
   /** Cuándo hace el bot su siguiente acción. null si no es el turno de un bot. */
   pasoBotMs: number | null;
-  /** Cuándo se comprueba si se puede borrar. null durante la partida. */
+  /** Cuándo se comprueba si se puede borrar. null durante la partida, si hay alguien. */
   caducaMs: number | null;
   estado: EstadoPartida | null;
 }
@@ -143,7 +143,7 @@ export class Almacen {
     return horas.length > 0 ? Math.min(...horas) : null;
   }
 
-  aplazarCaducidad(caducaMs: number): void {
+  aplazarCaducidad(caducaMs: number | null): void {
     this.storage.sql.exec('UPDATE sala SET caduca_ms = ?', caducaMs);
   }
 

@@ -23,6 +23,20 @@ describe('la función de /api', () => {
     expect(PARTIDAS.fetch.mock.calls[0]![0]).toMatchObject({ url: request.url, method: 'POST' });
   });
 
+  it('apunta quién lo pide con lo que dice Cloudflare, no con lo que diga el navegador', async () => {
+    const PARTIDAS = partidas();
+    const pedir = async (headers: HeadersInit) => {
+      const request = new Request(`${DIRECCION}/api/partidas`, { method: 'POST', headers });
+      await onRequest({ request, env: { PARTIDAS } });
+      return PARTIDAS.fetch.mock.lastCall![0].headers.get('X-Conexion');
+    };
+    expect(await pedir({ 'CF-Connecting-IP': '203.0.113.7', 'X-Conexion': '198.51.100.1' })).toBe(
+      '203.0.113.7',
+    );
+    // Sin ella, el servidor lo cuenta todo como una sola conexión.
+    expect(await pedir({ 'X-Conexion': '198.51.100.1' })).toBe('');
+  });
+
   it('desde la dirección propia de cada publicación no se llega a las partidas', async () => {
     const PARTIDAS = partidas();
     const request = new Request('https://1a2b3c4d.fronterasgame.pages.dev/api/partidas');

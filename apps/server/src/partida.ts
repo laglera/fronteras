@@ -20,7 +20,15 @@ import {
   type OperacionDiplomatica,
   type ResultadoMotor,
 } from '@fronteras/shared';
-import { Almacen, type JugadorNuevo, type JugadorSala, type Sala, type TipoSala } from './almacen';
+import { aforoGlobal, rechazoDe, siCabe } from './aforo';
+import {
+  Almacen,
+  type FaseSala,
+  type JugadorNuevo,
+  type JugadorSala,
+  type Sala,
+  type TipoSala,
+} from './almacen';
 import { nuevaSemilla, nuevoToken } from './azar';
 import {
   contarMensaje,
@@ -32,6 +40,7 @@ import {
 } from './conexion';
 import {
   CIERRE_RECHAZO,
+  comoRechazo,
   MENSAJE_ERROR_INTERNO,
   Rechazo,
   registrarError,
@@ -57,10 +66,19 @@ const APODOS_BOT = ['Bot Lince', 'Bot Búho', 'Bot Zorro', 'Bot Tejón'];
  */
 export const RESERVA_SITIO_MS = 30_000;
 
-const HORA_MS = 3_600_000;
+const MINUTO_MS = 60_000;
 
-/** Tiempo sin nadie conectado tras el que se borra. Una partida en curso no caduca: termina. */
-export const CADUCIDAD_MS = { esperando: 2 * HORA_MS, terminada: 24 * HORA_MS } as const;
+/**
+ * Tiempo sin nadie conectado tras el que se borra. Antes de empezar da para enviar el enlace desde
+ * el móvil, que corta la conexión al cambiar de aplicación.
+ */
+export const CADUCIDAD_MS = {
+  /** Desde que se crea, si no llega a entrar nadie. */
+  sinEntrar: 5 * MINUTO_MS,
+  esperando: 30 * MINUTO_MS,
+  enCurso: 10 * MINUTO_MS,
+  terminada: 24 * 60 * MINUTO_MS,
+} as const;
 
 /**
  * Al acabar una partida, lo que se espera a quien se desconecta sin decir que se va: puede estar
@@ -97,8 +115,9 @@ export abstract class PartidaBase extends DurableObject<Env> {
 
   /** Devuelve false si el código ya está ocupado. */
   crear(codigo: string, tipo: TipoSala): boolean {
-    if (!this.almacen.crear(codigo, tipo, Date.now() + CADUCIDAD_MS.esperando)) return false;
+    if (!this.almacen.crear(codigo, tipo, Date.now() + CADUCIDAD_MS.sinEntrar)) return false;
     this.programarAlarma();
+    this.avisarAforo(codigo, 'esperando');
     return true;
   }
 
@@ -149,7 +168,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
       if (!mensaje.success) throw new Rechazo('mensajeInvalido', 'Mensaje no válido.');
       this.procesar(ws, mensaje.data);
     } catch (error) {
-      const rechazo = error instanceof Rechazo ? error : null;
+      const rechazo = comoRechazo(error);
       if (!rechazo) registrarError('mensaje', error);
       enviar(ws, {
         t: 'error',
@@ -158,8 +177,9 @@ export abstract class PartidaBase extends DurableObject<Env> {
         mensaje: rechazo?.message ?? MENSAJE_ERROR_INTERNO,
       });
       if (rechazo?.cerrar) {
-        this.desconectar(ws);
+        // Primero se cierra: con el plan agotado, anotar la desconexión también falla.
         ws.close(CIERRE_RECHAZO, rechazo.codigo);
+        this.desconectar(ws);
       }
     }
   }
@@ -225,7 +245,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
 
     switch (mensaje.t) {
       case 'empezar':
-        return this.empezar(sala, jugadorId);
+        return this.empezar(ws, sala, jugadorId);
       case 'anadirBot':
         return this.anadirBot(sala, jugadorId);
       case 'quitarBot':
@@ -272,6 +292,10 @@ export abstract class PartidaBase extends DurableObject<Env> {
     this.guardarConexion(ws, { ...conexion, jugadorId: jugador.id });
     enviar(ws, { t: 'bienvenida', jugadorId: jugador.id, token: jugador.token });
     if (!sala.estado) return this.difundirSala();
+    if (sala.fase === 'enCurso' && sala.caducaMs !== null) {
+      this.almacen.aplazarCaducidad(null);
+      this.programarAlarma();
+    }
     const actual = this.devolverControl(empezada(sala), jugador.id);
     this.difundirSala();
     if (actual.finTurnoMs === sala.finTurnoMs) this.enviarVista(ws, actual, jugador.id);
@@ -352,15 +376,51 @@ export abstract class PartidaBase extends DurableObject<Env> {
     this.difundirSala();
   }
 
-  private empezar(sala: Sala, jugadorId: JugadorId): void {
+  private empezar(ws: WebSocket, sala: Sala, jugadorId: JugadorId): void {
     this.exigirAnfitrionEsperando(sala, jugadorId);
     const fuera = new Set(this.sitiosSinReserva().map((j) => j.id));
     const jugadores = this.almacen.jugadores().filter((j) => !fuera.has(j.id));
     if (jugadores.length < BALANCE.partida.minJugadores) {
       throw new Rechazo('faltanJugadores', 'Hacen falta al menos 2 jugadores.');
     }
-    for (const id of fuera) this.almacen.quitarJugador(id);
-    this.comenzar(sala, jugadores);
+    this.pedirPlaza(
+      () => {
+        for (const id of fuera) this.almacen.quitarJugador(id);
+        this.comenzar(sala, jugadores);
+      },
+      ({ codigo, message }) => enviar(ws, { t: 'error', codigo, mensaje: message }),
+    );
+  }
+
+  /**
+   * Empieza una partida si el plan gratuito da para otra. Mientras se pregunta no se atiende nada
+   * más, así que la sala sigue como estaba.
+   */
+  private pedirPlaza(empezar: () => void, negar: (motivo: Rechazo) => void): void {
+    const aforo = aforoGlobal(this.env);
+    if (!aforo) return empezar();
+    this.ctx.waitUntil(
+      this.ctx.blockConcurrencyWhile(async () => {
+        const negativa = await siCabe(aforo.empezar());
+        try {
+          if (negativa) negar(rechazoDe(negativa));
+          else empezar();
+        } catch (error) {
+          registrarError('inicio de partida', error);
+        }
+      }),
+    );
+  }
+
+  /** El contador de partidas abiertas solo sabe lo que le dice cada sala. */
+  private avisarAforo(codigo: string, fase: FaseSala | null): void {
+    const aforo = aforoGlobal(this.env);
+    if (!aforo) return;
+    this.ctx.waitUntil(
+      aforo
+        .anotar(codigo, fase === 'terminada' ? null : fase)
+        .catch((error: unknown) => registrarError('aviso al aforo', error)),
+    );
   }
 
   /** Completa los puestos que falten con bots y deja empezado el primer turno. */
@@ -494,8 +554,26 @@ export abstract class PartidaBase extends DurableObject<Env> {
   /** Empieza la revancha si ya es su hora; si no, deja puesto el temporizador. */
   private revisarRevancha(): void {
     const hora = this.horaRevancha();
-    if (hora !== null && Date.now() >= hora) this.empezarRevancha(this.almacen.sala()!);
-    this.programarAlarma();
+    if (hora === null || Date.now() < hora) return this.programarAlarma();
+    this.pedirPlaza(
+      () => {
+        this.empezarRevancha(this.almacen.sala()!);
+        this.programarAlarma();
+      },
+      (motivo) => {
+        this.olvidarRevancha();
+        this.programarAlarma();
+        for (const { ws } of this.unidos()) {
+          enviar(ws, { t: 'error', codigo: motivo.codigo, mensaje: motivo.message });
+        }
+      },
+    );
+  }
+
+  private olvidarRevancha(): void {
+    for (const { id } of this.almacen.jugadores()) this.almacen.responderRevancha(id, null);
+    this.almacen.ponerLimiteRevancha(null);
+    this.difundirSala();
   }
 
   /**
@@ -508,9 +586,7 @@ export abstract class PartidaBase extends DurableObject<Env> {
     const siguen = jugadores.filter((j) => j.esBot || j.revancha === 'si');
     if (!siguen.some((j) => conectados.has(j.id))) {
       // La han pedido, pero ya no queda nadie para jugarla.
-      for (const j of jugadores) this.almacen.responderRevancha(j.id, null);
-      this.almacen.ponerLimiteRevancha(null);
-      return this.difundirSala();
+      return this.olvidarRevancha();
     }
     const fuera = new Set(jugadores.filter((j) => !siguen.includes(j)).map((j) => j.id));
     const { codigo, message } = partidaEmpezada();
@@ -552,13 +628,16 @@ export abstract class PartidaBase extends DurableObject<Env> {
           : this.juegaBot(estado.turno.jugadorId)
             ? ahora + LIMITES.pausaBotMs
             : null,
-      caducaMs: terminada ? ahora + CADUCIDAD_MS.terminada : null,
+      caducaMs: terminada ? ahora + CADUCIDAD_MS.terminada : this.caducidadEnCurso(sala, ahora),
       estado,
     };
     this.almacen.guardarPartida(nueva, cambio.autor);
     this.programarAlarma();
 
-    if (nueva.fase !== sala.fase) this.difundirSala();
+    if (nueva.fase !== sala.fase) {
+      this.avisarAforo(sala.codigo, nueva.fase);
+      this.difundirSala();
+    }
     for (const { ws, jugadorId } of this.unidos()) {
       const suyos = this.motor.eventosPara(eventos, jugadorId);
       const esAutor = jugadorId === cambio.autor?.jugadorId;
@@ -713,15 +792,20 @@ export abstract class PartidaBase extends DurableObject<Env> {
     const sala = this.almacen.sala();
     this.alarmaMs = undefined;
     if (!sala) return;
-    if (this.haCaducado(sala)) return this.borrar();
+    if (this.haCaducado(sala)) return this.borrar(sala.codigo);
     if (!this.vencerTurno(sala)) this.pasoBot(sala);
     this.revisarRevancha();
   }
 
   // ---------- Caducidad ----------
 
+  /** Mientras haya alguien no caduca. Si se han ido todos, sigue el plazo que ya corría. */
+  private caducidadEnCurso({ fase, caducaMs }: Sala, ahora: number): number | null {
+    if (this.conectados().size > 0) return null;
+    return (fase === 'enCurso' ? caducaMs : null) ?? ahora + CADUCIDAD_MS.enCurso;
+  }
+
   private aplazarCaducidad({ fase }: Sala): void {
-    if (fase === 'enCurso') return;
     this.almacen.aplazarCaducidad(Date.now() + CADUCIDAD_MS[fase]);
     this.programarAlarma();
   }
@@ -738,13 +822,14 @@ export abstract class PartidaBase extends DurableObject<Env> {
     return false;
   }
 
-  private async borrar(): Promise<void> {
+  private async borrar(codigoSala: string): Promise<void> {
     const { codigo, message } = salaInexistente();
     // Quien abrió la conexión y no llegó a entrar.
     for (const ws of this.ctx.getWebSockets()) {
       enviar(ws, { t: 'error', codigo, mensaje: message });
       ws.close(CIERRE_RECHAZO, codigo);
     }
+    this.avisarAforo(codigoSala, null);
     await this.almacen.borrar();
   }
 

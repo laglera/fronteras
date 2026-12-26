@@ -2,6 +2,7 @@ import {
   CIERRE_AL_SALIR,
   esquemaMensajeServidor,
   LATIDO,
+  MENSAJE_SIN_PLAZAS_HOY,
   RUTAS,
   type Accion,
   type CodigoError,
@@ -12,6 +13,7 @@ import {
   type TipoMensajeRapido,
 } from '@fronteras/shared';
 import { guardarToken, leerToken, olvidarToken } from './almacen';
+import { planAgotado } from './api';
 import { ESTADO_INICIAL, type ClientePartida, type EstadoCliente } from './tipos';
 
 export const TIEMPOS = {
@@ -24,6 +26,8 @@ export const TIEMPOS = {
   respuestaMs: 8_000,
   /** Pausa entre mensajes rápidos. */
   pausaMensajesMs: 1_500,
+  /** Intentos seguidos sin llegar a abrir la conexión tras los que se mira si queda plan. */
+  intentosSinAbrir: 2,
 } as const;
 
 const MAXIMO_CRONICA = 300;
@@ -36,6 +40,7 @@ const RECHAZOS: ReadonlySet<CodigoError> = new Set<CodigoError>([
   'partidaEmpezada',
   'tokenInvalido',
   'noEncontrado',
+  'sinPlazasHoy',
 ]);
 
 /** La parte de WebSocket que se usa; permite sustituirlo en las pruebas. */
@@ -91,6 +96,7 @@ export class ClienteWebSocket implements ClientePartida {
   readonly #opciones: OpcionesCliente;
   #socket: SocketMinimo | null = null;
   #dentro = false;
+  #sinAbrir = 0;
   #detenido = true;
   #siguienteId = 1;
   #ultimoMensajeRapido = -Infinity;
@@ -260,7 +266,9 @@ export class ClienteWebSocket implements ClientePartida {
     const crear = this.#opciones.crearSocket ?? ((url: string) => new WebSocket(url));
     const socket = crear(urlSocket(RUTAS.socketPartida(this.#opciones.codigo)));
     this.#socket = socket;
+    this.#sinAbrir++;
     socket.onopen = () => {
+      this.#sinAbrir = 0;
       // Se lee ahora y no al crear el cliente: otra pestaña puede haberlo guardado entretanto.
       const token = leerToken(this.#opciones.codigo);
       const unirse: MensajeCliente = {
@@ -300,6 +308,19 @@ export class ClienteWebSocket implements ClientePartida {
     const tope = Math.min(TIEMPOS.esperaMaximaMs, TIEMPOS.esperaMinimaMs * 2 ** (fallos - 1));
     // Con algo de azar, para que no vuelvan todos a la vez si se reinicia el servidor.
     this.#reintento = setTimeout(() => this.#conectar(), tope * (0.75 + Math.random() * 0.25));
+    if (this.#sinAbrir >= TIEMPOS.intentosSinAbrir) void this.#mirarPlan();
+  }
+
+  async #mirarPlan(): Promise<void> {
+    if (!(await planAgotado()) || this.#detenido || this.#dentro) return;
+    this.#rechazar('sinPlazasHoy', MENSAJE_SIN_PLAZAS_HOY);
+    // Mirando el final no se cambia de pantalla: se dice allí.
+    this.#avisar('sinPlazasHoy', MENSAJE_SIN_PLAZAS_HOY);
+  }
+
+  #rechazar(codigo: CodigoError, mensaje: string): void {
+    this.detener();
+    this.#cambiar({ rechazo: { id: this.#siguienteId++, codigo, mensaje } });
   }
 
   #reintentarYa = (): void => {
@@ -407,9 +428,7 @@ export class ClienteWebSocket implements ClientePartida {
     const sinMi = error.codigo === 'partidaEmpezada' && this.#estado.vista?.fase === 'terminada';
     if ((!this.#dentro || sinMi) && RECHAZOS.has(error.codigo)) {
       if (error.codigo === 'tokenInvalido') olvidarToken(this.#opciones.codigo);
-      const rechazo = { id: this.#siguienteId++, codigo: error.codigo, mensaje: error.mensaje };
-      this.detener();
-      this.#cambiar({ rechazo });
+      this.#rechazar(error.codigo, error.mensaje);
       return;
     }
     const { pendiente } = this.#estado;

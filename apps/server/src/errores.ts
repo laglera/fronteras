@@ -1,4 +1,9 @@
-import type { CodigoError, MensajeServidor, RespuestaError } from '@fronteras/shared';
+import {
+  MENSAJE_SIN_PLAZAS_HOY,
+  type CodigoError,
+  type MensajeServidor,
+  type RespuestaError,
+} from '@fronteras/shared';
 
 /** Rechazo previsto: su código y su mensaje se envían tal cual al cliente. */
 export class Rechazo extends Error {
@@ -15,7 +20,16 @@ export class Rechazo extends Error {
 export const salaInexistente = () =>
   new Rechazo('salaInexistente', 'No existe ninguna partida con ese código.', true);
 
+export const sinPlazasHoy = () => new Rechazo('sinPlazasHoy', MENSAJE_SIN_PLAZAS_HOY, true);
+
 export const MENSAJE_ERROR_INTERNO = 'Ha fallado algo en el servidor. Inténtalo de nuevo.';
+
+/** Lo que se responde a un error: su motivo si está previsto o si se ha agotado el plan gratuito. */
+export function comoRechazo(error: unknown): Rechazo | null {
+  if (error instanceof Rechazo) return error;
+  const agotado = error instanceof Error && /free tier/i.test(error.message);
+  return agotado ? sinPlazasHoy() : null;
+}
 
 /** Cierre por incumplir una condición de la sala o los límites de la conexión. */
 export const CIERRE_RECHAZO = 1008;

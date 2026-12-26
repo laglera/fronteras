@@ -6,6 +6,7 @@ import {
   LIMITES,
   type MensajeCliente,
 } from '@fronteras/shared';
+import { aforoGlobal, CABECERA_CONEXION, rechazoDe, siCabe } from './aforo';
 import { conCodigoLibre } from './azar';
 import {
   contarMensaje,
@@ -15,7 +16,13 @@ import {
   nuevaVentana,
   type Ventana,
 } from './conexion';
-import { CIERRE_RECHAZO, MENSAJE_ERROR_INTERNO, Rechazo, registrarError } from './errores';
+import {
+  CIERRE_RECHAZO,
+  comoRechazo,
+  MENSAJE_ERROR_INTERNO,
+  Rechazo,
+  registrarError,
+} from './errores';
 
 /**
  * La cola son sus conexiones: esto va unido a cada WebSocket, así que sobrevive a la hibernación
@@ -27,12 +34,15 @@ interface Conexion extends Ventana {
   llegada: number;
   /** Ya ha tenido su sitio en la cola: cada conexión ocupa como mucho uno. */
   usada: boolean;
+  /** Resumen de la conexión de red, para contarle la partida. */
+  origen: string;
 }
 
 interface EnEspera {
   ws: WebSocket;
   apodo: string;
   llegada: number;
+  origen: string;
 }
 
 const NOMBRE_COLA = 'global';
@@ -48,10 +58,16 @@ export class Cola extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(LATIDO.ping, LATIDO.pong));
   }
 
-  override fetch(): Response {
+  override fetch(request: Request): Response {
     const { 0: cliente, 1: servidor } = new WebSocketPair();
     this.ctx.acceptWebSocket(servidor);
-    this.guardarConexion(servidor, { apodo: null, llegada: 0, usada: false, ...nuevaVentana() });
+    this.guardarConexion(servidor, {
+      apodo: null,
+      llegada: 0,
+      usada: false,
+      origen: request.headers.get(CABECERA_CONEXION) ?? '',
+      ...nuevaVentana(),
+    });
     return new Response(null, { status: 101, webSocket: cliente });
   }
 
@@ -65,7 +81,7 @@ export class Cola extends DurableObject<Env> {
       if (!mensaje.success) throw new Rechazo('mensajeInvalido', 'Mensaje no válido.');
       this.entrar(ws, conexion, mensaje.data);
     } catch (error) {
-      const rechazo = error instanceof Rechazo ? error : null;
+      const rechazo = comoRechazo(error);
       if (!rechazo) registrarError('mensaje de la cola', error);
       enviar(ws, {
         t: 'error',
@@ -117,8 +133,8 @@ export class Cola extends DurableObject<Env> {
       .getWebSockets()
       .flatMap((ws) => {
         if (ws.readyState !== WebSocket.OPEN) return [];
-        const { apodo, llegada, usada } = this.conexion(ws);
-        return apodo !== null && !usada ? [{ ws, apodo, llegada }] : [];
+        const { apodo, llegada, usada, origen } = this.conexion(ws);
+        return apodo !== null && !usada ? [{ ws, apodo, llegada, origen }] : [];
       })
       .sort((a, b) => a.llegada - b.llegada);
   }
@@ -176,6 +192,8 @@ export class Cola extends DurableObject<Env> {
     if (grupo.length === 0) return;
 
     try {
+      const negativa = await siCabe(aforoGlobal(this.env)?.empezarAleatoria(grupo[0]!.origen));
+      if (negativa) throw rechazoDe(negativa);
       const apodos = grupo.map((g) => g.apodo);
       const { codigo, resultado: sitios } = await conCodigoLibre((codigo) =>
         this.env.PARTIDAS.getByName(codigo).crearAleatoria(codigo, apodos),
@@ -185,10 +203,12 @@ export class Cola extends DurableObject<Env> {
         enviar(ws, { t: 'emparejado', codigo, jugadorId, token });
       });
     } catch (error) {
-      registrarError('emparejamiento', error);
+      const rechazo = comoRechazo(error);
+      if (!rechazo) registrarError('emparejamiento', error);
+      const codigo = rechazo?.codigo ?? 'errorInterno';
       for (const { ws } of grupo) {
-        enviar(ws, { t: 'error', codigo: 'errorInterno', mensaje: MENSAJE_ERROR_INTERNO });
-        ws.close(CIERRE_ERROR_INTERNO, 'errorInterno');
+        enviar(ws, { t: 'error', codigo, mensaje: rechazo?.message ?? MENSAJE_ERROR_INTERNO });
+        ws.close(rechazo ? CIERRE_RECHAZO : CIERRE_ERROR_INTERNO, codigo);
       }
     }
   }

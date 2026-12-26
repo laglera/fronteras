@@ -1,7 +1,7 @@
 import { PartidaBase } from '../src/partida';
 import { motorFalso } from './motorFalso';
 
-export { Cola, default } from '../src/index';
+export { Aforo, Cola, default } from '../src/index';
 
 export class Partida extends PartidaBase {
   protected readonly motor = motorFalso;

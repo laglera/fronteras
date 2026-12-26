@@ -21,8 +21,9 @@ const ORIGEN = 'https://fronteras.test';
 export const pedir = (ruta: string, init?: RequestInit) =>
   exports.default.fetch(new Request(ORIGEN + ruta, init));
 
-export async function crearSala(): Promise<string> {
-  const respuesta = await pedir(RUTAS.crearPartida, { method: 'POST' });
+/** `headers` solo importa en las pruebas de los límites. */
+export async function crearSala(headers?: HeadersInit): Promise<string> {
+  const respuesta = await pedir(RUTAS.crearPartida, { method: 'POST', headers });
   expect(respuesta.status).toBe(201);
   return esquemaRespuestaCrear.parse(await respuesta.json()).codigo;
 }
@@ -30,8 +31,8 @@ export async function crearSala(): Promise<string> {
 let contador = 0;
 export const nuevoId = () => `accion-${String(++contador).padStart(5, '0')}`;
 
-async function abrirSocket(ruta: string): Promise<WebSocket> {
-  const respuesta = await pedir(ruta, { headers: { Upgrade: 'websocket' } });
+async function abrirSocket(ruta: string, headers?: Record<string, string>): Promise<WebSocket> {
+  const respuesta = await pedir(ruta, { headers: { ...headers, Upgrade: 'websocket' } });
   expect(respuesta.status).toBe(101);
   return respuesta.webSocket!;
 }
@@ -162,8 +163,8 @@ export class Cliente extends Conexion<MensajeServidor> {
 
 /** Una pestaña que busca partida aleatoria. */
 export class ClienteCola extends Conexion<MensajeCola> {
-  static async conectar(): Promise<ClienteCola> {
-    return new ClienteCola(await abrirSocket(RUTAS.socketCola));
+  static async conectar(headers?: Record<string, string>): Promise<ClienteCola> {
+    return new ClienteCola(await abrirSocket(RUTAS.socketCola, headers));
   }
 
   /** Entra en la cola y espera a ser la persona número `puesto`. */
