@@ -12,7 +12,6 @@ export default tseslint.config(
       '**/worker-configuration.d.ts',
       '**/playwright-report/**',
       '**/test-results/**',
-      '_local/**',
     ],
   },
   js.configs.recommended,
