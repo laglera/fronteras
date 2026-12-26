@@ -48,7 +48,26 @@ const CAPTURAS = process.env.CAPTURAS ?? 'capturas';
 /** Botones que dan una orden: mientras se espera la respuesta están desactivados. */
 const PRINCIPAL = /^(Reforzar \d+|Mover \d+|Terminar turno)$/;
 
+/**
+ * En desarrollo, React monta cada pantalla dos veces y la primera conexión se descarta. Para Chromium
+ * es un aviso; para WebKit y Firefox, un error.
+ */
+const CONEXION_DESCARTADA =
+  /closed before the connection|interrupted while the page was loading|can’t establish a connection/;
+
 const literal = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Con Firefox, Playwright entrega cada byte de un mensaje como una letra, y se pierden las tildes. */
+function texto(mensaje: string | Buffer): string {
+  const letras = String(mensaje);
+  // Los demás ya lo dan bien: con una letra acentuada suelta, no es UTF-8 y se deja como está.
+  if (/[^\0-\xff]/.test(letras)) return letras;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(letras, 'latin1'));
+  } catch {
+    return letras;
+  }
+}
 
 /** Quita el sonido, salvo a quien ya haya elegido algo: solo hace falta en su propia prueba. */
 function callar(): void {
@@ -85,18 +104,16 @@ export class Persona extends Buzon {
   ) {
     super(nombre);
     page.on('console', (m) => {
+      if (CONEXION_DESCARTADA.test(m.text())) return;
       if (m.type() === 'error') this.fallos.push(`consola: ${m.text()}`);
-      // En desarrollo, React monta cada pantalla dos veces y la primera conexión se descarta.
-      if (m.type() === 'warning' && !m.text().includes('closed before the connection')) {
-        this.avisosConsola.push(m.text());
-      }
+      if (m.type() === 'warning') this.avisosConsola.push(m.text());
     });
     page.on('pageerror', (e) => this.fallos.push(`excepción: ${e.message}`));
     page.on('websocket', (ws) => {
       if (!ws.url().includes('/api/partidas/')) return;
-      ws.on('framereceived', ({ payload }) => this.recibir(String(payload)));
+      ws.on('framereceived', ({ payload }) => this.recibir(texto(payload)));
       ws.on('framesent', ({ payload }) => {
-        if (payload !== 'ping') this.enviados.push(JSON.parse(String(payload)));
+        if (payload !== 'ping') this.enviados.push(JSON.parse(texto(payload)));
       });
     });
   }

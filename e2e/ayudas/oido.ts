@@ -21,6 +21,28 @@ declare global {
   }
 }
 
+/**
+ * Pone una salida a volumen cero entre la página y los altavoces. El motor de audio trabaja igual, así
+ * que se puede mirar lo que hace. WebKit no tiene ninguna opción para quitar el sonido.
+ */
+export function silenciar(): void {
+  const salidas = new WeakMap<BaseAudioContext, GainNode>();
+  const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'destination')!.get!;
+  Object.defineProperty(BaseAudioContext.prototype, 'destination', {
+    configurable: true,
+    get(this: BaseAudioContext) {
+      let salida = salidas.get(this);
+      if (!salida) {
+        salida = this.createGain();
+        salida.gain.value = 0;
+        salida.connect(real.call(this) as AudioNode);
+        salidas.set(this, salida);
+      }
+      return salida;
+    },
+  });
+}
+
 /** Apunta lo que la página hace sonar, sin cambiarlo. */
 function espiar(): void {
   const oido: Oido = { contextos: 0, sonidos: [] };

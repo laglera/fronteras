@@ -23,14 +23,30 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: URL_WEB,
-    browserName: 'chromium',
     headless: true,
     screenshot: 'only-on-failure',
     actionTimeout: 8_000,
     navigationTimeout: 20_000,
-    // Permite usar un Chromium ya instalado en lugar del que descarga Playwright.
-    launchOptions: process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {},
   },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        browserName: 'chromium',
+        // Permite usar un Chromium ya instalado en lugar del que descarga Playwright.
+        launchOptions: { executablePath: process.env.CHROMIUM, args: ['--mute-audio'] },
+      },
+    },
+    // Para estos dos hay una tanda corta: `npm run e2e:navegadores`. A WebKit solo lo calla `silenciar`, que se aplica a los tres.
+    { name: 'webkit', use: { browserName: 'webkit' } },
+    {
+      name: 'firefox',
+      use: {
+        browserName: 'firefox',
+        launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } },
+      },
+    },
+  ],
   webServer: [
     {
       // Con el estado vacío no reaparecen partidas de una ejecución anterior.

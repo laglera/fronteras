@@ -95,6 +95,11 @@ test('la música y los efectos suenan cuando toca, y se recuerda lo elegido', as
     expect((await sonidos()).every((s) => s.nombre.startsWith('musica'))).toBe(true);
   });
 
+  await test.step('la prueba no se oye: todo va a una salida a volumen cero', async () => {
+    const volumen = () => (new AudioContext().destination as unknown as GainNode).gain.value;
+    expect(await page.evaluate(volumen)).toBe(0);
+  });
+
   await test.step('los créditos están a mano', async () => {
     await ana.panel('Sonido').getByRole('button', { name: 'Créditos' }).click();
     await expect(ana.panel('Créditos')).toContainText('Alexander Holm');
