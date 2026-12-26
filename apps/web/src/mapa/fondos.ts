@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
 
-/** Único sitio donde se eligen los fondos. Cubren el lienzo completo, de 1440 × 900. */
-export const FONDOS = { dia: '/fondos/dia.webp', noche: '/fondos/noche.webp' } as const;
+/** El fondo del tablero. Cubre el lienzo completo, de 1440 × 900. El de noche está en Noche.tsx. */
+const DIA = '/fondos/dia.webp';
 
 /** Dirección del fondo cuando ya se puede dibujar. Hasta entonces, o si falla, null: fondo liso. */
-export function useFondo(cual: keyof typeof FONDOS): string | null {
+export function useFondo(): string | null {
   const [listo, setListo] = useState(false);
   useEffect(() => {
     const imagen = new Image();
     imagen.onload = () => setListo(true);
-    imagen.src = FONDOS[cual];
+    imagen.src = DIA;
     return () => {
       imagen.onload = null;
     };
-  }, [cual]);
-  return listo ? FONDOS[cual] : null;
+  }, []);
+  return listo ? DIA : null;
 }

@@ -10,7 +10,7 @@ import {
 const CONSULTA_ESTRECHA = '(max-width: 760px), (max-height: 500px)';
 const CONSULTA_BAJA = '(min-width: 600px) and (max-height: 500px)';
 
-function useCondicion(condicion: string): boolean {
+export function useCondicion(condicion: string): boolean {
   const suscribir = useCallback(
     (alCambiar: () => void) => {
       const consulta = window.matchMedia?.(condicion);

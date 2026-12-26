@@ -179,7 +179,7 @@ export function Mapamundi(props: Props) {
   const piezas = rueda ? JSON.stringify(rueda.piezas) : '';
   const marco = useRef<HTMLDivElement>(null);
   const capa = useRef<HTMLDivElement>(null);
-  const imagen = useFondo('dia');
+  const imagen = useFondo();
   const estrecha = usePantallaEstrecha();
   const baja = usePantallaBaja();
 

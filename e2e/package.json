@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test --pass-with-no-tests --project=chromium",
-    "navegadores": "playwright test --project=webkit --project=firefox pruebas/05- pruebas/15- pruebas/16- pruebas/17- pruebas/18-",
+    "navegadores": "playwright test --project=webkit --project=firefox pruebas/05- pruebas/15- pruebas/16- pruebas/17- pruebas/18- pruebas/20-",
     "publicacion": "MONTAJE=publicacion playwright test --project=chromium pruebas/02- pruebas/04- pruebas/05- pruebas/17- pruebas/19-",
     "tipos": "tsc -p ."
   },
