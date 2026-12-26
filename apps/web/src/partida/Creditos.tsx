@@ -18,20 +18,6 @@ export function Creditos() {
         </dd>
       </div>
       <div>
-        <dt>Imágenes de la Tierra</dt>
-        <dd>
-          NASA Earth Observatory:{' '}
-          <Enlace a="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry">
-            Blue Marble Next Generation
-          </Enlace>{' '}
-          de día y{' '}
-          <Enlace a="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps">
-            Black Marble 2016
-          </Enlace>{' '}
-          de noche. La NASA no patrocina ni respalda este juego.
-        </dd>
-      </div>
-      <div>
         <dt>Letra</dt>
         <dd>
           <Enlace a="https://github.com/Familjen-Sthlm/Familjen-Grotesk">Familjen Grotesk</Enlace>, con
@@ -46,6 +32,20 @@ export function Creditos() {
           Nicholaus P. Brosowsky (arpa, chelo, violín, trompa, flauta y contrabajo), y de{' '}
           <i>Salamander Grand Piano V3</i>, de Alexander Holm (piano). Las dos, con licencia{' '}
           <Enlace a="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</Enlace>.
+        </dd>
+      </div>
+      <div className="text-base">
+        <dt className="inline font-normal! text-niebla">Imágenes de la Tierra:</dt>{' '}
+        <dd className="inline">
+          NASA Earth Observatory (
+          <Enlace a="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry">
+            Blue Marble
+          </Enlace>{' '}
+          y{' '}
+          <Enlace a="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps">
+            Black Marble
+          </Enlace>
+          )
         </dd>
       </div>
     </dl>

@@ -46,16 +46,11 @@ El juego se abre en <http://localhost:5173>. No hace falta ninguna cuenta. `npm 
 
 ## Créditos
 
-Los fondos del mapa se generan con `scripts/fondos.mjs` a partir de imágenes de la NASA:
-
-- Día: [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry), octubre de 2004. NASA Earth Observatory.
-- Noche: [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps). NASA Earth Observatory.
-
-La NASA no patrocina ni respalda este juego.
-
 La música y los efectos son originales, con muestras modificadas de dos colecciones de instrumentos, las dos con licencia [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/):
 
 - Arpa, chelo, violín, trompa, flauta y contrabajo: [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments), de Nicholaus P. Brosowsky.
 - Piano: *Salamander Grand Piano V3*, de Alexander Holm.
+
+Imágenes de la Tierra: NASA Earth Observatory ([Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry) y [Black Marble](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps)).
 
 El resto de los créditos está en [`apps/web/CREDITOS.md`](apps/web/CREDITOS.md).

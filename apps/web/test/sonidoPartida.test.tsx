@@ -142,7 +142,12 @@ describe('los mandos del sonido', () => {
 
 describe('los créditos', () => {
   const obligatorios = (creditos: HTMLElement) => {
-    for (const texto of ['Nicholaus P. Brosowsky', 'Alexander Holm', 'NASA', 'Natural Earth'])
+    for (const texto of [
+      'Nicholaus P. Brosowsky',
+      'Alexander Holm',
+      'Natural Earth',
+      'Imágenes de la Tierra: NASA Earth Observatory (Blue Marble y Black Marble)',
+    ])
       expect(creditos.textContent).toContain(texto);
     expect(
       within(creditos)
